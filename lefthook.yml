@@ -1,0 +1,32 @@
+# Runs on git commit. The tests are left to npm run check, so that a commit stays quick.
+# npm install sets this up.
+
+# Lets ** in a glob match any depth of folders.
+glob_matcher: doublestar
+
+pre-commit:
+  # Formatting comes first, and a failure there stops the rest.
+  piped: true
+  jobs:
+    - name: Prettier
+      run: node node_modules/prettier/bin/prettier.cjs --write --ignore-unknown --log-level warn {staged_files}
+      stage_fixed: true
+    - name: Ruff format
+      glob: "backend/**/*.py"
+      run: uv run --no-sync ruff format {staged_files}
+      stage_fixed: true
+    - name: Checks
+      group:
+        parallel: true
+        jobs:
+          - name: ESLint
+            run: node node_modules/eslint/bin/eslint.js --max-warnings 0 .
+          - name: Ruff check
+            run: uv run --no-sync ruff check
+          - name: Type check
+            # The root has an older TypeScript, which typescript-eslint still needs.
+            run: node frontend/node_modules/typescript/bin/tsc --noEmit -p frontend
+          - name: ty
+            run: uv run --no-sync ty check
+          - name: Gitleaks
+            run: gitleaks git --pre-commit --staged --redact --no-banner

@@ -16,6 +16,7 @@ Commands are npm scripts in a `package.json` at the repo root, with `frontend/` 
 - `npm run check` runs the formatting, lint, type and secret checks along with `npm test`, and fails if any of them fails
 - `npm run check:quick` does the same without the end-to-end tests
 - `npm run format` fixes the formatting
+- `git commit` formats the staged files and runs the lint, type and secret checks, using lefthook
 - `npm run seed` resets the database to the sample data, after asking
 - `npm run empty` empties the database, after asking
 

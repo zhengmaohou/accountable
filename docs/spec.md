@@ -312,6 +312,8 @@ package.json, package-lock.json   root scripts, npm workspace for frontend/
 pyproject.toml, uv.lock           backend/accountable/ as an installable package
 playwright.config.ts
 eslint.config.mjs, .prettierrc.json, .prettierignore, .gitleaks.toml   settings for npm run check, along with pyproject.toml
+lefthook.yml                      what runs on git commit
+.claude/settings.json             Claude Code's permissions and hooks
 shared/                           expected-revenue-cases.json and website-cases.json, read by both unit test suites
 scripts/
   setup.mjs                       shared setup, used by the scripts below that start things, Node built-ins only
@@ -324,7 +326,10 @@ scripts/
   test-plan.mjs                   how npm test shares out the machine, and where each worker's servers are
   test-servers.mjs                starts one backend and one Vite server for each Playwright worker
   test-report.mjs                 turns what each test runner wrote into the summary that ends npm test
-  setup.test.mjs, test-plan.test.mjs, test-report.test.mjs
+  hook-check-on-stop.mjs          Claude Code's hook that runs npm run check:quick after a turn
+  hook-protect-env.mjs            Claude Code's hook that blocks edits to .env
+  agent-hooks.mjs                 what those two hooks decide
+  setup.test.mjs, test-plan.test.mjs, test-report.test.mjs, agent-hooks.test.mjs
 backend/accountable/
   main.py                         app, trusted hosts, JSON-only check, startup, routers
   db.py                           engine, metadata, foreign keys, write lock, migrations on start
@@ -391,7 +396,7 @@ Exact versions are in `frontend/package.json`, `package.json` and `pyproject.tom
 | Backend | FastAPI, Uvicorn, SQLAlchemy Core, Alembic, Pydantic |
 | Frontend tools | `typescript`, `@vitejs/plugin-react`, `@tailwindcss/vite` |
 | Test tools | Vitest, `@testing-library/react`, `@testing-library/dom`, `@testing-library/user-event`, `jsdom`, `pytest`, `httpx`, `@playwright/test`, and `@vitest/coverage-v8` and `pytest-cov` for coverage |
-| Code checks | Prettier, ESLint 9 with `typescript-eslint`, `eslint-plugin-react-hooks` and `eslint-plugin-jsx-a11y`, ruff, ty, and gitleaks, which is installed separately |
+| Code checks | Prettier, ESLint 9 with `typescript-eslint`, `eslint-plugin-react-hooks` and `eslint-plugin-jsx-a11y`, ruff, ty, and gitleaks, which is installed separately. lefthook runs them on commit |
 
 ESLint stays on version 9 because `eslint-plugin-jsx-a11y` doesn't support 10 yet. The root has TypeScript 6 only because `typescript-eslint` doesn't support 7 yet. The frontend's own TypeScript 7 does the type check.
 
@@ -770,6 +775,12 @@ There's no sign-in, so the app relies on being reachable only from this computer
 - **Coverage**: the unit tests must cover at least 80% of the backend, counting lines and branches together, and at least 80% of the frontend's statements, branches, functions and lines, each on its own. Files no test loads count as uncovered.
 
 Rules aren't switched off or loosened to make the check pass.
+
+Three hooks run checks without being asked:
+
+- **On commit**, lefthook formats the staged files and stages the result, then runs ESLint, ruff check, tsc, ty and gitleaks side by side. gitleaks reads only what's staged. Any failure stops the commit. The tests are left out, so it takes about 4 seconds. `npm install` sets it up, which is why `package.json` allows lefthook's install script.
+- **When Claude Code finishes a turn**, it runs `npm run check:quick`. A failure goes back to Claude to fix, once: the next time it finishes, it's let go without another check, so it can't loop. The full output is in `test-results/check-quick.log`.
+- **Before Claude Code edits a file or runs a command**, it's blocked if that touches `.env`. A command counts if it names the file at all, because there are too many ways to write one to tell them from reading. A command that builds the name some other way would get past.
 
 ## Testing
 

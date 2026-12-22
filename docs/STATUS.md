@@ -164,6 +164,12 @@ Safari and Firefox may work, but only Chrome is checked.
 
 It needs gitleaks, installed once: `brew install gitleaks` on a Mac, or `winget install -e --id Gitleaks.Gitleaks` on Windows. Open a new terminal afterwards.
 
+Three hooks also run by themselves. `docs/spec.md` describes them under "Code checks":
+
+- `git commit` formats the staged files, then runs the lint, type and secret checks. `npm install` sets this up.
+- Claude Code runs `npm run check:quick` when it finishes a turn, and gets one chance to fix a failure.
+- Claude Code can't edit `.env`.
+
 If a run says a port from 5200 to 5399 or 8800 to 8999 is in use, servers from an earlier test run are still going.
 
 ## Running the tests

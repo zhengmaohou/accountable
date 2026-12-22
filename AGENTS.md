@@ -37,6 +37,8 @@ Run `npm run check` from the project root before calling any work finished, and 
 
 `npm run check:quick` runs the same checks without the end-to-end tests, for use while working. `npm run format` fixes the formatting.
 
+A lefthook pre-commit hook formats the staged files, then runs the lint, type and secret checks. In Claude Code, hooks also run `npm run check:quick` at the end of each turn and block edits to `.env`. Don't work around them: ask the project owner to change `.env`, and never commit with `--no-verify`.
+
 Fix the code, not the rule. Don't switch a rule off, loosen a limit or add a comment that silences one. If a rule doesn't suit this project, ask the project owner first.
 
 ## Testing
