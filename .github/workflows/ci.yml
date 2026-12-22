@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The secret scan reads every commit, not only the latest.
+          fetch-depth: 0
+
+      - name: Install gitleaks
+        env:
+          VERSION: 8.30.1
+          SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+        run: |
+          archive="$RUNNER_TEMP/gitleaks.tar.gz"
+          curl -fsSL --retry 3 -o "$archive" "https://github.com/gitleaks/gitleaks/releases/download/v${VERSION}/gitleaks_${VERSION}_linux_x64.tar.gz"
+          echo "$SHA256  $archive" | sha256sum --check
+          sudo tar -xzf "$archive" -C /usr/local/bin gitleaks
+
+      - name: Scan for secrets
+        run: gitleaks git . --redact --no-banner
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+
+      # It has no major version tags, so this names an exact release.
+      - uses: astral-sh/setup-uv@v10.4.2
+
+      # Installs the packages too. The browser tests use the runner's own Google Chrome.
+      - run: npm run check
+
+      - name: Upload the Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: playwright-report/
+          # There's no report when the run failed before the browser tests.
+          if-no-files-found: ignore

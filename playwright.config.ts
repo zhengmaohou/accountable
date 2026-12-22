@@ -26,7 +26,12 @@ export default defineConfig({
   forbidOnly: true,
   retries: 0,
   timeout: 30_000,
-  reporter: [["list"], ["json", { outputFile: process.env.ACCOUNTABLE_E2E_REPORT }]],
+  reporter: [
+    ["list"],
+    ["json", { outputFile: process.env.ACCOUNTABLE_E2E_REPORT }],
+    // CI uploads this when a run fails. scripts/run-layers.mjs says where it goes.
+    ...(process.env.CI ? [["html", { open: "never" }] as const] : []),
+  ],
   outputDir: path.join(path.dirname(database), "playwright-results"),
   projects: [
     { name: "main", testIgnore: "stress.spec.ts" },

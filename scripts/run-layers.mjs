@@ -77,7 +77,12 @@ function browserLayer(report, name, project, count) {
     command: node,
     args: [nodeModule("@playwright", "test", "cli.js"), "test", `--project=${project}`],
     live: true,
-    env: { ACCOUNTABLE_TEST_WORKERS: String(count), ACCOUNTABLE_E2E_REPORT: file },
+    env: {
+      ACCOUNTABLE_TEST_WORKERS: String(count),
+      ACCOUNTABLE_E2E_REPORT: file,
+      // One folder each, because a report replaces whatever is in its folder.
+      PLAYWRIGHT_HTML_OUTPUT_DIR: path.join(ROOT, "playwright-report", project),
+    },
     read: () => readPlaywright(readFileSync(file, "utf8")),
   };
 }

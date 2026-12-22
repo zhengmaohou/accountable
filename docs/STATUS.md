@@ -170,6 +170,8 @@ Three hooks also run by themselves. `docs/spec.md` describes them under "Code ch
 - Claude Code runs `npm run check:quick` when it finishes a turn, and gets one chance to fix a failure.
 - Claude Code can't edit `.env`.
 
+GitHub also runs `npm run check` on every push, after scanning every commit for secrets. The runs are in the repo's **Actions** tab. If the browser tests fail there, download `playwright-report` from the bottom of the run's page and open `main/index.html` or `speed/index.html`.
+
 If a run says a port from 5200 to 5399 or 8800 to 8999 is in use, servers from an earlier test run are still going.
 
 ## Running the tests

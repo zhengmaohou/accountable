@@ -314,6 +314,7 @@ playwright.config.ts
 eslint.config.mjs, .prettierrc.json, .prettierignore, .gitleaks.toml   settings for npm run check, along with pyproject.toml
 lefthook.yml                      what runs on git commit
 .claude/settings.json             Claude Code's permissions and hooks
+.github/workflows/ci.yml          what GitHub runs on every push
 shared/                           expected-revenue-cases.json and website-cases.json, read by both unit test suites
 scripts/
   setup.mjs                       shared setup, used by the scripts below that start things, Node built-ins only
@@ -781,6 +782,13 @@ Three hooks run checks without being asked:
 - **On commit**, lefthook formats the staged files and stages the result, then runs ESLint, ruff check, tsc, ty and gitleaks side by side. gitleaks reads only what's staged. Any failure stops the commit. The tests are left out, so it takes about 4 seconds. `npm install` sets it up, which is why `package.json` allows lefthook's install script.
 - **When Claude Code finishes a turn**, it runs `npm run check:quick`. A failure goes back to Claude to fix, once: the next time it finishes, it's let go without another check, so it can't loop. The full output is in `test-results/check-quick.log`.
 - **Before Claude Code edits a file or runs a command**, it's blocked if that touches `.env`. A command counts if it names the file at all, because there are too many ways to write one to tell them from reading. A command that builds the name some other way would get past.
+
+**On every push, to any branch**, GitHub Actions runs `.github/workflows/ci.yml`, which has one job, `check`, on Ubuntu:
+
+- gitleaks runs first, before anything else is installed, so a leaked secret fails the run straight away. Unlike `npm run check`, it reads every commit on every branch, so a secret that was committed and then deleted still fails.
+- Then it installs Node 26 and the latest uv, and runs `npm run check` with the Google Chrome already on GitHub's machine.
+- If the run fails, it uploads Playwright's HTML report, if the browser tests got far enough to write one. The end-to-end tests and the speed tests have a folder each. The report is only written when `CI` is set.
+- It uses no secrets, and its GitHub token can only read the repo.
 
 ## Testing
 
