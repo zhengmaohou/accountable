@@ -30,7 +30,7 @@ export const staticChecks = [
   {
     name: "Gitleaks",
     command: "gitleaks",
-    args: ["dir", ".", "--redact", "--no-banner"],
+    args: ["dir", ".", "--redact", "--no-banner", "--verbose"],
     installHelp: "Install gitleaks from https://github.com/gitleaks/gitleaks#installing, then open a new terminal.",
   },
 ];

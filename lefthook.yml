@@ -29,4 +29,4 @@ pre-commit:
           - name: ty
             run: uv run --no-sync ty check
           - name: Gitleaks
-            run: gitleaks git --pre-commit --staged --redact --no-banner
+            run: gitleaks git --pre-commit --staged --redact --no-banner --verbose

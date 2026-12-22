@@ -28,7 +28,7 @@ jobs:
           sudo tar -xzf "$archive" -C /usr/local/bin gitleaks
 
       - name: Scan for secrets
-        run: gitleaks git . --redact --no-banner
+        run: gitleaks git . --redact --no-banner --verbose
 
       - uses: actions/setup-node@v7
         with:
