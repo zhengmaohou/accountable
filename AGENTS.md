@@ -24,6 +24,8 @@ Update `docs/spec.md` as part of the change, so it describes the product as it w
 
 Update `docs/STATUS.md` when you finish a piece of work
 
+At Deploy, after the review fixes and before the merge, follow `docs/IMPROVE.md`
+
 ## Checks
 
 Run `npm run check` from the project root before calling any work finished, and fix what it finds until it passes. It runs every check below, keeps going after a failure, ends with a summary, and exits with an error if any of them failed:
