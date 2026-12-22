@@ -18,11 +18,18 @@ function send(port: number, target: string, headers: http.OutgoingHttpHeaders = 
     const request = http.request({ host: "127.0.0.1", port, path: target, method, headers }, (reply) => {
       const chunks: Buffer[] = [];
       reply.on("data", (chunk) => chunks.push(chunk));
-      reply.on("end", () => resolve({ status: reply.statusCode!, headers: reply.headers, body: Buffer.concat(chunks) }));
+      reply.on("end", () =>
+        resolve({ status: reply.statusCode!, headers: reply.headers, body: Buffer.concat(chunks) }),
+      );
     });
     request.on("error", reject);
     request.end();
   });
+}
+
+/** How Vite is asked for any file on the computer. On Windows that's /@fs/C:/folder/file. */
+function fileAddress(file: string) {
+  return `/@fs/${file.replaceAll("\\", "/").replace(/^\//, "")}`;
 }
 
 const OTHER_ORIGINS = [
@@ -63,16 +70,23 @@ for (const origin of OTHER_ORIGINS) {
   });
 }
 
-test("in a real browser, a page from another local address can't reach anything", async ({ page, request, baseURL, expectConsoleError }) => {
+test("in a real browser, a page from another local address can't reach anything", async ({
+  page,
+  request,
+  baseURL,
+  expectConsoleError,
+}) => {
   expectConsoleError(/CORS policy|Failed to load resource/);
   const { contact } = await addLinkedDeal(request, "Guarded");
   const before = (await (await request.get("/api/organizations")).json()).length;
 
-  await page.route("http://localhost:3999/", (route) => route.fulfill({ contentType: "text/html", body: "<h1>Another app</h1>" }));
+  await page.route("http://localhost:3999/", (route) =>
+    route.fulfill({ contentType: "text/html", body: "<h1>Another app</h1>" }),
+  );
   await page.goto("http://localhost:3999/");
 
   const outcomes = await page.evaluate(
-    async ({ base, contactId, repoFile }) => {
+    async ({ base, contactId, repoFileAddress }) => {
       const attempt = async (url: string, init?: RequestInit) => {
         try {
           return (await fetch(url, init)).status;
@@ -89,14 +103,23 @@ test("in a real browser, a page from another local address can't reach anything"
           headers: { "content-type": "application/json" },
           body: planted,
         }),
-        file: await attempt(`${base}/@fs${repoFile}`),
+        file: await attempt(`${base}${repoFileAddress}`),
         // The kinds a page can send with no permission asked first. It can't read the
         // reply, so what matters is that nothing was saved.
-        blindText: await attempt(`${base}/api/organizations`, { method: "POST", mode: "no-cors", headers: { "content-type": "text/plain" }, body: planted }),
-        blindForm: await attempt(`${base}/api/organizations`, { method: "POST", mode: "no-cors", body: new URLSearchParams({ name: "Planted" }) }),
+        blindText: await attempt(`${base}/api/organizations`, {
+          method: "POST",
+          mode: "no-cors",
+          headers: { "content-type": "text/plain" },
+          body: planted,
+        }),
+        blindForm: await attempt(`${base}/api/organizations`, {
+          method: "POST",
+          mode: "no-cors",
+          body: new URLSearchParams({ name: "Planted" }),
+        }),
       };
     },
-    { base: baseURL!, contactId: contact.id, repoFile: path.join(ROOT, "package.json") },
+    { base: baseURL!, contactId: contact.id, repoFileAddress: fileAddress(path.join(ROOT, "package.json")) },
   );
 
   expect(outcomes).toMatchObject({ read: "blocked", remove: "blocked", add: "blocked", file: "blocked" });
@@ -130,20 +153,33 @@ const OUTSIDE_FRONTEND = [
 ] as const;
 
 // Ways around Vite's file rules that have worked in the past.
-const SUFFIXES = ["", "?raw", "?url", "?inline", "?import", "?import&raw", "?raw??", "?import&raw??", "?.svg?.wasm?init", "#"];
+const SUFFIXES = [
+  "",
+  "?raw",
+  "?url",
+  "?inline",
+  "?import",
+  "?import&raw",
+  "?raw??",
+  "?import&raw??",
+  "?.svg?.wasm?init",
+  "#",
+];
 
 test("files outside the frontend aren't served, however the address is written", async () => {
   for (const [file, word] of OUTSIDE_FRONTEND) {
     const paths = [
-      `/@fs${path.join(ROOT, file)}`,
-      `/@fs${ROOT}/frontend/../${file}`,
-      `/@fs${ROOT}/node_modules/../${file}`,
+      fileAddress(path.join(ROOT, file)),
+      fileAddress(`${ROOT}/frontend/../${file}`),
+      fileAddress(`${ROOT}/node_modules/../${file}`),
       `/${file}`,
       `/../${file}`,
       `/..%2f${file}`,
       `/%2e%2e/${file}`,
       `/node_modules/../../${file}`,
       `//${file}`,
+      `///${file}`,
+      `//./${path.join(ROOT, file).replaceAll("\\", "/")}`,
     ];
     for (const target of paths) {
       for (const suffix of SUFFIXES) {
@@ -154,8 +190,22 @@ test("files outside the frontend aren't served, however the address is written",
   }
 });
 
+// Windows reads //name/file as a file on another computer called "name". Asking for one would
+// freeze the server while it looked, and could offer that computer the user's sign-in.
+test("an address that names another computer is refused", async () => {
+  for (const start of ["//", "///", "/\\", "/%5c%5c", "/%2f%2f", "/%255c%255c", "/@fs//", "/@fs/%5c%5c"]) {
+    const reply = await send(stack.webPort, `${start}127.0.0.1/share/file.txt?import&raw`);
+    expect(reply.status, start).toBe(400);
+  }
+});
+
 test("a database file is never served, here or in the real data folder", async () => {
-  const databases = [`/@fs${stack.database}`, `/@fs${path.join(ROOT, "data", "accountable.db")}`, "/data/accountable.db", "/../data/accountable.db"];
+  const databases = [
+    fileAddress(stack.database),
+    fileAddress(path.join(ROOT, "data", "accountable.db")),
+    "/data/accountable.db",
+    "/../data/accountable.db",
+  ];
   for (const target of databases) {
     for (const suffix of SUFFIXES) {
       const reply = await send(stack.webPort, `${target}${suffix}`);
@@ -167,6 +217,16 @@ test("a database file is never served, here or in the real data folder", async (
 test("the app's own files are still served", async () => {
   expect((await send(stack.webPort, "/")).status).toBe(200);
   expect((await send(stack.webPort, "/src/main.tsx")).status).toBe(200);
+});
+
+// Without this, a wrongly written address would make the two tests above pass whatever Vite served.
+test("a full file address does reach a file inside the frontend", async () => {
+  const allowed = path.join(ROOT, "frontend", "src", "main.tsx");
+  for (const address of [allowed, `${ROOT}/frontend/../frontend/src/main.tsx`]) {
+    const reply = await send(stack.webPort, `${fileAddress(address)}?raw`);
+    expect(reply.status).toBe(200);
+    expect(reply.body.toString()).toContain("createRoot");
+  }
 });
 
 function canConnect(host: string, port: number) {

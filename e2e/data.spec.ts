@@ -8,10 +8,13 @@ import {
   dropAbove,
   makeCopyFolder,
   startCopy,
+  stopEveryCopy,
   type AppCopy,
 } from "./helpers";
 
-test.describe.configure({ mode: "serial", timeout: 120_000 });
+const TIMEOUT_MS = 120_000;
+
+test.describe.configure({ mode: "serial", timeout: TIMEOUT_MS });
 
 const COPY_API = `${COPY_URL}/api`;
 const SCREENS = ["/", "/organizations", "/contacts", "/deals", "/pipeline"];
@@ -20,12 +23,14 @@ let folder: ReturnType<typeof makeCopyFolder>;
 let copy: AppCopy;
 
 test.beforeAll(async () => {
+  // The time set above is only for the tests, and a busy computer can take over 30s to start the app.
+  test.setTimeout(TIMEOUT_MS);
   folder = makeCopyFolder();
   copy = await startCopy(folder.database);
 });
 
 test.afterAll(async () => {
-  await copy.stop();
+  await stopEveryCopy();
   folder.remove();
 });
 
@@ -47,7 +52,9 @@ test("changes survive a restart, including a card's place on the board", async (
   const [first, second, third] = order as string[];
 
   await dropAbove(page, third, first);
-  await expect.poll(() => cardOrder(page, "negotiation")).toEqual([third, first, second, ...(order.slice(3) as string[])]);
+  await expect
+    .poll(() => cardOrder(page, "negotiation"))
+    .toEqual([third, first, second, ...(order.slice(3) as string[])]);
   await page.waitForLoadState("networkidle");
 
   await request.post(`${COPY_API}/organizations`, { data: { name: "Survives Restart Ltd" } });
@@ -69,11 +76,13 @@ test("without yes, nothing is wiped", async ({ request }) => {
   expect(before).toBeGreaterThan(0);
 
   const declined = dataCommand(folder.database, "empty", [], "no\n");
-  expect(declined).toContain("deals");
-  expect(declined).toContain("Nothing was changed.");
+  expect(declined.status).toBe(1);
+  expect(declined.output).toContain("deals");
+  expect(declined.output).toContain("Nothing was changed.");
 
   const unanswered = dataCommand(folder.database, "seed");
-  expect(unanswered).toContain("Nothing was changed.");
+  expect(unanswered.status).toBe(1);
+  expect(unanswered.output).toContain("Nothing was changed.");
 
   expect((await (await request.get(`${COPY_API}/deals`)).json()).length).toBe(before);
 });
@@ -82,7 +91,9 @@ test("npm run seed with the app running brings back the sample data, and a refre
   await goto(page, "/organizations?q=survives");
   await expect(page.locator("tbody tr")).toHaveCount(1);
 
-  expect(dataCommand(folder.database, "seed", ["--yes"])).toContain("Sample data restored.");
+  const seeded = dataCommand(folder.database, "seed", ["--yes"]);
+  expect(seeded.status).toBe(0);
+  expect(seeded.output).toContain("Sample data restored.");
 
   await page.reload();
   await expect(page.getByText("No organizations match.")).toBeVisible();
@@ -91,11 +102,15 @@ test("npm run seed with the app running brings back the sample data, and a refre
   await expect(page.locator("tbody tr")).toHaveCount(24);
 });
 
-test("npm run empty with the app running leaves every screen working and inviting the first record", async ({ page }) => {
+test("npm run empty with the app running leaves every screen working and inviting the first record", async ({
+  page,
+}) => {
   await goto(page, "/deals");
   await expect(page.locator("tbody tr").first()).toBeVisible();
 
-  expect(dataCommand(folder.database, "empty", ["--yes"])).toContain("Database emptied.");
+  const emptied = dataCommand(folder.database, "empty", ["--yes"]);
+  expect(emptied.status).toBe(0);
+  expect(emptied.output).toContain("Database emptied.");
 
   await page.reload();
   await expect(page.getByText("No deals yet. Add the first one.")).toBeVisible();

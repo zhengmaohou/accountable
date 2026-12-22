@@ -1,3 +1,5 @@
+import path from "node:path";
+
 import { describe, expect, it } from "vitest";
 
 import { MAX_WORKERS, chooseWorkers, stackFor } from "./test-plan.mjs";
@@ -45,11 +47,13 @@ describe("stackFor", () => {
   });
 
   it("keeps every worker's database in the run's temporary folder", () => {
-    expect(stackFor(3, "/tmp/run/test.db").database).toBe("/tmp/run/worker-3/test.db");
+    const run = path.join("/tmp", "run");
+    expect(stackFor(3, path.join(run, "test.db")).database).toBe(path.join(run, "worker-3", "test.db"));
   });
 
   it("never lets one range of ports reach another, even at the most workers", () => {
-    const ports = (index) => Object.values(stackFor(index, "/tmp/run/test.db")).filter((value) => typeof value === "number");
+    const ports = (index) =>
+      Object.values(stackFor(index, "/tmp/run/test.db")).filter((value) => typeof value === "number");
     const all = Array.from({ length: MAX_WORKERS }, (_, index) => ports(index)).flat();
     expect(new Set(all).size).toBe(all.length);
     expect(all).not.toContain(5173);

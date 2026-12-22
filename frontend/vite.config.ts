@@ -1,5 +1,6 @@
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
+import type { Plugin } from "vite";
 import { defineConfig } from "vitest/config";
 
 const webPort = Number(process.env.ACCOUNTABLE_WEB_PORT ?? 5173);
@@ -7,8 +8,27 @@ const apiPort = Number(process.env.ACCOUNTABLE_API_PORT ?? 8765);
 // The tests set their own cache so they can't disturb a running copy.
 const cacheDir = process.env.ACCOUNTABLE_VITE_CACHE ?? "node_modules/.vite";
 
+// Two slashes in a row, either way round and however they're encoded.
+const DOUBLED_SLASH = /(?:[\\/]|%(?:25)*(?:2f|5c)){2}/i;
+
+/**
+ * Windows reads //name/file as a file on another computer, and Vite would go looking for it.
+ * Any web page could ask for one, so these are refused before Vite sees them.
+ */
+const refuseNetworkAddresses: Plugin = {
+  name: "refuse-network-addresses",
+  configureServer(server) {
+    server.middlewares.use((request, response, next) => {
+      const [address] = (request.url ?? "").split(/[?#]/);
+      if (!DOUBLED_SLASH.test(address)) return next();
+      response.statusCode = 400;
+      response.end();
+    });
+  },
+};
+
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [refuseNetworkAddresses, react(), tailwindcss()],
   cacheDir,
   server: {
     host: "127.0.0.1",
@@ -50,5 +70,12 @@ export default defineConfig({
     restoreMocks: true,
     // A leftover .only would skip the rest of its file and still pass.
     allowOnly: false,
+    coverage: {
+      provider: "v8",
+      include: ["src/**/*.{ts,tsx}"],
+      exclude: ["src/**/*.test.{ts,tsx}", "src/test-setup.ts", "src/test-utils.tsx"],
+      reporter: ["text-summary"],
+      thresholds: { statements: 80, branches: 80, functions: 80, lines: 80 },
+    },
   },
 });

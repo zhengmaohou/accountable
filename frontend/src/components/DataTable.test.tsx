@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { MemoryRouter, useLocation } from "react-router";
+import { MemoryRouter, useLocation, useNavigate } from "react-router";
 
 import { ApiError } from "../lib/api";
 import { user } from "../test-utils";
@@ -44,6 +44,23 @@ function Address() {
   return <output data-testid="address">{location.search}</output>;
 }
 
+function Links() {
+  const navigate = useNavigate();
+  return (
+    <>
+      <button type="button" onClick={() => navigate("/?q=lima")}>
+        Open Lima
+      </button>
+      <button type="button" onClick={() => navigate(-1)}>
+        Back
+      </button>
+      <button type="button" onClick={() => navigate(1)}>
+        Forward
+      </button>
+    </>
+  );
+}
+
 function show(rows: Row[] | undefined, address = "/", extra = {}) {
   const handlers = { onAdd: vi.fn(), onEdit: vi.fn(), onDelete: vi.fn() };
   render(
@@ -60,6 +77,7 @@ function show(rows: Row[] | undefined, address = "/", extra = {}) {
         {...extra}
       />
       <Address />
+      <Links />
     </MemoryRouter>,
   );
   return handlers;
@@ -345,6 +363,43 @@ describe("the address", () => {
     show(ROWS, "/?status=lead");
     await sortBy("City");
     expect(address()).toContain("status=lead");
+  });
+});
+
+describe("the search box", () => {
+  function box() {
+    return screen.getByRole("searchbox") as HTMLInputElement;
+  }
+
+  it("keeps every letter typed before the table has redrawn", () => {
+    show(ROWS);
+    act(() => {
+      for (const text of ["b", "br", "b", "bra"]) {
+        fireEvent.change(box(), { target: { value: text } });
+        expect(box().value).toBe(text);
+      }
+    });
+    expect(box().value).toBe("bra");
+    expect(address()).toBe("?q=bra");
+  });
+
+  it("follows a link, back and forward", async () => {
+    show(ROWS);
+    await user().type(box(), "brav");
+    await user().click(screen.getByRole("button", { name: "Open Lima" }));
+    expect(box().value).toBe("lima");
+    await user().click(screen.getByRole("button", { name: "Back" }));
+    await waitFor(() => expect(box().value).toBe("brav"));
+    expect(names()).toEqual(["Bravo"]);
+    await user().click(screen.getByRole("button", { name: "Forward" }));
+    await waitFor(() => expect(box().value).toBe("lima"));
+  });
+
+  it("empties when the search is cleared", async () => {
+    show(ROWS);
+    await user().type(box(), "zzz");
+    await user().click(screen.getByRole("button", { name: "Clear search" }));
+    expect(box().value).toBe("");
   });
 });
 

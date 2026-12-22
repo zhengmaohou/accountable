@@ -11,6 +11,7 @@ from typing import Any
 
 from sqlalchemy import Connection, bindparam, func, insert, select, update
 
+from accountable import db
 from accountable.crm.tables import contacts, deals, stage_changes
 
 STAGES = ["new", "qualified", "proposal", "negotiation", "won", "lost"]
@@ -86,7 +87,7 @@ def add_deal(conn: Connection, values: dict[str, Any], *, today: date, now: date
     row["position"] = top_position(conn, stage)
     row["created_at"] = now
     row["updated_at"] = now
-    deal_id = conn.execute(insert(deals).values(**row)).inserted_primary_key[0]
+    deal_id = db.add_row(conn, deals, row)
     if stage == "won":
         _make_customer(conn, row.get("main_contact_id"))
     return deal_id

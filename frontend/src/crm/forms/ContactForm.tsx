@@ -10,7 +10,7 @@ import { RecordPicker } from "../../components/RecordPicker";
 import { EMAIL_MESSAGE, isEmail } from "../../lib/validate";
 import { capitalize } from "../../lib/words";
 import { useOrganizations, useSaveContact, type Contact, type ContactDetail, type Status } from "../queries";
-import { link } from "./links";
+import { link, linkPlaceholder, mayStayBlank } from "./links";
 import { OrganizationForm } from "./OrganizationForm";
 import { showSaveError } from "./server-errors";
 import { useCloseIfUnreadable } from "./useCloseIfUnreadable";
@@ -20,7 +20,7 @@ const STATUSES: Status[] = ["lead", "qualified", "customer"];
 function contactSchema(record?: Contact) {
   return z.object({
     name: z.string().trim().min(1, "Enter a name"),
-    organization_id: link(record !== undefined && record.organization_id === null, "Choose an organization"),
+    organization_id: link(mayStayBlank(record, "organization_id"), "Choose an organization"),
     email: z
       .string()
       .trim()
@@ -41,6 +41,19 @@ type Props = {
   onSaved?: (saved: ContactDetail) => void;
 };
 
+type Start = Pick<Props, "record" | "defaultName" | "defaultOrganizationId">;
+
+function startingValues({ record, defaultName, defaultOrganizationId }: Start): Values {
+  return {
+    name: record?.name ?? defaultName ?? "",
+    organization_id: record ? record.organization_id : (defaultOrganizationId ?? null),
+    email: record?.email ?? "",
+    phone: record?.phone ?? "",
+    job_title: record?.job_title ?? "",
+    status: record?.status ?? "lead",
+  };
+}
+
 export function ContactForm({ record, defaultName, defaultOrganizationId, onClose, onSaved }: Props) {
   const organizations = useOrganizations();
   useCloseIfUnreadable([organizations], onClose);
@@ -58,17 +71,9 @@ export function ContactForm({ record, defaultName, defaultOrganizationId, onClos
     formState: { errors },
   } = useForm<Values>({
     resolver: zodResolver(contactSchema(record)),
-    defaultValues: {
-      name: record?.name ?? defaultName ?? "",
-      organization_id: record ? record.organization_id : (defaultOrganizationId ?? null),
-      email: record?.email ?? "",
-      phone: record?.phone ?? "",
-      job_title: record?.job_title ?? "",
-      status: record?.status ?? "lead",
-    },
+    defaultValues: startingValues({ record, defaultName, defaultOrganizationId }),
   });
 
-  const organizationBlankAllowed = record !== undefined && record.organization_id === null;
   const organizationOptions = organizations.data;
 
   // Until the list arrives, its picker would look like an empty list.
@@ -114,7 +119,7 @@ export function ContactForm({ record, defaultName, defaultOrganizationId, onClos
               noun="organization"
               value={field.value}
               options={organizationOptions}
-              placeholder={organizationBlankAllowed ? "None" : "Choose an organization"}
+              placeholder={linkPlaceholder(mayStayBlank(record, "organization_id"), "Choose an organization")}
               invalid={!!errors.organization_id}
               onChange={(id) => {
                 field.onChange(id);

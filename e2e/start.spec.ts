@@ -13,6 +13,7 @@ import {
   resetToSampleData,
   runDevScript,
   startCopy,
+  stopEveryCopy,
 } from "./helpers";
 
 test.describe.configure({ timeout: 120_000 });
@@ -76,38 +77,44 @@ test("opening a deleted record says so, with a link back", async ({ page, reques
 });
 
 test.describe("a copy of the app of its own", () => {
-  test("it prints the address and lands on the dashboard with sample data on every section", async ({ page }) => {
-    const folder = makeCopyFolder();
-    const copy = await startCopy(folder.database);
-    try {
-      expect(copy.output()).toContain(`Accountable is running at ${COPY_ADDRESS}`);
+  let folder: ReturnType<typeof makeCopyFolder>;
 
-      await page.goto(COPY_ADDRESS);
-      await expect(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
-      await expect(page.getByTestId("follow-up").first()).toBeVisible();
-      await expect(page.getByTestId("recent-entry").first()).toBeVisible();
-
-      await page.goto(`${COPY_URL}/organizations`);
-      await expect(page.locator("tbody tr").first()).toBeVisible();
-      await page.goto(`${COPY_URL}/contacts`);
-      await expect(page.locator("tbody tr").first()).toBeVisible();
-      await page.goto(`${COPY_URL}/deals`);
-      await expect(page.locator("tbody tr").first()).toBeVisible();
-      await page.goto(`${COPY_URL}/pipeline`);
-      await expect(page.locator("[data-deal]").first()).toBeVisible();
-    } finally {
-      await copy.stop();
-      folder.remove();
-    }
+  test.beforeEach(() => {
+    folder = makeCopyFolder();
   });
 
-  test("a second start works with every network route pointed at a dead port, and nothing loads from outside", async ({ page }) => {
-    const folder = makeCopyFolder();
+  test.afterEach(async () => {
+    await stopEveryCopy();
+    folder.remove();
+  });
+
+  test("it prints the address and lands on the dashboard with sample data on every section", async ({ page }) => {
+    const copy = await startCopy(folder.database);
+    expect(copy.output()).toContain(`Accountable is running at ${COPY_ADDRESS}`);
+
+    await page.goto(COPY_ADDRESS);
+    await expect(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
+    await expect(page.getByTestId("follow-up").first()).toBeVisible();
+    await expect(page.getByTestId("recent-entry").first()).toBeVisible();
+
+    await page.goto(`${COPY_URL}/organizations`);
+    await expect(page.locator("tbody tr").first()).toBeVisible();
+    await page.goto(`${COPY_URL}/contacts`);
+    await expect(page.locator("tbody tr").first()).toBeVisible();
+    await page.goto(`${COPY_URL}/deals`);
+    await expect(page.locator("tbody tr").first()).toBeVisible();
+    await page.goto(`${COPY_URL}/pipeline`);
+    await expect(page.locator("[data-deal]").first()).toBeVisible();
+  });
+
+  test("a second start works with every network route pointed at a dead port, and nothing loads from outside", async ({
+    page,
+  }) => {
     const first = await startCopy(folder.database);
     await first.stop();
 
     const deadPort = "http://127.0.0.1:9";
-    const copy = await startCopy(folder.database, {
+    await startCopy(folder.database, {
       HTTP_PROXY: deadPort,
       HTTPS_PROXY: deadPort,
       ALL_PROXY: deadPort,
@@ -119,26 +126,22 @@ test.describe("a copy of the app of its own", () => {
       npm_config_proxy: deadPort,
       npm_config_https_proxy: deadPort,
     });
-    try {
-      await page.goto(COPY_URL);
-      await expect(page.getByTestId("follow-up").first()).toBeVisible();
+    await page.goto(COPY_URL);
+    await expect(page.getByTestId("follow-up").first()).toBeVisible();
 
-      // Every request is checked by the base test. These confirm the fonts came too.
-      const loaded = await page.evaluate(async () => {
-        await document.fonts.ready;
-        return [...document.fonts].filter((font) => font.status === "loaded").map((font) => font.family.replaceAll('"', ""));
-      });
-      expect(loaded).toContain("Instrument Sans Variable");
-      expect(loaded).toContain("Instrument Serif");
-      expect(loaded).toContain("JetBrains Mono Variable");
-    } finally {
-      await copy.stop();
-      folder.remove();
-    }
+    // Every request is checked by the base test. These confirm the fonts came too.
+    const loaded = await page.evaluate(async () => {
+      await document.fonts.ready;
+      return [...document.fonts]
+        .filter((font) => font.status === "loaded")
+        .map((font) => font.family.replaceAll('"', ""));
+    });
+    expect(loaded).toContain("Instrument Sans Variable");
+    expect(loaded).toContain("Instrument Serif");
+    expect(loaded).toContain("JetBrains Mono Variable");
   });
 
   test("a taken port stops the start with a plain message", async () => {
-    const folder = makeCopyFolder();
     const blocker = net.createServer();
     await new Promise<void>((resolve) => blocker.listen(COPY_WEB_PORT, "127.0.0.1", resolve));
     try {
@@ -147,12 +150,10 @@ test.describe("a copy of the app of its own", () => {
       expect(output()).toContain(`Port ${COPY_WEB_PORT} is in use. Is Accountable already running?`);
     } finally {
       await new Promise((resolve) => blocker.close(resolve));
-      folder.remove();
     }
   });
 
   test("a port taken only on the other local address stops the start too", async () => {
-    const folder = makeCopyFolder();
     const blocker = net.createServer();
     await new Promise<void>((resolve) => blocker.listen(COPY_WEB_PORT, "::1", resolve));
     try {
@@ -161,26 +162,25 @@ test.describe("a copy of the app of its own", () => {
       expect(output()).toContain(`Port ${COPY_WEB_PORT} is in use.`);
     } finally {
       await new Promise((resolve) => blocker.close(resolve));
-      folder.remove();
     }
   });
 
   test("Ctrl+C stops both servers", async () => {
-    const folder = makeCopyFolder();
     const copy = await startCopy(folder.database);
     expect(await portIsOpen(COPY_WEB_PORT)).toBe(true);
     expect(await portIsOpen(COPY_API_PORT)).toBe(true);
 
-    await copy.stop("SIGINT");
+    await copy.stop();
 
     await expect.poll(() => portIsOpen(COPY_WEB_PORT)).toBe(false);
     await expect.poll(() => portIsOpen(COPY_API_PORT)).toBe(false);
-    folder.remove();
   });
 
-  test("stopping the backend shows the connection message, not a blank screen", async ({ page, expectConsoleError }) => {
+  test("stopping the backend shows the connection message, not a blank screen", async ({
+    page,
+    expectConsoleError,
+  }) => {
     expectConsoleError(/ERR_CONNECTION_REFUSED|Failed to load resource|Failed to fetch/);
-    const folder = makeCopyFolder();
     const copy = await startCopy(folder.database);
     await page.goto(COPY_URL);
     await expect(page.getByTestId("follow-up").first()).toBeVisible();
@@ -190,6 +190,5 @@ test.describe("a copy of the app of its own", () => {
     await page.getByRole("navigation", { name: "Sections" }).getByRole("link", { name: "Organizations" }).click();
     await expect(page.getByRole("alert")).toHaveText("Can't reach Accountable. Check that it's still running.");
     await expect(page.getByRole("heading", { level: 1, name: "Organizations" })).toBeVisible();
-    folder.remove();
   });
 });

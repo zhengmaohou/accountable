@@ -34,12 +34,12 @@ describe("api", () => {
   });
 
   it("sends bodies as JSON", async () => {
-    const fetchMock = vi.fn(async (_url: string, _init: RequestInit) => reply(200, {}));
+    const fetchMock = vi.fn<typeof fetch>(async () => reply(200, {}));
     vi.stubGlobal("fetch", fetchMock);
     await api("/organizations", { method: "POST", body: { name: "Acme" } });
     const init = fetchMock.mock.calls[0][1];
-    expect(init.headers).toEqual({ "Content-Type": "application/json" });
-    expect(init.body).toBe('{"name":"Acme"}');
+    expect(init?.headers).toEqual({ "Content-Type": "application/json" });
+    expect(init?.body).toBe('{"name":"Acme"}');
   });
 
   it("turns a 422 into messages per field", async () => {

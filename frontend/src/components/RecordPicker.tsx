@@ -24,6 +24,8 @@ const VISIBLE = 50;
 export function RecordPicker({ id, label, noun, value, options, placeholder, invalid, onChange, onAdd }: Props) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
+  // cmdk makes up the list's id, so it's read from the list, which is only there while open.
+  const [list, setList] = useState<HTMLDivElement | null>(null);
 
   const matches = useMemo(() => {
     const wanted = search.trim().toLowerCase();
@@ -54,6 +56,7 @@ export function RecordPicker({ id, label, noun, value, options, placeholder, inv
           role="combobox"
           aria-label={label}
           aria-expanded={open}
+          aria-controls={list?.id}
           aria-invalid={invalid}
           className="input flex items-center justify-between gap-2 text-left"
         >
@@ -76,7 +79,7 @@ export function RecordPicker({ id, label, noun, value, options, placeholder, inv
             placeholder={`Search ${noun}s`}
             className="input h-9"
           />
-          <Command.List className="mt-1 max-h-[220px] overflow-y-auto">
+          <Command.List ref={setList} className="mt-1 max-h-[220px] overflow-y-auto">
             {matches.map((option) => (
               <Command.Item
                 key={option.id}

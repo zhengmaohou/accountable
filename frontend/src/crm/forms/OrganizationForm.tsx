@@ -28,6 +28,15 @@ type Props = {
   onSaved?: (saved: OrganizationDetail) => void;
 };
 
+function startingValues(record?: Organization, defaultName?: string): Values {
+  return {
+    name: record?.name ?? defaultName ?? "",
+    website: record?.website ?? "",
+    industry: record?.industry ?? "",
+    notes: record?.notes ?? "",
+  };
+}
+
 export function OrganizationForm({ record, defaultName, onClose, onSaved }: Props) {
   const save = useSaveOrganization(record?.id);
   const {
@@ -38,12 +47,7 @@ export function OrganizationForm({ record, defaultName, onClose, onSaved }: Prop
     formState: { errors },
   } = useForm<Values>({
     resolver: zodResolver(schema),
-    defaultValues: {
-      name: record?.name ?? defaultName ?? "",
-      website: record?.website ?? "",
-      industry: record?.industry ?? "",
-      notes: record?.notes ?? "",
-    },
+    defaultValues: startingValues(record, defaultName),
   });
 
   async function submit(values: Values) {

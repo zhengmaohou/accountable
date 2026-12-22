@@ -12,12 +12,23 @@
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "test": "node scripts/test.mjs",
+    "check": "node scripts/check.mjs",
+    "check:quick": "node scripts/check.mjs --quick",
+    "format": "node scripts/format.mjs",
     "seed": "node scripts/data.mjs seed",
     "empty": "node scripts/data.mjs empty"
   },
   "devDependencies": {
+    "@eslint/js": "^9.39.5",
     "@playwright/test": "^1.64.1",
     "@types/node": "^26.6.6",
-    "concurrently": "^10.0.6"
+    "concurrently": "^10.0.6",
+    "eslint": "^9.39.5",
+    "eslint-plugin-jsx-a11y": "^6.10.2",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.15.1",
+    "prettier": "^3.10.3",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.77.0"
   }
 }

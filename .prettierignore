@@ -1,0 +1,17 @@
+# Written by tools
+package-lock.json
+dist/
+coverage/
+test-results/
+.venv/
+
+# Not the app's code
+.claude/
+.github/modernize/
+.mcp.json
+assets/
+community_contributions/
+course/
+data/
+docs/
+*.md

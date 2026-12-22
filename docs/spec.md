@@ -48,7 +48,7 @@ It keeps four kinds of record: organizations, contacts, deals and activities. An
 
 - **No undo on the pipeline.** Dropping a card on Won replaces the expected close date and any hand-set probability, and makes the main contact a customer. Dragging it back restores none of these, but a message after the drop says exactly what changed.
 - **No backups.** Everything lives in `data/accountable.db`, so a reset, `git clean -x`, deleting the folder or losing the laptop loses it all. The two wipe commands show what will be lost and require typing `yes`, and `docs/STATUS.md` explains that copying the file is the backup.
-- **Windows and Linux are unproven.** It's built to run the same on Mac, Linux and Windows, and avoids anything platform-specific, but only a Mac passes every test. On Windows most tests pass, but stopping the app leaves its servers running. Nobody has tried Linux. See `docs/STATUS.md`.
+- **Linux is unproven.** It's built to run the same on Mac, Linux and Windows, and avoids anything platform-specific, and every test passes on a Mac and on Windows 11. Nobody has tried Linux.
 - **Chrome only.** It's the one supported and tested browser. Safari and Firefox may work, but nobody has checked.
 - **The Won and Lost columns only get longer.** Every deal stays on the board, each column scrolls by itself, and a test drags cards at the 500-deal limit.
 - **Some white text is below the usual contrast minimum.** See [Contrast](#contrast).
@@ -311,11 +311,15 @@ The browser only ever talks to one address, so the backend needs no cross-origin
 package.json, package-lock.json   root scripts, npm workspace for frontend/
 pyproject.toml, uv.lock           backend/accountable/ as an installable package
 playwright.config.ts
+eslint.config.mjs, .prettierrc.json, .prettierignore, .gitleaks.toml   settings for npm run check, along with pyproject.toml
 shared/                           expected-revenue-cases.json and website-cases.json, read by both unit test suites
 scripts/
   setup.mjs                       shared setup, used by the scripts below that start things, Node built-ins only
   dev.mjs                         npm run dev
   test.mjs                        npm test
+  check.mjs                       npm run check and npm run check:quick
+  format.mjs                      npm run format
+  run-layers.mjs                  runs the checks and tests that npm test and npm run check are made of
   data.mjs                        npm run seed and npm run empty
   test-plan.mjs                   how npm test shares out the machine, and where each worker's servers are
   test-servers.mjs                starts one backend and one Vite server for each Playwright worker
@@ -386,7 +390,10 @@ Exact versions are in `frontend/package.json`, `package.json` and `pyproject.tom
 | Running both servers | concurrently |
 | Backend | FastAPI, Uvicorn, SQLAlchemy Core, Alembic, Pydantic |
 | Frontend tools | `typescript`, `@vitejs/plugin-react`, `@tailwindcss/vite` |
-| Test tools | Vitest, `@testing-library/react`, `@testing-library/dom`, `@testing-library/user-event`, `jsdom`, `pytest`, `httpx`, `@playwright/test` |
+| Test tools | Vitest, `@testing-library/react`, `@testing-library/dom`, `@testing-library/user-event`, `jsdom`, `pytest`, `httpx`, `@playwright/test`, and `@vitest/coverage-v8` and `pytest-cov` for coverage |
+| Code checks | Prettier, ESLint 9 with `typescript-eslint`, `eslint-plugin-react-hooks` and `eslint-plugin-jsx-a11y`, ruff, ty, and gitleaks, which is installed separately |
+
+ESLint stays on version 9 because `eslint-plugin-jsx-a11y` doesn't support 10 yet. The root has TypeScript 6 only because `typescript-eslint` doesn't support 7 yet. The frontend's own TypeScript 7 does the type check.
 
 Alembic is here because people will have real data in the database from day one, and later features will change the tables. Without migrations, the only way to pick up a new column would be a reset that wipes that data. Migrations run by themselves when the backend starts.
 
@@ -707,7 +714,10 @@ The figures in the mockups come from `docs/mockups/shared.js` and are examples. 
 | Command | What it does |
 |---|---|
 | `npm run dev` | Sets up if needed, starts the app, prints its address |
-| `npm test` | Sets up if needed, runs the type check and all tests, fails if any fail |
+| `npm test` | Sets up if needed, runs the type check and all tests, fails if any fail or unit test coverage is under 80% |
+| `npm run check` | Sets up if needed, runs every code check and everything in `npm test`, fails if any fail |
+| `npm run check:quick` | The same, without the end-to-end tests |
+| `npm run format` | Formats the code with Prettier and ruff |
 | `npm run seed` | Resets to the sample data, after asking |
 | `npm run empty` | Empties the database, after asking |
 
@@ -743,9 +753,23 @@ There's no sign-in, so the app relies on being reachable only from this computer
 - The backend and Vite listen on the local machine only.
 - No cross-origin access is allowed, and the backend's trusted host check accepts only `localhost` and `127.0.0.1`. This stops other websites in the same browser from reading or changing customer data.
 - The same goes for Vite, because it's the address the browser uses and it sits in front of the backend. Its CORS support is off, since by default it trusts pages on other local ports, and it serves only `frontend/` and the packages, since by default it serves the whole repo, database included.
+- Vite refuses any address with two slashes in a row, because Windows reads `//name/file` as a file on another computer and would go looking for it.
 - The API accepts only JSON request bodies.
 - Website links must be `http` or `https`, so a saved value can't run a script when clicked.
 - The database file stays out of git, which `.gitignore` already handles.
+
+## Code checks
+
+`npm run check` runs these side by side, then the end-to-end tests. It keeps going after a failure, so one run shows everything there is to fix:
+
+- **Prettier and ESLint**, over the frontend, the scripts and the end-to-end tests. ESLint uses the recommended JavaScript, TypeScript, React Hooks and accessibility rules, and a warning counts as a failure.
+- **ruff format and ruff check**, over the backend, with ruff's default rules.
+- **Complexity**: no function may go over a cyclomatic complexity of 15, using ESLint's `complexity` rule and ruff's C901.
+- **tsc** over the frontend and **ty** over the backend, tests included.
+- **gitleaks**, over every file on disk, so a secret is found before it's committed. It allows only `.env` at the root, and skips packages and build output. It doesn't look through the git history. If gitleaks isn't installed, the check fails and says where to get it.
+- **Coverage**: the unit tests must cover at least 80% of the backend, counting lines and branches together, and at least 80% of the frontend's statements, branches, functions and lines, each on its own. Files no test loads count as uncovered.
+
+Rules aren't switched off or loosened to make the check pass.
 
 ## Testing
 

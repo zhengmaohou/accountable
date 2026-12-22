@@ -7,7 +7,9 @@ import { fileURLToPath } from "node:url";
 
 import type { APIRequestContext, Page } from "@playwright/test";
 
+import { runSync } from "../scripts/setup.mjs";
 import { stackFor } from "../scripts/test-plan.mjs";
+import { endProcessTree, pressCtrlC, spawnInOwnConsole } from "./windows-console";
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -56,7 +58,13 @@ export function addContact(request: APIRequestContext, name: string, organizatio
   return post<{ id: number; name: string }>(request, "/contacts", { name, organization_id, ...values });
 }
 
-type DealFields = { organization_id: number; main_contact_id: number; stage?: string; value?: number; close_date?: string };
+type DealFields = {
+  organization_id: number;
+  main_contact_id: number;
+  stage?: string;
+  value?: number;
+  close_date?: string;
+};
 
 export function addDeal(request: APIRequestContext, name: string, fields: DealFields) {
   return post<{ id: number; name: string }>(request, "/deals", {
@@ -86,7 +94,11 @@ export async function addLinkedDeal(request: APIRequestContext, name: string, de
 
 export async function chooseInPicker(page: Page, label: string, name: string) {
   await page.getByRole("combobox", { name: label }).click();
-  await page.getByRole("dialog").last().getByPlaceholder(/^Search /).fill(name);
+  await page
+    .getByRole("dialog")
+    .last()
+    .getByPlaceholder(/^Search /)
+    .fill(name);
   await page.getByRole("option", { name }).first().click();
 }
 
@@ -99,7 +111,9 @@ export function card(page: Page, name: string) {
 }
 
 export async function cardOrder(page: Page, stage: string) {
-  return column(page, stage).locator("[data-deal]").evaluateAll((cards) => cards.map((item) => item.getAttribute("data-deal")));
+  return column(page, stage)
+    .locator("[data-deal]")
+    .evaluateAll((cards) => cards.map((item) => item.getAttribute("data-deal")));
 }
 
 type Spot = { x: number; y: number };
@@ -145,15 +159,26 @@ export const COPY_URL = `http://127.0.0.1:${COPY_WEB_PORT}`;
 /** The address the app prints. Tests use the number, so a slow name lookup can't stall them. */
 export const COPY_ADDRESS = `http://localhost:${COPY_WEB_PORT}`;
 
+const onWindows = process.platform === "win32";
+const START_TIMEOUT_MS = 60_000;
+const STOP_TIMEOUT_MS = 20_000;
+
 /** A separate copy of the app, for tests that stop and restart it. */
 export type AppCopy = {
   output: () => string;
-  stop: (signal?: NodeJS.Signals) => Promise<number | null>;
+  exited: Promise<number | null>;
+  /** Presses Ctrl+C, then waits until the app has gone and its ports are free. */
+  stop: () => Promise<void>;
 };
 
 export function makeCopyFolder() {
   const folder = mkdtempSync(path.join(tmpdir(), "accountable-copy-"));
-  return { folder, database: path.join(folder, "copy.db"), remove: () => rmSync(folder, { recursive: true, force: true }) };
+  return {
+    folder,
+    database: path.join(folder, "copy.db"),
+    // Windows can hold on to a file for a moment after the program using it has gone.
+    remove: () => rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }),
+  };
 }
 
 export function copyEnv(database: string, extra: Record<string, string> = {}) {
@@ -167,33 +192,86 @@ export function copyEnv(database: string, extra: Record<string, string> = {}) {
   };
 }
 
-function trackedProcess(child: ChildProcess) {
-  let output = "";
-  child.stdout?.on("data", (chunk) => (output += chunk));
-  child.stderr?.on("data", (chunk) => (output += chunk));
-  const exited = new Promise<number | null>((resolve) => child.on("exit", (code) => resolve(code)));
-  return { output: () => output, exited };
+const runningCopies = new Map<ChildProcess, AppCopy>();
+
+/** For after each test, so one that fails halfway doesn't leave its servers running. */
+export async function stopEveryCopy() {
+  await Promise.all([...runningCopies.values()].map((copy) => copy.stop()));
 }
 
-export function runDevScript(env: NodeJS.ProcessEnv) {
-  const child = spawn(process.execPath, ["scripts/dev.mjs"], { cwd: ROOT, env, stdio: ["ignore", "pipe", "pipe"] });
-  return { child, ...trackedProcess(child) };
+// The last resort, when Playwright gives up on a test run before its clean-up.
+process.on("exit", () => {
+  for (const child of runningCopies.keys()) endNow(child);
+});
+
+function pressStop(child: ChildProcess) {
+  if (onWindows) pressCtrlC(child.pid!);
+  else child.kill("SIGINT");
+}
+
+function endNow(child: ChildProcess) {
+  if (onWindows) endProcessTree(child.pid!);
+  else child.kill("SIGINT");
+}
+
+function hasExited(child: ChildProcess) {
+  return child.exitCode !== null || child.signalCode !== null;
+}
+
+async function copyIsGone(child: ChildProcess) {
+  return hasExited(child) && !(await portIsOpen(COPY_WEB_PORT)) && !(await portIsOpen(COPY_API_PORT));
+}
+
+async function stopChild(child: ChildProcess, output: () => string) {
+  if (!hasExited(child)) pressStop(child);
+  const deadline = Date.now() + STOP_TIMEOUT_MS;
+  while (!(await copyIsGone(child))) {
+    if (Date.now() > deadline) {
+      endNow(child);
+      throw new Error(`The copy didn't stop after Ctrl+C:\n${output()}`);
+    }
+    await wait(100);
+  }
+}
+
+function wait(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+export function runDevScript(env: NodeJS.ProcessEnv): AppCopy {
+  const child = (onWindows ? spawnInOwnConsole : spawn)(process.execPath, ["scripts/dev.mjs"], {
+    cwd: ROOT,
+    env,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  let text = "";
+  child.stdout?.on("data", (chunk) => (text += chunk));
+  child.stderr?.on("data", (chunk) => (text += chunk));
+  const output = () => text;
+
+  const exited = new Promise<number | null>((resolve) =>
+    child.on("exit", (code) => {
+      runningCopies.delete(child);
+      resolve(code);
+    }),
+  );
+  const copy = { output, exited, stop: () => stopChild(child, output) };
+  runningCopies.set(child, copy);
+  return copy;
 }
 
 export async function startCopy(database: string, extra: Record<string, string> = {}): Promise<AppCopy> {
-  const { child, output, exited } = runDevScript(copyEnv(database, extra));
-  const deadline = Date.now() + 60_000;
-  while (!output().includes("Accountable is running at")) {
-    if (Date.now() > deadline || child.exitCode !== null) throw new Error(`The copy didn't start:\n${output()}`);
-    await new Promise((resolve) => setTimeout(resolve, 100));
+  const copy = runDevScript(copyEnv(database, extra));
+  let problem = "";
+  void copy.exited.then((code) => (problem = `it stopped with code ${code}`));
+
+  const deadline = Date.now() + START_TIMEOUT_MS;
+  while (!copy.output().includes("Accountable is running at")) {
+    if (Date.now() > deadline) problem ||= `it wasn't ready after ${START_TIMEOUT_MS / 1000} seconds`;
+    if (problem) throw new Error(`The copy didn't start, because ${problem}:\n${copy.output()}`);
+    await wait(100);
   }
-  return {
-    output,
-    stop: (signal = "SIGINT") => {
-      child.kill(signal);
-      return exited;
-    },
-  };
+  return copy;
 }
 
 export function portIsOpen(port: number) {
@@ -207,18 +285,16 @@ export function portIsOpen(port: number) {
   });
 }
 
-export function dataCommand(database: string, command: "seed" | "empty", extra: string[] = [], input?: string) {
-  try {
-    return execFileSync("npm", ["run", "--silent", command, "--", ...extra], {
-      cwd: ROOT,
-      env: copyEnv(database),
-      input: input ?? "",
-      stdio: ["pipe", "pipe", "pipe"],
-      encoding: "utf8",
-    });
-  } catch (error) {
-    return (error as { stdout?: string }).stdout ?? "";
-  }
+/** Runs npm run seed or npm run empty the way a person would, answering its question with the input. */
+export function dataCommand(database: string, command: "seed" | "empty", extra: string[] = [], input = "") {
+  const { error, status, stdout } = runSync("npm", ["run", "--silent", command, "--", ...extra], {
+    env: copyEnv(database),
+    input,
+    stdio: ["pipe", "pipe", "inherit"],
+    encoding: "utf8",
+  });
+  if (error) throw error;
+  return { status, output: String(stdout) };
 }
 
 const HOLD_WRITES = `

@@ -9,7 +9,7 @@ import argparse
 import sys
 from datetime import date
 
-from sqlalchemy import Connection, delete, func, select
+from sqlalchemy import Connection, delete
 
 from accountable import db
 from accountable.crm import sample_data
@@ -26,10 +26,10 @@ def _nothing(_conn: Connection) -> None:
 
 def _counts(conn: Connection) -> dict[str, int]:
     return {
-        "organizations": conn.scalar(select(func.count()).select_from(organizations)),
-        "contacts": conn.scalar(select(func.count()).select_from(contacts)),
-        "deals": conn.scalar(select(func.count()).select_from(deals)),
-        "activities": conn.scalar(select(func.count()).select_from(activities)),
+        "organizations": db.count_rows(conn, organizations),
+        "contacts": db.count_rows(conn, contacts),
+        "deals": db.count_rows(conn, deals),
+        "activities": db.count_rows(conn, activities),
     }
 
 

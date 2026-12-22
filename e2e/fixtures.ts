@@ -15,8 +15,26 @@ type WatchState = { allowed: RegExp[]; problems: string[] };
 export const test = base.extend<Fixtures & { watchState: WatchState }>({
   baseURL: `http://127.0.0.1:${stack.webPort}`,
 
-  watchState: async ({}, use) => {
-    await use({ allowed: [], problems: [] });
+  watchState: async ({ page }, use) => {
+    const state: WatchState = { allowed: [], problems: [] };
+    const isAllowed = (text: string) => state.allowed.some((pattern) => pattern.test(text));
+
+    page.on("console", (message) => {
+      if (message.type() !== "error") return;
+      const where = message.location().url;
+      const text = `${message.text()} ${where}`;
+      if (!isAllowed(text)) state.problems.push(`Console error: ${text}`);
+    });
+    page.on("pageerror", (error) => {
+      if (!isAllowed(error.message)) state.problems.push(`Page error: ${error.message}`);
+    });
+    page.on("request", (request) => {
+      const url = new URL(request.url());
+      if (!["http:", "https:", "ws:", "wss:"].includes(url.protocol)) return;
+      if (!LOCAL_HOSTS.has(url.hostname)) state.problems.push(`Left the computer: ${request.url()}`);
+    });
+
+    await use(state);
   },
 
   expectConsoleError: async ({ watchState }, use) => {
@@ -24,24 +42,7 @@ export const test = base.extend<Fixtures & { watchState: WatchState }>({
   },
 
   appChecks: [
-    async ({ page, watchState }, use) => {
-      const isAllowed = (text: string) => watchState.allowed.some((pattern) => pattern.test(text));
-
-      page.on("console", (message) => {
-        if (message.type() !== "error") return;
-        const where = message.location().url;
-        const text = `${message.text()} ${where}`;
-        if (!isAllowed(text)) watchState.problems.push(`Console error: ${text}`);
-      });
-      page.on("pageerror", (error) => {
-        if (!isAllowed(error.message)) watchState.problems.push(`Page error: ${error.message}`);
-      });
-      page.on("request", (request) => {
-        const url = new URL(request.url());
-        if (!["http:", "https:", "ws:", "wss:"].includes(url.protocol)) return;
-        if (!LOCAL_HOSTS.has(url.hostname)) watchState.problems.push(`Left the computer: ${request.url()}`);
-      });
-
+    async ({ watchState }, use) => {
       await use();
 
       expect(watchState.problems, "Console errors or outside requests").toEqual([]);

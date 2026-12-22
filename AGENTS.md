@@ -24,9 +24,24 @@ Update `docs/spec.md` as part of the change, so it describes the product as it w
 
 Update `docs/STATUS.md` when you finish a piece of work
 
+## Checks
+
+Run `npm run check` from the project root before calling any work finished, and fix what it finds until it passes. It runs every check below, keeps going after a failure, ends with a summary, and exits with an error if any of them failed:
+
+- Prettier and ESLint for the frontend, the scripts and the end-to-end tests, with the recommended TypeScript, React Hooks and accessibility rules
+- ruff format and ruff check for the backend
+- A maximum cyclomatic complexity of 15 per function, in both
+- tsc for the frontend and ty for the backend
+- gitleaks across the repo. Secrets go only in `.env` at the root, which git ignores
+- `npm test`, with unit test coverage of at least 80%
+
+`npm run check:quick` runs the same checks without the end-to-end tests, for use while working. `npm run format` fixes the formatting.
+
+Fix the code, not the rule. Don't switch a rule off, loosen a limit or add a comment that silences one. If a rule doesn't suit this project, ask the project owner first.
+
 ## Testing
 
-Run `npm test` from the project root before calling any work finished, and fix failures until it passes.
+`npm test` is part of `npm run check`, and can be run by itself.
 
 It runs the type check, the backend unit tests (pytest), the frontend unit tests (Vitest) and the end-to-end tests (Playwright), ends with a summary, and exits with an error if any of them failed. It takes about two minutes on 10 cores, and uses its own temporary databases. It picks the number of end-to-end workers from the machine's cores and memory. `ACCOUNTABLE_TEST_WORKERS=2 npm test` sets it by hand.
 

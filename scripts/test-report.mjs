@@ -3,7 +3,12 @@
 const MOST_NAMES_SHOWN = 15;
 
 function unescapeXml(text) {
-  return text.replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&quot;", '"').replaceAll("&apos;", "'").replaceAll("&amp;", "&");
+  return text
+    .replaceAll("&lt;", "<")
+    .replaceAll("&gt;", ">")
+    .replaceAll("&quot;", '"')
+    .replaceAll("&apos;", "'")
+    .replaceAll("&amp;", "&");
 }
 
 export function readPytest(xml) {
@@ -24,7 +29,9 @@ export function readPytest(xml) {
 
 export function readVitest(json, root) {
   const report = JSON.parse(json);
-  const relative = (file) => (file.startsWith(`${root}/`) ? file.slice(root.length + 1) : file);
+  // Vitest writes forward slashes on every system.
+  const prefix = `${root.replaceAll("\\", "/")}/`;
+  const relative = (file) => (file.startsWith(prefix) ? file.slice(prefix.length) : file);
 
   const failures = report.testResults.flatMap((file) => {
     const failedTests = file.assertionResults.filter((test) => test.status === "failed");
@@ -116,6 +123,8 @@ export function summarize(layers, elapsedMs) {
     if (names.length > MOST_NAMES_SHOWN) lines.push(`  and ${names.length - MOST_NAMES_SHOWN} more`);
     lines.push("");
   }
-  lines.push(`Failed: ${failing.map((row) => row.name).join(", ")}. ${count("failed")} failed, ${count("passed")} passed in ${duration(elapsedMs)}.`);
+  lines.push(
+    `Failed: ${failing.map((row) => row.name).join(", ")}. ${count("failed")} failed, ${count("passed")} passed in ${duration(elapsedMs)}.`,
+  );
   return { passed: false, text: lines.join("\n") };
 }

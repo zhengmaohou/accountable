@@ -1,4 +1,4 @@
-import { memo } from "react";
+import { memo, type KeyboardEvent, type PointerEvent } from "react";
 import { Link } from "react-router";
 
 import { Chip } from "../../components/Chip";
@@ -43,6 +43,11 @@ function CardContent({ deal, late }: { deal: Deal; late: boolean }) {
   );
 }
 
+export type PickUpHandlers = {
+  onPointerDown: (event: PointerEvent<HTMLAnchorElement>) => void;
+  onKeyDown: (event: KeyboardEvent<HTMLAnchorElement>) => void;
+};
+
 type CardProps = {
   deal: Deal;
   today: string;
@@ -51,6 +56,7 @@ type CardProps = {
   landed: boolean;
   /** Pixels up or down, while another card is dragged. */
   offset: number;
+  pickUp: PickUpHandlers;
 };
 
 function sameCard(a: CardProps, b: CardProps) {
@@ -61,6 +67,7 @@ function sameCard(a: CardProps, b: CardProps) {
     a.dragging === b.dragging &&
     a.landed === b.landed &&
     a.offset === b.offset &&
+    a.pickUp === b.pickUp &&
     a.deal.id === b.deal.id &&
     a.deal.value === b.deal.value &&
     a.deal.name === b.deal.name &&
@@ -72,11 +79,12 @@ function sameCard(a: CardProps, b: CardProps) {
   );
 }
 
-export const DealCard = memo(function DealCard({ deal, today, dragging, landed, offset }: CardProps) {
+export const DealCard = memo(function DealCard({ deal, today, dragging, landed, offset, pickUp }: CardProps) {
   const late = isLate(deal, today);
   return (
     <Link
       to={`/deals/${deal.id}`}
+      {...pickUp}
       draggable={false}
       data-deal-id={deal.id}
       data-testid="deal-card"

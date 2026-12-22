@@ -149,13 +149,22 @@ Everything lives in one file, `data/accountable.db`. Copy that file somewhere sa
 
 Accountable passes every test on a Mac. Nobody has tried it on Linux yet.
 
-On Windows 11, on December 22, 2026, `npm test` passed 1,354 tests and failed 9, with 5 skipped. The same 9 failed before and after the docs were reorganized. They're still open:
+On Windows 11, `npm test` had 9 failures. They were in the tests, apart from one real weakness in the app, and all are now fixed:
 
-- **The app's servers keep running after it's stopped.** `start.spec.ts:168` shows this, and the port it leaves in use can stop the app from starting again. Three other tests failed because a port was in use, in `start.spec.ts` and `data.spec.ts`. `start.spec.ts:181`, where the connection message didn't appear, may have the same cause.
-- **Two tests expect `/` in file paths**, where Windows uses `\`: `test-plan.test.mjs` and `layout.test.ts`.
-- **Two tests ran out of time:** `security.spec.ts:135`, which checks that files outside the frontend aren't served, and the long timeline test in `Timeline.test.tsx`. The security test hadn't found a file being served, but it didn't finish, so that isn't proven on Windows.
+- **Ctrl+C always stopped the app properly.** The tests ended it in a way Windows treats as pulling the plug, which left its servers running. They now press a real Ctrl+C.
+- **An address starting with two slashes froze the frontend server.** Windows reads `//name/file` as a file on another computer, so any web page could make the server go looking for one. The server now refuses these addresses, and `e2e/security.spec.ts` checks it.
+- **Three tests assumed Mac file paths**, and the security test's addresses for files outside the frontend weren't real ones on Windows, so they proved nothing there. They're now right, and a new test proves that form of address works.
+- **The long timeline test was slow** and ran out of time on a busy computer. It now takes less than half as long.
 
 Safari and Firefox may work, but only Chrome is checked.
+
+## Checking the code
+
+`npm run check` runs the formatting, lint, complexity, type and secret checks, along with everything in `npm test`, and lists what failed at the end. `npm run check:quick` leaves out the end-to-end tests, and `npm run format` fixes the formatting.
+
+It needs gitleaks, installed once: `brew install gitleaks` on a Mac, or `winget install -e --id Gitleaks.Gitleaks` on Windows. Open a new terminal afterwards.
+
+If a run says a port from 5200 to 5399 or 8800 to 8999 is in use, servers from an earlier test run are still going.
 
 ## Running the tests
 

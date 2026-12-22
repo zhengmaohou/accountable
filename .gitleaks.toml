@@ -1,0 +1,11 @@
+# npm run check scans the files on disk, so a secret is caught before it's committed.
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "The git-ignored .env is where secrets belong, and the rest is downloaded or built"
+paths = [
+  '''^(\./)?\.env$''',
+  '''(^|/)(node_modules|\.venv|\.git|dist|coverage|test-results|__pycache__|\.ruff_cache|\.pytest_cache)/''',
+]
