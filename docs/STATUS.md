@@ -1,4 +1,6 @@
-The MVP is built and its automated tests pass. `docs/intent.md` says what it is, `docs/spec.md` has the requirements and design, `docs/TECH_STACK.md` has the stack, and `docs/plan.md` is the build plan that was followed. Stage 6 is complete.
+The MVP is built and its automated tests pass. `docs/spec.md` describes the product as it stands today, and `docs/TECH_STACK.md` has the stack. The MVP's intent and build plan are kept in `docs/changes/mvp/` as a record.
+
+The docs are ready for future changes: each one gets a folder in `docs/changes/`, named after its branch. Where the notes below mention the plan, they mean the MVP's.
 
 ## Build progress
 
@@ -90,9 +92,9 @@ A third review of the `mvp` branch against `main` using `docs/REVIEW.md` found t
 
 ### Nits
 
-Both still open:
+The first is settled and the second is still open:
 
-1. **Clear search also clears the filter:** with a status or stage filter on, it drops the filter as well as the search, though T7 only mentions the search. A test asserts this for the won list, so it's deliberate, but the spec doesn't say so.
+1. **Clear search also clears the filter:** with a status or stage filter on, it drops the filter as well as the search, though T7 only mentioned the search. A test asserts this for the won list, so it's deliberate. Settled: T7 now says so.
 2. **SQLite handling outside `db.py`:** `crm/timeline.py` works around SQLite returning union columns as text, and the plan keeps SQLite-specific code in `db.py`. It's harmless today.
 
 `npm test` now runs 1,368 tests.
@@ -145,7 +147,15 @@ Everything lives in one file, `data/accountable.db`. Copy that file somewhere sa
 
 ### Not yet proven
 
-Accountable has only been run on a Mac. It's built to work the same on Windows and Linux, but nobody has tried it there yet. Safari and Firefox may work, but only Chrome is checked.
+Accountable passes every test on a Mac. Nobody has tried it on Linux yet.
+
+On Windows 11, on December 22, 2026, `npm test` passed 1,354 tests and failed 9, with 5 skipped. The same 9 failed before and after the docs were reorganized. They're still open:
+
+- **The app's servers keep running after it's stopped.** `start.spec.ts:168` shows this, and the port it leaves in use can stop the app from starting again. Three other tests failed because a port was in use, in `start.spec.ts` and `data.spec.ts`. `start.spec.ts:181`, where the connection message didn't appear, may have the same cause.
+- **Two tests expect `/` in file paths**, where Windows uses `\`: `test-plan.test.mjs` and `layout.test.ts`.
+- **Two tests ran out of time:** `security.spec.ts:135`, which checks that files outside the frontend aren't served, and the long timeline test in `Timeline.test.tsx`. The security test hadn't found a file being served, but it didn't finish, so that isn't proven on Windows.
+
+Safari and Firefox may work, but only Chrome is checked.
 
 ## Running the tests
 
