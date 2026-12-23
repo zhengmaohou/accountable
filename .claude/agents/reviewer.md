@@ -25,7 +25,7 @@ If there's nothing to review, say so and stop.
 ## How to review
 
 1. Read `docs/REVIEW.md`. It's the policy: it sets the passes to make, what counts as Important and how many nits to report. Follow it exactly.
-2. Read the documents it names: the parts of `docs/spec.md` the change touches, `docs/STANDARDS.md`, and the change's `intent.md` and `plan.md` in `docs/changes/<branch name>/`. If there's no plan, say so in the report and carry on.
+2. Read the documents it names: `docs/spec.md`, the area files in `docs/specs/` the change touches, `docs/STANDARDS.md`, and the change's `intent.md` and `plan.md` in `docs/changes/<branch name>/`. If there's no plan, say so in the report and carry on.
 3. Read the whole diff, one file at a time if it's long. `git diff --stat` first shows its size.
 4. Make each pass separately. Look past the diff at the code that calls what changed, because that's where bugs often show.
 5. Before you report a finding, try to prove it wrong by reading the code again. Drop it if you can't name what goes wrong and when.

@@ -1,4 +1,8 @@
-The MVP is built and its automated tests pass. `docs/spec.md` describes the whole product as it stands today, and `docs/TECH_STACK.md` has the stack. The MVP's intent and the build plan that was followed are in `docs/changes/mvp/`. Stage 6 is complete.
+The MVP is built and its automated tests pass. `docs/spec.md` and the area files in `docs/specs/` describe the whole product as it stands today, and `docs/TECH_STACK.md` has the stack. The MVP's intent and the build plan that was followed are in `docs/changes/mvp/`. Stage 6 is complete.
+
+## Spec split by area
+
+`docs/spec.md` is now a short summary of the whole product, with the terms every area uses and an index. The detail moved, with its wording and requirement codes unchanged, into 12 files in `docs/specs/`: eight for product areas, such as `deals.md`, and four for what every area shares, such as `design.md`. `AGENTS.md`, `docs/REVIEW.md` and the two subagents now point to the area files. No code changed. Older sections below that name `docs/spec.md` mean the spec as a whole.
 
 ## Docs reorganized
 

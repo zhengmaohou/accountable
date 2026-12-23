@@ -28,9 +28,9 @@ You check how Accountable looks and behaves in the browser, and report what you 
 
 ## What to check against
 
-The brand skill should already be loaded. If you can't see its fonts and colors, read `.claude/skills/brand/SKILL.md` first. In `docs/spec.md`, read App shell, Light and dark mode, Screens and Visual design, plus the requirements for the pages you're checking. Find them by their headings rather than reading the whole file.
+The brand skill should already be loaded. If you can't see its fonts and colors, read `.claude/skills/brand/SKILL.md` first. Then read `docs/spec.md`, whose index lists the files in `docs/specs/`. Read `docs/specs/shell.md` and `docs/specs/design.md`, plus the area files for the pages you're checking, each with its requirements and its Screens section.
 
-Where `docs/spec.md` gives a reason for differing from the brand skill, such as dark Midnight panels in place of black ones, the spec is right and it isn't a finding.
+Where the spec gives a reason for differing from the brand skill, such as dark Midnight panels in place of black ones, the spec is right and it isn't a finding.
 
 ## Steps
 
