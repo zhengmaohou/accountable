@@ -21,6 +21,14 @@ Light mode was compared pixel by pixel, before and after, on 24 screens and stat
 
 The project owner then supplied mockups of the Dashboard and Pipeline in both modes, which replaced the screenshots in `docs/changes/dark-mode/`. To match them, dark panels went from black to dark teal, the button moved to the left of the date, and the revenue chart's money labels lost their backing. Pop-ups, the backdrop and error text aren't in the mockups, and were adjusted to stay readable on the new panels. Light mode was compared again on 10 screens and states, and only the button and date moved.
 
+### Review findings
+
+The `dark-mode` branch was reviewed against `main` using `docs/REVIEW.md`, with all 1,680 tests passing. The first is fixed, and the two nits are still open.
+
+1. **Important: the revenue chart's labels couldn't be read while it drew in.** In dark mode, the month labels and $25k to $75k were Midnight on the dark panel, at 1.13:1, until the fill reached them. It took about 1.7 seconds each time the Dashboard opened, except under reduced motion. The review suggested turning the animation off, but the spec's Motion section asks for it. Fixed: the line and fill now draw in with one CSS animation, and each label changes color as the fill reaches it. A test in `e2e/dark-mode.spec.ts` measures the labels part-way through.
+2. **Nit: a dragged card blends into its drop slot in dark mode,** because both are `#124355`.
+3. **Nit: the spec points to the mockups in `docs/changes/dark-mode/`,** a folder `AGENTS.md` says not to read once the change is finished.
+
 ## Compared with the chosen mockup
 
 The app was compared with `docs/mockups/4-chosen-design.html` using Playwright, at 1440 by 900 and 1280 by 720, with the sample data seeded for the mockup's date of Oct 31, 2026. The Pipeline matches the mockup exactly. The Dashboard's layout, figures and charts match to within a pixel, and its Recent activity list holds different entries, because the mockup's are examples. Organizations, Contacts and Deals aren't in the mockup, and use the same shell, colors and type.
@@ -96,7 +104,7 @@ A third review of the `mvp` branch against `main` using `docs/REVIEW.md` found t
 ### Important
 
 1. **"Today" froze in an open tab.** The top bar's date and the Late and Overdue chips read the clock once while drawing. A tab left open overnight kept yesterday's date until a full reload, and a deal due yesterday didn't show as late on the Pipeline. Reproduced in Chrome by moving the clock past midnight. (T8, P6) Fixed: `lib/useToday.ts` checks the clock every minute and whenever the window is used again, because timers stop while a laptop sleeps. The dashboard reads its figures again when the day changes, because the backend works them out for one day. The 16 new tests were also run against the code before the fix, and all but the one guarding against needless reads fail there.
-2. **The fixes from the first two reviews aren't committed.** `frontend/vite.config.ts` at the last commit has neither `cors: false` nor `fs.allow`, and the `0002` migration isn't tracked, so merging the branch as committed would bring those problems back. Still open: the plan leaves commits to the project owner, and this has to happen before the merge.
+2. **The fixes from the first two reviews aren't committed.** `frontend/vite.config.ts` at the last commit has neither `cors: false` nor `fs.allow`, and the `0002` migration isn't tracked, so merging the branch as committed would bring those problems back. Settled: they were committed before the merge.
 
 ### Nits
 
@@ -155,9 +163,9 @@ Everything lives in one file, `data/accountable.db`. Copy that file somewhere sa
 
 ### Not yet proven
 
-Accountable passes every test on a Mac. Nobody has tried it on Linux yet.
+Accountable passes every test on a Mac, on Windows 11 and on GitHub's Ubuntu machines. Nobody has used it by hand on Linux yet.
 
-On Windows 11, `npm test` had 9 failures. They were in the tests, apart from one real weakness in the app, and all are now fixed:
+On Windows 11, `npm test` first had 9 failures. They were in the tests, apart from one real weakness in the app, and all are now fixed:
 
 - **Ctrl+C always stopped the app properly.** The tests ended it in a way Windows treats as pulling the plug, which left its servers running. They now press a real Ctrl+C.
 - **An address starting with two slashes froze the frontend server.** Windows reads `//name/file` as a file on another computer, so any web page could make the server go looking for one. The server now refuses these addresses, and `e2e/security.spec.ts` checks it.

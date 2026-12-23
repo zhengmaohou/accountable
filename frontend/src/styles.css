@@ -36,6 +36,7 @@
 
   --animate-fade-in: fade-in 120ms ease-out;
   --animate-settle: settle 220ms ease-out;
+  --animate-draw-in: draw-in 1500ms ease;
 
   @keyframes fade-in {
     from {
@@ -43,6 +44,16 @@
     }
     to {
       opacity: 1;
+    }
+  }
+
+  /* Measured across the whole chart, so every part of it is drawn up to the same place. */
+  @keyframes draw-in {
+    from {
+      clip-path: inset(0 100% 0 0) view-box;
+    }
+    to {
+      clip-path: inset(0) view-box;
     }
   }
 

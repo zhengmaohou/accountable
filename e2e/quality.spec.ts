@@ -111,7 +111,7 @@ test("every control can be reached by Tab and shows a focus ring", async ({ page
   expect([...board].some((name) => name.startsWith("A $"))).toBe(true);
 });
 
-/** Opens the dashboard from another screen and records the revenue line on every frame while it mounts. */
+/** Opens the dashboard from another screen and records how much of the revenue line shows on every frame while it mounts. */
 async function lineFrames(page: Page) {
   await page.goto("/deals");
   await expect(page.locator("tbody tr").first()).toBeVisible();
@@ -121,8 +121,8 @@ async function lineFrames(page: Page) {
         const seen = new Set<string>();
         const start = performance.now();
         const sample = () => {
-          const line = document.querySelector(".recharts-line-curve");
-          if (line) seen.add(line.getAttribute("stroke-dasharray") ?? "none");
+          const line = document.querySelector(".recharts-line");
+          if (line) seen.add(getComputedStyle(line).clipPath);
           if (performance.now() - start < 2500) requestAnimationFrame(sample);
           else resolve([...seen]);
         };

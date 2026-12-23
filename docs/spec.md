@@ -709,7 +709,7 @@ Numbers are always in JetBrains Mono, so columns of figures line up. Instrument 
 
 ### Charts
 
-- **Line chart:** a 2px line in Ink over a solid Sea Green area that runs to the panel's left, right and bottom edges. Ink is Won's color in both modes, and the fill brings in the brand's primary color without losing the line. The money axis sits inside the panel on the right, and the month labels sit on the fill, in Midnight in both modes. The revenue figure sits at the top left on a backing in the Panel color, so grid lines don't run through it. The money labels are in Ink above the fill and Midnight on it, and a label that crosses the fill's edge changes color there, because no one dark mode text color can be read on both.
+- **Line chart:** a 2px line in Ink over a solid Sea Green area that runs to the panel's left, right and bottom edges. Ink is Won's color in both modes, and the fill brings in the brand's primary color without losing the line. The money axis sits inside the panel on the right, and the month labels sit on the fill, in Midnight in both modes. The revenue figure sits at the top left on a backing in the Panel color, so grid lines don't run through it. The labels are in Ink on the panel and Midnight on the fill, and a label that crosses the fill's edge changes color there, because no one dark mode text color can be read on both.
 - **Line's current month:** the last segment is dashed, so an unfinished month doesn't look like a fall in sales.
 - **Bar chart:** thin bars in Ink, with 4px rounded tops. The current month is a softer shade of the same color, labeled "so far".
 - **Sales funnel:** stacked segments narrowing from top to bottom, in stage colors, with 2px gaps and softly rounded corners. The top edge of each segment is as wide as the value that reached it, and the last segment tapers a little further so the shape ends in a neat spout. Each stage name sits inside its segment in the stage's text color. Its full value sits to the right in ink, joined by a dotted leader line. The percentage carried forward sits in a pill in the Page color, level with the join between two stages, because it describes the step between them. It's built with Recharts' `FunnelChart` and a custom `shape`.
@@ -719,7 +719,7 @@ Numbers are always in JetBrains Mono, so columns of figures line up. Instrument 
 
 ### Motion
 
-The revenue line and its fill draw in once on load. Cards slide apart while one is dragged, and settle into place when dropped. Dialogs fade in quickly. Nothing else moves, and all of it stops under reduced motion.
+The revenue line and its fill draw in together, once on load, and each label on the chart changes color as the fill reaches it, so it can be read throughout. Cards slide apart while one is dragged, and settle into place when dropped. Dialogs fade in quickly. Nothing else moves, and all of it stops under reduced motion.
 
 ### Words
 

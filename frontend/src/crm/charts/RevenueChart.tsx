@@ -7,10 +7,8 @@ import { REVENUE_MARGIN, revenueEdges, revenueFillTop, useSize } from "./geometr
 import { MonthsTable } from "./MonthsTable";
 
 const AXIS_TEXT = { fontSize: 12, fontFamily: "var(--font-mono)", fontWeight: 500 };
-// The months sit on the fill.
-const MONTH_TEXT = { ...AXIS_TEXT, fill: "var(--color-on-fill)" };
-const MONEY_INK = "money-ink";
-const MONEY_TEXT = { ...AXIS_TEXT, fill: `url(#${MONEY_INK})` };
+const LABEL_INK = "revenue-label-ink";
+const LABEL_TEXT = { ...AXIS_TEXT, fill: `url(#${LABEL_INK})` };
 
 function niceTop(value: number) {
   const power = 10 ** Math.floor(Math.log10(value));
@@ -41,21 +39,29 @@ type TickProps = { x?: number; y?: number; payload?: { value: number } };
 
 function MoneyTick({ x = 0, y = 0, payload }: TickProps) {
   return (
-    <text x={x + 6} y={y - 5} textAnchor="end" style={MONEY_TEXT}>
+    <text x={x + 6} y={y - 5} textAnchor="end" style={LABEL_TEXT}>
       {shortMoney(payload?.value ?? 0)}
     </text>
   );
 }
 
-/** A label can cross both the panel and the fill, and no one dark mode ink can be read on both, so it switches at the edge. */
-function MoneyInk({ fillTop, height }: { fillTop: number; height: number }) {
-  const edge = fillTop / height;
+/**
+ * No one dark mode ink can be read on both the panel and the fill, so a label changes color
+ * where the fill is behind it. This draws in with the fill, so that's true while it moves too.
+ */
+function LabelInk({ fillTop, width, height }: { fillTop: number; width: number; height: number }) {
   return (
     <defs>
-      <linearGradient id={MONEY_INK} gradientUnits="userSpaceOnUse" x1={0} y1={0} x2={0} y2={height}>
-        <stop offset={edge} stopColor="var(--color-ink)" />
-        <stop offset={edge} stopColor="var(--color-on-fill)" />
-      </linearGradient>
+      <pattern id={LABEL_INK} patternUnits="userSpaceOnUse" width={width} height={height}>
+        <rect width={width} height={height} fill="var(--color-ink)" />
+        <rect
+          y={fillTop}
+          width={width}
+          height={height - fillTop}
+          fill="var(--color-on-fill)"
+          className="animate-draw-in"
+        />
+      </pattern>
     </defs>
   );
 }
@@ -64,7 +70,17 @@ type DotProps = { cx?: number; cy?: number; payload?: Row };
 
 function EndDot({ cx, cy, payload }: DotProps) {
   if (!payload?.current || cx === undefined || cy === undefined) return null;
-  return <circle cx={cx} cy={cy} r={5} fill="var(--color-ink)" stroke="var(--color-panel)" strokeWidth={2} />;
+  return (
+    <circle
+      cx={cx}
+      cy={cy}
+      r={5}
+      fill="var(--color-ink)"
+      stroke="var(--color-panel)"
+      strokeWidth={2}
+      className="animate-draw-in"
+    />
+  );
 }
 
 export function RevenueChart({ months }: { months: Dashboard["months"] }) {
@@ -105,7 +121,11 @@ export function RevenueChart({ months }: { months: Dashboard["months"] }) {
             data={rows}
             margin={{ top: REVENUE_MARGIN.top, right: 0, bottom: 0, left: 0 }}
           >
-            <MoneyInk fillTop={revenueFillTop(size.height, top, months[last].revenue)} height={size.height} />
+            <LabelInk
+              fillTop={revenueFillTop(size.height, top, months[last].revenue)}
+              width={size.width}
+              height={size.height}
+            />
             <CartesianGrid
               x={REVENUE_MARGIN.left}
               width={size.width - REVENUE_MARGIN.left}
@@ -122,7 +142,7 @@ export function RevenueChart({ months }: { months: Dashboard["months"] }) {
               mirror
               axisLine={false}
               tickLine={false}
-              tick={MONTH_TEXT}
+              tick={{ style: LABEL_TEXT }}
               interval={0}
             />
             <YAxis
@@ -144,11 +164,15 @@ export function RevenueChart({ months }: { months: Dashboard["months"] }) {
               fillOpacity={1}
               stroke="none"
               baseValue={edges.bottom}
+              isAnimationActive={false}
+              className="animate-draw-in"
               activeDot={false}
             />
             <Line
               type="linear"
               dataKey="solid"
+              isAnimationActive={false}
+              className="animate-draw-in"
               stroke="var(--color-ink)"
               strokeWidth={2}
               dot={false}
@@ -158,6 +182,8 @@ export function RevenueChart({ months }: { months: Dashboard["months"] }) {
             <Line
               type="linear"
               dataKey="dashed"
+              isAnimationActive={false}
+              className="animate-draw-in"
               stroke="var(--color-ink)"
               strokeWidth={2}
               strokeDasharray="4 4"

@@ -125,6 +125,53 @@ test("charts are dark in dark mode, with wins in Sea Mist", async ({ page }) => 
   await expect(won).toHaveCSS("color", MIDNIGHT);
 });
 
+/** The strongest contrast between any two pixels, which is close to the text's own when the rest is one color. */
+async function contrastSeenIn(page: Page, item: Locator) {
+  const picture = (await item.screenshot({ animations: "allow" })).toString("base64");
+  return page.evaluate(async (data) => {
+    const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
+    const canvas = new OffscreenCanvas(image.width, image.height);
+    const context = canvas.getContext("2d")!;
+    context.drawImage(image, 0, 0);
+    const pixels = context.getImageData(0, 0, image.width, image.height).data;
+    let [darkest, lightest] = [1, 0];
+    for (let at = 0; at < pixels.length; at += 4) {
+      const [red, green, blue] = [...pixels.slice(at, at + 3)]
+        .map((part) => part / 255)
+        .map((part) => (part <= 0.04045 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4));
+      const luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+      darkest = Math.min(darkest, luminance);
+      lightest = Math.max(lightest, luminance);
+    }
+    return (lightest + 0.05) / (darkest + 0.05);
+  }, picture);
+}
+
+test("the revenue chart's labels can be read while it draws in", async ({ page }) => {
+  await openInDark(page, "/pipeline");
+  // Held still, so a slow computer can't miss it.
+  await page.addStyleTag({ content: "* { animation-play-state: paused !important; }" });
+  await page.getByRole("link", { name: "Dashboard", exact: true }).click();
+  const chart = page.getByRole("img", { name: /^Revenue won per month/ });
+  const labels = chart.locator("svg text");
+  await expect(labels).toHaveCount(16); // 12 months and 4 amounts.
+
+  for (const share of [0.05, 0.3, 1]) {
+    const moving = await chart.evaluate((element, progress) => {
+      const animations = element.getAnimations({ subtree: true });
+      for (const animation of animations) {
+        animation.currentTime = progress * Number(animation.effect!.getComputedTiming().duration);
+      }
+      return animations.length;
+    }, share);
+    expect(moving, "the chart draws in").toBeGreaterThan(0);
+    for (const label of await labels.all()) {
+      const name = `${await label.textContent()} at ${share * 100}%`;
+      expect.soft(await contrastSeenIn(page, label), name).toBeGreaterThan(3);
+    }
+  }
+});
+
 test("text on Sea Green stays Midnight in dark mode", async ({ page }) => {
   await openInDark(page, "/contacts");
   for (const item of [
