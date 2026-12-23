@@ -45,6 +45,7 @@ So a contact can't be added before their organization exists, and a deal can't b
 - **F10.** A save or delete happens once, however quickly its button is pressed. If it fails, the dialog stays open with what was typed, and says so.
 - **F11.** A form that can't read the lists it needs closes and says so, rather than opening with an empty picker.
 - **F12.** The activity form's When box holds minutes. Leaving it untouched keeps the activity's exact time.
+- **F13.** If two people edit the same record at once, the later save wins, and neither is warned. Saving a record a teammate has just deleted fails, as in F10.
 
 ## Deleting
 
@@ -65,7 +66,7 @@ So a contact can't be added before their organization exists, and a deal can't b
 - **R1.** An organization's page shows its details and notes, its contacts, its deals and the combined timeline. It has Add contact and Add deal buttons.
 - **R2.** A contact's page shows their details, status and organization, the deals where they're the main contact, and their timeline. It has an Add deal button.
 - **R3.** A deal's page shows its details, stage, value, probability, expected revenue, close date, organization and main contact, a Late chip if late, and its timeline.
-- **R4.** Each page has Edit and Delete. After a delete, the app returns to the section's table.
+- **R4.** Each page shows who added the record and when (U11), and has Edit and Delete. After a delete, the app returns to the section's table.
 - **R5.** The contacts and deals listed on these pages are short linked lists, not tables, so T1 doesn't apply to them.
 
 ## Screens
@@ -76,9 +77,11 @@ A page title with the Add button beside it, then the search box, then the table 
 
 ### Record pages
 
-Two columns of panels on the page background. The left, narrower one holds the details, plus the linked contacts and deals. The right one holds the timeline, as the main thing on the page, with Log activity at its top. Each timeline entry has a round colored icon showing its type.
+Two columns of panels on the page background. The left, narrower one holds the details, ending with "Added by Dana Brooks, Oct 31, 2026" in muted ink, plus the linked contacts and deals. The right one holds the timeline, as the main thing on the page, with Log activity at its top. Each timeline entry has a round colored icon showing its type.
 
 ## Data model
+
+Both tables also have `created_by` and `updated_by`, described in [sign-in.md](sign-in.md#data-model).
 
 **organizations**
 

@@ -4,14 +4,17 @@ Part of the [Accountable spec](../spec.md). Its index says which file holds each
 
 ## Quality
 
-- **Q1.** At 1,000 contacts, 500 deals and 5,000 activities: the dashboard's data arrives in under 200ms, a table opens in under a second, a search keystroke updates within 100ms, and dragging a card stays smooth, meaning no task longer than about 250ms, which leaves room for cards to slide apart during a drag.
+- **Q1.** With `npm run dev`, at 1,000 contacts, 500 deals and 5,000 activities: the dashboard's data arrives in under 200ms, a table opens in under a second, a table's search updates within 100ms of a keystroke, the top bar's results arrive within 200ms of a pause in typing, and dragging a card stays smooth, meaning no task longer than about 250ms, which leaves room for cards to slide apart during a drag. There's no set limit on Render, where the free plan and the trips to Supabase decide.
 - **Q2.** No errors in the browser's console, on any screen, at any time.
 - **Q3.** All controls can be reached by keyboard, with a visible focus ring. Animations respect the system's reduced motion setting.
 - **Q4.** Chrome is the one supported and tested browser. Safari and Firefox may work, but nobody has checked.
+- **Q5.** Every unit test runs in under a second on the project owner's computer, because CI's machine is much slower. The summary that ends `npm test` lists any that took longer. It doesn't fail the run, because the time depends on the machine.
 
 ## Testing
 
 `npm test` runs the type checks, tsc on the frontend, because Vite doesn't check types, and ty on the backend, then all three layers, and uses databases of its own. `scripts/checks.mjs` picks the database path once and passes it down. Pytest and Playwright refuse to start without it, or with a path inside `data/`, so a test can never wipe real data.
+
+**No Supabase:** the tests run in [local mode](sign-in.md#backend), so none needs a setting or a password, and none can reach Supabase, whether or not the settings are in place. The few backend tests of what happens outside local mode use invented settings and make their own signing key. Frontend tests of the email and password form use a stand-in for Supabase. So nothing automatic runs against Postgres: `npm start` is how that's checked, [by hand](#by-hand).
 
 **Backend (pytest)**, on a fresh temporary database each test:
 
@@ -24,9 +27,16 @@ Part of the [Accountable spec](../spec.md). Its index says which file holds each
 - Sample data meets every line of M3, including when seeded on the 1st of a month
 - An emptied database stays empty after a restart
 - Migrations build the same tables as `tables.py`
-- Every route the app has gets the security and bad-input checks, taken from the app's own list of routes
+- Every route the app has gets the security and bad-input checks, taken from the app's own list of routes, and refuses a request with no sign-in
+- Tokens: a good one, and ones that are out of date, altered, signed with another key or a weaker method, anonymous, or from another project
+- Local mode ignores the Supabase settings and won't start on Render, and outside it the made-up teammates are refused and a missing setting stops the start
+- `npm run seed` and `npm run empty` change the local file even with the Supabase settings in place
+- Who added and last changed each record, for every change listed in U12 and the ones that don't count
+- Late deals, close dates and the dashboard's months at times when the date in New York and in UTC differ, and when the clocks change
+- Search, including accents, `%` and `_`, the order of results and the counts
+- The built app's pages: known files, unknown addresses, unknown API addresses and addresses that try to reach another file
 
-**Frontend (Vitest):** money and date formatting, including dates near midnight, expected revenue and board totals using the same cases as the backend, the deal form's stage behavior, the table's search and sort, and every page, chart and the pipeline board as a user sees them, with the API stood in for by `mockApi` in `src/test-utils.tsx`. The board's tests give jsdom a plain layout, because jsdom lays nothing out, and move cards with the keyboard and the pointer. The mode button and the saved choice are tested too, including a saved choice that can't be read.
+**Frontend (Vitest):** money and date formatting, including dates near midnight, expected revenue and board totals using the same cases as the backend, the deal form's stage behavior, the table's search and sort, and every page, chart and the pipeline board as a user sees them, with the API stood in for by `mockApi` in `src/test-utils.tsx`. The board's tests give jsdom a plain layout, because jsdom lays nothing out, and move cards with the keyboard and the pointer. The sign-in screen, the user menu, the search box and the saved theme are tested too, including System when the device changes and a saved choice that can't be read. Today is tested with the browser in another time zone.
 
 **Colors in one place:** `frontend/src/colors.test.ts` fails if any file in `frontend/src` other than `styles.css` names a color value, such as `#fff` or `rgba(...)`, so every color comes from a token and has a dark value. It also fails if the dark block sets a token that `@theme` doesn't have, so a misspelled one can't go unnoticed.
 
@@ -52,13 +62,14 @@ Part of the [Accountable spec](../spec.md). Its index says which file holds each
 **Subagents:** the coding agent has two, in `.claude/agents/`. Both run on Sonnet, report what they find and change no code.
 
 - `reviewer` reviews a branch or a commit with `docs/REVIEW.md` and reports its findings by severity. It has no tools that edit files. Its own hook allows only shell commands on a short list that read, such as `git diff`, `git log`, `git show` and `grep`. The hook also stops anything that could write a file or run another program, such as a redirect, `$(...)` or `git diff --output`. If the hook itself fails, the command is stopped too.
-- `ui-check` opens each page of the running app with the Playwright MCP server, in both modes, and checks it against the brand skill and this spec. It has no shell and no tools that edit files. Its browser tools can save files, so its own hook stops them saving anywhere but `.playwright-mcp/`, which git ignores. If the hook itself fails, the browser tool is stopped too. Only its instructions tell it never to change a record.
+- `ui-check` opens each page of the running app with the Playwright MCP server, signed in as a made-up teammate with `npm run dev`, in both modes, and checks it against the brand skill and this spec. It has no shell and no tools that edit files. Its browser tools can save files, so its own hook stops them saving anywhere but `.playwright-mcp/`, which git ignores. If the hook itself fails, the browser tool is stopped too. Only its instructions tell it never to change a record.
 
 **CI:** `.github/workflows/ci.yml` runs on every push, to any branch, on GitHub's Ubuntu runner. It installs gitleaks and runs it on every commit first, so a leaked secret fails the run straight away. Then it installs Node 26 and the latest uv, and runs `npm run check:quick`. That leaves out the end-to-end and speed tests, so they run only on a developer's own machine, through `npm run check` or `npm test`. It uses no secrets, and its token can only read the repo.
 
 **End to end (Playwright Test)**, with the installed Chrome. CI doesn't run these:
 
 - The tests run on several workers, chosen from the machine's cores and memory, and `ACCOUNTABLE_TEST_WORKERS` sets the number by hand. Each worker has its own servers, on ports from 5200 and 8800, and its own temporary database, with `reuseExistingServer` off. If they reused a server, they could attach to a running copy of the app and change real data. Tests that stop and restart the app start their own copy, on ports from 5300 and 8900.
+- Every test starts signed in as Dana Brooks, from a saved sign-in, apart from the ones about signing in.
 - Every test fails on any console error it didn't name in advance, and on any request to an address outside the computer. The second check proves the offline requirement. Tests that expect a failed request, such as the 404 behind N4, name the exact message.
 - Drags use `page.mouse` with several small moves, because dnd-kit needs to see the pointer travel.
 - A stress run fills a test database to the limits in Q1 and checks the timings, taking the median of five readings. It runs last and alone, because timings need a quiet machine.
@@ -69,18 +80,27 @@ Part of the [Accountable spec](../spec.md). Its index says which file holds each
 | Area | Requirements | Tests |
 |---|---|---|
 | Start and land on the dashboard | C1, C2, N1 to N5, M1 to M5 | `e2e/start.spec.ts` |
+| Signing in and out, made-up teammates, added by | U1, U3, U4, U10, U11, U15 | `e2e/sign-in.spec.ts` |
+| Email and password, tokens, names | U2, U5, U8 to U10, U12 to U14, U16 | `frontend/src/components/SignIn.test.tsx`, `backend/tests/test_sign_in.py`, `backend/tests/test_people.py`, then by hand, below |
+| Search | K1 to K7 | `e2e/search.spec.ts`, `backend/tests/test_search.py` |
+| The team's time zone | Today | `backend/tests/test_time_zone.py`, `frontend/src/lib/dates.test.ts` |
+| The built app | C8 | `backend/tests/test_pages.py`, then by hand, below |
 | Tables, forms, delete, reset, empty | T1 to T9, F1 to F9, D1 to D3, C3 to C6 | `e2e/records.spec.ts`, `e2e/data.spec.ts` |
 | Filter and record pages | T6, R1 to R5 | `e2e/records.spec.ts` |
 | Pipeline | P1 to P9, S1 to S6 | `e2e/pipeline.spec.ts` |
 | Activities and timelines | A1 to A5, S2, H6 | `e2e/activities.spec.ts` |
 | Dashboard figures | H1 to H8, S1 | `e2e/dashboard.spec.ts` |
 | Five answers, two clicks | H9 | `e2e/problem.spec.ts`, then by hand, below |
-| Light and dark mode | L1 to L4 | `e2e/mode.spec.ts` |
+| User menu, light and dark mode | N7, N8, L1 to L4, L6 | `e2e/mode.spec.ts` |
 | Look and brand | Visual design, L5 | By hand, against the design reference and the dark mode screenshots |
 | Layout, console, keyboard, Chrome | N3, Q2, Q3, Q4 | `e2e/quality.spec.ts` |
 | Speed at the limits | Q1 | `e2e/stress.spec.ts` |
-| Keeping data on this computer | Security | `e2e/security.spec.ts`, `backend/tests/test_every_route.py`, `backend/tests/test_security.py` |
+| Keeping data safe | Security | `e2e/security.spec.ts`, `backend/tests/test_every_route.py`, `backend/tests/test_security.py` |
 | When things go wrong | N4, N6, F10, F11, D1, P4 | `e2e/failures.spec.ts`, `frontend/src/crm/forms/forms.test.tsx`, `frontend/src/crm/queries.test.tsx` |
 | Layout rules | Layout rules | `backend/tests/test_layout.py`, `frontend/src/layout.test.ts` |
 
-**By hand:** tests can't settle everything. The app is also used in Chrome at 1440 by 900 and 1280 by 720 the way a salesperson would, including with an emptied database, after a restart and with the network off, and each screen is compared with the design reference, in light mode and dark mode. The project owner checks that someone with no instructions can answer the five questions from the dashboard (H9), and has the final say, including on how it looks. Passing tests is necessary, but it isn't enough.
+### By hand
+
+Tests can't settle everything. The app is also used in Chrome at 1440 by 900 and 1280 by 720 the way a salesperson would, including with an emptied database, after a restart and with the network off, and each screen is compared with the design reference, in light mode and dark mode. The project owner checks that someone with no instructions can answer the five questions from the dashboard (H9), and has the final say, including on how it looks. Passing tests is necessary, but it isn't enough.
+
+Before a change that touches the database, sign-in or the built app is merged, `npm start` is used against Supabase: signing in with a real email and password, adding, changing and deleting one record of each kind, moving a deal, searching, opening the dashboard, and signing out. After it's deployed, the same is done at the `onrender.com` address.

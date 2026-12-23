@@ -5,9 +5,10 @@ Part of the [Accountable spec](../spec.md). Its index says which file holds each
 - **A1.** Every contact page and deal page has a Log activity button. An activity relates to one contact or one deal, never both. Once logged, it can't move to another contact or deal, so the activity form has no picker for it.
 - **A2.** Activities can be edited and deleted from any timeline they appear on. Stage-change entries can't be edited or deleted, and go only when their deal is deleted.
 - **A3.** A follow-up can be ticked done on a timeline or on the dashboard, and unticked on a timeline. Once done, it leaves the dashboard but stays on its timeline, marked done.
-- **A4.** Timelines show the newest first. Each entry shows its type, when it happened, its description, any follow-up, and a link to the contact or deal it belongs to.
+- **A4.** Timelines show the newest first. Each entry shows its type, when it happened, its description, any follow-up, and a link to the contact or deal it belongs to. An activity also shows who added it, such as "Added by Dana Brooks". A stage change doesn't, because that isn't recorded.
 - **A5.** Timelines show 50 entries at first, with a Show more button that reaches the end, however long the timeline is. If it fails, what's showing stays.
 - **A6.** A deal's entries follow its main contact: changing the main contact moves them to the new contact's timeline.
+- **A7.** Follow-ups belong to the whole team. Anyone can tick one done, whoever added it.
 
 | Timeline on | Shows |
 |---|---|
@@ -17,7 +18,7 @@ Part of the [Accountable spec](../spec.md). Its index says which file holds each
 
 ## Data model
 
-**activities**
+**activities**, which also has `created_by` and `updated_by`, described in [sign-in.md](sign-in.md#data-model)
 
 | Column | Type | Notes |
 |---|---|---|

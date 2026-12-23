@@ -2,6 +2,8 @@
 
 Part of the [Accountable spec](../spec.md). Its index says which file holds each requirement code, such as S1.
 
+The dashboard covers the whole team's records and shows everyone the same figures.
+
 - **H1.** A one-line summary gives the overdue follow-ups and late deals, such as "6 follow-ups overdue and 5 deals running late."
 - **H2.** Four headline figures appear, each linking to where the detail lives. The won figures link to Deals showing Won deals only (T10).
 
@@ -15,7 +17,7 @@ Part of the [Accountable spec](../spec.md). Its index says which file holds each
 This month's figures sit beside last month's rather than showing a percentage change, because early in a month any percentage would look like a collapse.
 
 - **H3.** A **pipeline band** shows the four open stages as blocks sized by value, each with its name, value and deal count. It links to the Pipeline.
-- **H4.** A **line chart** shows revenue won per month, and a **bar chart** shows deals won per month. Both cover the last 12 months including the current one, with months of no wins shown as zero. The current month is marked as "so far". There's no date filter.
+- **H4.** A **line chart** shows revenue won per month, and a **bar chart** shows deals won per month. Both cover the last 12 months including the current one, with months of no wins shown as zero. The current month is the one in the team's time zone, and it's marked as "so far". There's no date filter.
 - **H5.** A top-down **sales funnel** shows how much value has reached each stage, narrowing from New at the top to Won at the bottom, with the percentage carried forward from the stage before. It covers every deal there has ever been. A deal counts for every stage up to the furthest one it has been in, even if it skipped some, and moving back doesn't remove it. A lost deal counts up to the furthest stage it reached before it was lost, and every deal counts for New. Won is the last step, so Lost isn't on the funnel.
 - **H6.** **Follow-ups** lists every follow-up not yet done: overdue ones first, oldest first, then upcoming ones by date. Each shows what it's about, its date, a link to its contact or deal, and a tick box to mark it done. Overdue ones carry an Overdue chip. The panel's heading shows how many are overdue and upcoming, and the panel scrolls if the list is long.
 - **H7.** **Recent activity** lists the 10 newest activities and stage changes, leaving out anything dated in the future. Each links to its contact or deal.
@@ -32,7 +34,7 @@ The revenue chart is the one bold thing on this screen: a large figure over a so
 
 ```
 +-----------------------------------------------------------------------------+
-| Accountable  [Dashboard]  Organizations  Contacts  Deals  Pipeline  (moon) Oct 31, 2026 |
+| Accountable [Dashboard] Organizations Contacts Deals Pipeline [Search] Oct 31, 2026 (DB) |
 +-----------------------------------------------------------------------------+
 Dashboard   6 follow-ups overdue and 5 deals running late.
 
@@ -51,4 +53,4 @@ Dashboard   6 follow-ups overdue and 5 deals running late.
 
 The right column is 396px wide and the left takes the rest, with 12px gaps. Under the revenue chart, the strip holds Open pipeline, Expected revenue and the pipeline band. The bottom row gives Deals won about 40% of the width and the funnel about 60%.
 
-In this narrow column, a follow-up shows its action and a link to its contact or deal, with the organization left out. An activity shows the link and the time on its second line.
+In this narrow column, a follow-up shows its action and a link to its contact or deal, with the organization left out. An activity shows the link and the time on its second line. Who added it shows on its timeline, not here.

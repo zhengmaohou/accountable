@@ -14,9 +14,9 @@ Dark mode keeps the brand skill's page and Sea Mist ink, but not its black panel
 |---|---|---|---|
 | Page | `#F0F4F5` | `#04232E` | Page background, row hover, inputs, secondary buttons, percentage pills |
 | Panel | `#FFFFFF` | `#0B3240` | Panels, cards, the top bar, the revenue figure's backing |
-| Raised | `#FFFFFF` | `#12404F` | Dialogs, picker lists, chart tooltips and messages, which float over the rest |
-| Ink | `#073B4C` Midnight | `#CDD8DB` Sea Mist | Body text and headings, the revenue line, the deals-won bars, the Won fill |
-| Ink on Won | `#CDD8DB` Sea Mist | `#073B4C` Midnight | Text on the Won fill |
+| Raised | `#FFFFFF` | `#12404F` | Dialogs, the user menu, search results, picker lists, chart tooltips and messages, which float over the rest |
+| Ink | `#073B4C` Midnight | `#CDD8DB` Sea Mist | Body text and headings, the revenue line, the deals-won bars, the Won fill, the user menu's button |
+| Ink on Won | `#CDD8DB` Sea Mist | `#073B4C` Midnight | Text on the Won fill, the initials on the user menu's button |
 | Midnight | `#073B4C` | `#073B4C` | Text on Sea Green, Marigold and Coral, including on the revenue chart's fill |
 | Muted ink | `#4A6B76` | `#9AB1B8` | Secondary text |
 | Line | `#CDD8DB` Sea Mist | `#45646E` | Link underlines, funnel leader lines, scrollbars, and at half strength the slot where a dragged card will land |
@@ -26,14 +26,14 @@ Dark mode keeps the brand skill's page and Sea Mist ink, but not its black panel
 | Primary | `#06D6A0` Sea Green, Midnight text | Same | Main buttons, current section |
 | Sea Green text | `#047A5B` | `#51E2BC` | If Sea Green is ever needed as text |
 | Marigold text | `#866522` | `#FFD47D` | If Marigold is ever needed as text |
-| Raspberry text | `#D23E62` | `#F591A9` | Error messages beside a field. Light mode uses the Alert chip's shade |
+| Raspberry text | `#D23E62` | `#F591A9` | Error messages beside a field and on the sign-in screen. Light mode uses the Alert chip's shade |
 | Information | `#118AB2` Cerulean, white text | Same | Stage-change entries, charts |
 | Alert | `#EF476F` Raspberry, white text | Same | Delete buttons, charts |
 | Small chip, Information | `#107FA4`, white text | Same | Negotiation chips |
 | Small chip, Alert | `#D23E62`, white text | Same | Late, Overdue and Lost chips, the connection message |
 | Late tint | `#FDECF1` | `#4B2436` | Late cards |
 | Veil | Midnight at 40% | Black at 50% | Behind dialogs |
-| Shadow | Midnight, 18% to 24% | Black, 40% to 50% | Dialogs, picker lists, chart tooltips, messages, the dragged card |
+| Shadow | Midnight, 18% to 24% | Black, 40% to 50% | Dialogs, the user menu, search results, picker lists, chart tooltips, messages, the dragged card |
 
 Small text meets 4.5:1 in both modes, and anything that isn't text, such as the focus ring, meets 3:1:
 
@@ -46,7 +46,7 @@ Small text meets 4.5:1 in both modes, and anything that isn't text, such as the 
 | Marigold text on page, panel | 4.86:1, 5.39:1 | 11.65:1, 9.69:1 |
 | Raspberry text on raised, where the forms are | 4.56:1 | 5.08:1 |
 | Midnight on Sea Green, Marigold, Coral | 6.40:1, 7.46:1, 5.13:1 | Same |
-| Text on the Won fill | 8.30:1 | 8.30:1 |
+| Text on the Won fill and the user menu's button | 8.30:1 | 8.30:1 |
 | Focus ring on page, panel, raised | 3.58:1, 3.96:1, 3.96:1 | 6.79:1, 5.65:1, 4.66:1 |
 
 In dark mode, each layer is 1.2:1 against the one beneath it, a little more than white panels on the light page at 1.11:1. Inputs keep the page color, so in a dialog they sit 1.46:1 darker than the dialog around them. The late tint is about as light as a panel and stands out by its color.
@@ -79,14 +79,14 @@ Stage-change entries use Cerulean, which marks them as information.
 
 ## Type
 
-The fonts are bundled through Fontsource, so nothing loads from outside the computer.
+The fonts are bundled through Fontsource and come from Accountable's own address, so nothing loads from another site.
 
 | Use | Font | Size and line height | Weight |
 |---|---|---|---|
-| Page title | Instrument Sans | 28/36 | 600 |
+| Page title, including on the sign-in screen | Instrument Sans | 28/36 | 600 |
 | Section heading | Instrument Sans | 16/24 | 600 |
 | Body, table text | Instrument Sans | 14/20 | 400 |
-| Label, chip | Instrument Sans | 13/18 | 600 |
+| Label, chip, initials | Instrument Sans | 13/18 | 600 |
 | Dashboard summary line | Instrument Serif | 22/30 | 400 |
 | Revenue won figure | JetBrains Mono | 52/60 | 500 |
 | Other headline figures, column totals | JetBrains Mono | 24/30 | 500 |
@@ -128,14 +128,23 @@ Plain business English, short labels, no exclamation marks.
 
 | Where | Text |
 |---|---|
-| Buttons | Add deal, Save deal, Delete deal, Log activity |
-| Mode button, for screen readers | Switch to dark mode. Switch to light mode. |
+| Buttons | Add deal, Save deal, Delete deal, Log activity, Sign in, Sign out |
+| User menu, for screen readers | Your menu, Dana Brooks |
+| Theme choices | Light, Dark, System |
+| Search box | Search |
+| Search with no matches | No matches for "harbour". |
+| Added by | Added by Dana Brooks, Oct 31, 2026 |
+| Added by, before sign-in | Added by: Not recorded |
+| Wrong email or password | That email and password don't match. |
+| Supabase can't be reached at sign-in | Can't reach the sign-in service. Check your internet connection and try again. |
+| Sign-in no longer accepted | You've been signed out. Sign in again. |
 | Messages | Deal saved. Deal deleted. |
 | Errors | Enter a name. Choose an organization. |
 | Empty table | No deals yet. Add the first one. |
 | Empty funnel | Deals will show here once you've added some. |
 | Empty follow-ups | No follow-ups due. |
-| Connection lost | Can't reach Accountable. Check that it's still running. |
+| Connection lost, with `npm run dev` | Can't reach Accountable. Check that it's still running. |
+| Connection lost, otherwise | Can't reach Accountable. Check your internet connection. If nobody's used it for a while, it can take a minute to start. |
 | Failed read | Couldn't load this. |
 | Failed read, with something already showing | Couldn't refresh this, so it may be out of date. |
 | Delete dialog | Delete Harbor & Pine? Its 4 contacts and 3 deals will stay, with no organization. This can't be undone. |
@@ -151,6 +160,8 @@ Money always carries its currency, as in `$48,000`. Dates read `Oct 31, 2026`, a
 - **A top-down sales funnel** in place of Mockup 2's funnel bars, in the style common in sales CRMs.
 
 Organizations, Contacts, Deals and the record pages aren't in the mockup, and follow [Screens](records.md#screens) with the same shell, colors and type. Mockups 1 to 3 stay in `docs/mockups/` as a record of the options, and aren't a reference. The figures in the mockups come from `docs/mockups/shared.js` and are examples. The app's sample data follows M1 to M6.
+
+The mockups were made before sign-in, so they show no sign-in screen, search box or user menu. Those follow [Sign-in](sign-in.md#screens), [Search](search.md#screens) and [Shell](shell.md#screens).
 
 The mockups show light mode only. Dark mode follows the dark values in [Color tokens](#color-tokens), and `docs/changes/dark-mode/` holds screenshots of the dashboard and the pipeline in both modes, at 1440 by 900 with the sample data.
 

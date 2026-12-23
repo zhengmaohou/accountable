@@ -24,7 +24,7 @@ Part of the [Accountable spec](../spec.md). Its index says which file holds each
 
 ## Data model
 
-**deals**
+**deals**, which also has `created_by` and `updated_by`, described in [sign-in.md](sign-in.md#data-model)
 
 | Column | Type | Notes |
 |---|---|---|
@@ -32,7 +32,7 @@ Part of the [Accountable spec](../spec.md). Its index says which file holds each
 | organization_id | foreign key | set to blank when the organization is deleted |
 | main_contact_id | foreign key | set to blank when the contact is deleted |
 | stage | text | one of the six stages |
-| value | integer | whole US dollars, 0 or more |
+| value | integer | whole US dollars, from 0 to 1 trillion |
 | probability | integer | 0 to 100 |
 | close_date | date | expected if open, actual if closed |
 | position | integer | place in its column, lowest at the top |
@@ -58,7 +58,8 @@ Stage changes get their own table because they aren't activities: they have no t
 3. On Won or Lost, set the close date to today, unless this request gave one.
 4. On Won, set the main contact's status to customer, if there is a main contact.
 5. Put the deal at the top of the new column, unless this request gave a place.
+6. Record the signed-in person as the last to change the deal, and the contact too if step 4 changed it.
 
-The function takes today's date as an argument, so tests can fix it. The backend's today is the computer's local date.
+The function takes today's date and the person as arguments, so tests can fix them. Today is the date in the team's time zone, not the server's, because Render's servers may be set to UTC.
 
 Adding a deal at Won uses step 4 and writes no `stage_changes` row. Moving a card renumbers the target column in the same transaction. With a few hundred rows at most, this is simple and quick enough, and no fractional position scheme is needed.

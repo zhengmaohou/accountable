@@ -10,9 +10,11 @@ A small business keeps track of its customers and sales in spreadsheets, inboxes
 
 ## What Accountable is
 
-Accountable is a business management system: a sales CRM that will grow into a full Business OS, including ERP. Today it's a complete sales CRM for one person, running on their own computer: a private Salesforce that does the everyday CRM essentials really well. It should feel sharp, modern and professional, and be a pleasure to use.
+Accountable is a business management system: a sales CRM that will grow into a full Business OS, including ERP. Today it's a complete sales CRM that a small team shares on the web: a private Salesforce that does the everyday CRM essentials really well. It should feel sharp, modern and professional, and be a pleasure to use.
 
-**Who uses it:** one salesperson, using Accountable on their own computer every day with their own real data. They start from the sample data to look around, then clear it and type in their own records. The rest of the sales team joins later. No other systems are involved yet.
+**Who uses it:** a small sales team, every day, with their own real data. Everyone signs in and works on the same organizations, contacts and deals, and each record shows who added it. They start from the sample data to look around, then clear it and type in their own records.
+
+**Where it runs:** the team's copy runs on Render, with its data and sign-in on Supabase. Whoever works on Accountable itself runs a separate copy on their own computer with `npm run dev`. It has its own data and made-up teammates to sign in as, and needs no internet connection. [Running Accountable](specs/running.md) compares the two.
 
 **Five sections:**
 
@@ -24,6 +26,8 @@ Accountable is a business management system: a sales CRM that will grow into a f
 | Deals | The potential sales, each with its stage, value, close date and timeline |
 | Pipeline | The deals as cards on a board, one column per stage, moved by dragging |
 
+A search box in the top bar finds any organization, contact or deal by name, and a menu under your initials holds the theme and signing out.
+
 **Four kinds of record:**
 
 - **Organization:** a company we do business with. It has many contacts and many deals.
@@ -33,10 +37,11 @@ Accountable is a business management system: a sales CRM that will grow into a f
 
 **Not in Accountable yet:**
 
-- Sign-in, user accounts, several people sharing the same data, or a record of who did what
-- Reaching Accountable from anywhere but the computer it runs on
+- Roles and permissions: everyone who signs in can do everything
+- Signing up, changing or resetting a password, or signing in with Google or a magic link
+- A full history of who did what. Each record keeps only who added it and who last changed it.
+- Teammates' changes appearing live. They show after a refresh, a save or coming back to the window.
 - A layout for phones
-- Following the device's own dark mode setting
 - AI features
 - Email, calendar or phone integrations
 - Currencies other than US dollars
@@ -50,7 +55,10 @@ Accountable is a business management system: a sales CRM that will grow into a f
 
 | Term | Meaning |
 |---|---|
-| Today | The date on the computer running the app |
+| Today | The date in the team's time zone, America/New_York. It's the same for everyone, wherever they or the server are. |
+| Local mode | How the app runs with `npm run dev` and in the tests: the local SQLite file and the made-up teammates, with no Supabase |
+| Made-up teammate | One of three invented people to sign in as in local mode. They also appear as the people who added the sample data. |
+| Added by | The person who was signed in when a record was added |
 | Open deal | Stage is New, Qualified, Proposal or Negotiation |
 | Closed deal | Stage is Won or Lost |
 | Late deal | An open deal whose close date is before today. A deal due today isn't late. |
@@ -79,14 +87,16 @@ Read only the files your change touches. Requirements have codes, such as T1 or 
 
 | File | What it covers | Codes |
 |---|---|---|
-| [shell.md](specs/shell.md) | The top bar, addresses, missing pages, connection and read errors, light and dark mode | N, L |
+| [sign-in.md](specs/sign-in.md) | Signing in and out, people's names and initials, who added and last changed each record, the made-up teammates | U |
+| [shell.md](specs/shell.md) | The top bar, the user menu, addresses, missing pages, connection and read errors, light and dark mode | N, L |
+| [search.md](specs/search.md) | The search box in the top bar | K |
 | [records.md](specs/records.md) | Organizations and contacts, and what they share with deals: tables, forms, deleting and record pages | T, F, D, R |
 | [deals.md](specs/deals.md) | Stage changes and what they do, and how deals are stored. A deal's table, form, delete and page are in records.md | S |
 | [pipeline.md](specs/pipeline.md) | The board, its cards and dragging | P |
 | [activities.md](specs/activities.md) | Notes, calls, emails, follow-ups and timelines | A |
 | [dashboard.md](specs/dashboard.md) | The headline figures, charts, funnel, follow-ups and recent activity | H |
-| [data.md](specs/data.md) | The sample data, and the database rules every table shares | M |
-| [running.md](specs/running.md) | The commands, the first run, and keeping, resetting and backing up data | C |
+| [data.md](specs/data.md) | The sample data, the two databases, and the rules every table shares | M |
+| [running.md](specs/running.md) | The commands, the first run, keeping, resetting and backing up data, the settings, setting up Supabase, adding people and deploying to Render | C |
 
 **What every area shares:**
 
@@ -94,5 +104,5 @@ Read only the files your change touches. Requirements have codes, such as T1 or 
 |---|---|---|
 | [architecture.md](specs/architecture.md) | How the app fits together, the file tree, layout rules, libraries, the API's routes and how the frontend handles data | |
 | [design.md](specs/design.md) | Colors, type, shapes, charts, motion, wording and the design reference | |
-| [security.md](specs/security.md) | What keeps the data on this computer | |
+| [security.md](specs/security.md) | What protects the team's data on the web, and the local copy on this computer | |
 | [testing.md](specs/testing.md) | Speed and quality limits, the tests, code checks, hooks, subagents and CI | Q |
