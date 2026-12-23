@@ -40,7 +40,7 @@ const TEXT_AND_BACKGROUND = [
   ["on-won", "ink"],
   ["white", "chip-info"],
   ["white", "chip-alert"],
-  ["chip-alert", "panel"], // Errors beside a field, which are always in a dialog.
+  ["alert-text", "panel"], // Errors beside a field, which are always in a dialog.
 ];
 
 describe.each(Object.entries(MODES))("text in %s mode", (_mode, colors) => {

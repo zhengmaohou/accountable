@@ -15,9 +15,11 @@ The docs are ready for future changes: each one gets a folder in `docs/changes/`
 
 ## Dark mode
 
-Done on the `dark-mode` branch, and waiting for the project owner to look at it. The moon button at the far right of the top bar switches to dark mode, and the sun button switches back. The browser remembers the choice.
+Done on the `dark-mode` branch, and waiting for the project owner to look at it. The moon button just before the date in the top bar switches to dark mode, and the sun button switches back. The browser remembers the choice.
 
-Light mode was compared pixel by pixel, before and after, on 24 screens and states: only the top bar changed, where the date moved left to make room for the button. Dark mode was looked at on the same screens at 1440 by 900, the Dashboard, Pipeline and Deals at 1280 by 720, and the Dashboard and Pipeline with an empty database. Screenshots of the Dashboard and Pipeline in both modes are in `docs/changes/dark-mode/`.
+Light mode was compared pixel by pixel, before and after, on 24 screens and states: only the top bar changed, where the button was added. Dark mode was looked at on the same screens at 1440 by 900, the Dashboard, Pipeline and Deals at 1280 by 720, and the Dashboard and Pipeline with an empty database.
+
+The project owner then supplied mockups of the Dashboard and Pipeline in both modes, which replaced the screenshots in `docs/changes/dark-mode/`. To match them, dark panels went from black to dark teal, the button moved to the left of the date, and the revenue chart's money labels lost their backing. Pop-ups, the backdrop and error text aren't in the mockups, and were adjusted to stay readable on the new panels. Light mode was compared again on 10 screens and states, and only the button and date moved.
 
 ## Compared with the chosen mockup
 

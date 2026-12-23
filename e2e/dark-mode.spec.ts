@@ -6,7 +6,8 @@ import { resetToSampleData } from "./helpers";
 test.beforeAll(resetToSampleData);
 
 const PAGE = { light: "rgb(240, 244, 245)", dark: "rgb(4, 35, 46)" };
-const BLACK = "rgb(0, 0, 0)";
+const PANEL = "rgb(11, 50, 64)";
+const RAISED = "rgb(18, 67, 85)";
 const MIDNIGHT = "rgb(7, 59, 76)";
 const SEA_MIST = "rgb(205, 216, 219)";
 
@@ -95,16 +96,16 @@ test("dialogs, picker lists and messages are dark in dark mode", async ({ page }
   await openInDark(page, "/deals");
   await page.getByRole("button", { name: "Add deal" }).click();
   const form = page.getByRole("dialog", { name: "Add deal" });
-  await expect(form).toHaveCSS("background-color", BLACK);
+  await expect(form).toHaveCSS("background-color", PANEL);
   await form.getByRole("combobox", { name: "Organization" }).click();
-  expect(await backgroundOf(page.getByRole("listbox"))).toBe(MIDNIGHT);
+  expect(await backgroundOf(page.getByRole("listbox"))).toBe(RAISED);
 
   const [organization] = await (await page.request.get("/api/organizations")).json();
   await page.goto(`/organizations/${organization.id}`);
   await page.getByRole("button", { name: "Edit", exact: true }).click();
   await page.getByRole("button", { name: "Save organization" }).click();
   const message = page.locator("[data-sonner-toast]", { hasText: "Organization saved." });
-  await expect(message).toHaveCSS("background-color", MIDNIGHT);
+  await expect(message).toHaveCSS("background-color", RAISED);
   await expect(message).toHaveCSS("color", SEA_MIST);
 });
 
@@ -113,7 +114,7 @@ test("charts are dark in dark mode, with wins in Sea Mist", async ({ page }) => 
   const chart = page.getByRole("img", { name: /^Revenue won per month/ });
   await chart.hover();
   const tooltip = chart.locator(".recharts-tooltip-wrapper > div");
-  await expect(tooltip).toHaveCSS("background-color", MIDNIGHT);
+  await expect(tooltip).toHaveCSS("background-color", RAISED);
 
   const bars = page.getByRole("img", { name: /^Deals won per month/ }).locator(".recharts-bar-rectangle path");
   await expect(bars.first()).toHaveCSS("fill", SEA_MIST);

@@ -39,8 +39,8 @@ export function Shell() {
           ))}
         </nav>
         <div className="ml-auto flex items-center gap-3">
-          <span className="num text-[13px] text-muted">{formatDate(today)}</span>
           <ThemeButton />
+          <span className="num text-[13px] text-muted">{formatDate(today)}</span>
         </div>
       </header>
       <ConnectionMessage />

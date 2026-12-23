@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { REVENUE_MARGIN, funnelWidths, revenueEdges } from "./geometry";
+import { REVENUE_MARGIN, funnelWidths, revenueEdges, revenueFillTop } from "./geometry";
 
 // The mockup's funnel figures, and the funnel's width at each window size.
 const VALUES = [1920500, 1573500, 1100500, 754500, 494500];
@@ -52,5 +52,18 @@ describe("revenueEdges", () => {
     expect(xAt(0)).toBeCloseTo(left, 5);
     expect(xAt(11)).toBeCloseTo(width - right, 5);
     expect(yAt(0)).toBeCloseTo(height - bottom, 5);
+  });
+});
+
+describe("revenueFillTop", () => {
+  const { top, bottom } = REVENUE_MARGIN;
+  const HEIGHT = 335;
+
+  it.each([
+    [100000, top],
+    [50000, (top + HEIGHT - bottom) / 2],
+    [0, HEIGHT - bottom],
+  ])("starts the fill level with a last month of %i", (revenue, expected) => {
+    expect(revenueFillTop(HEIGHT, 100000, revenue)).toBeCloseTo(expected, 5);
   });
 });

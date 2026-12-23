@@ -62,12 +62,12 @@ describe("the top bar", () => {
     expect(within(screen.getByRole("banner")).getByText("Oct 31, 2026")).toBeTruthy();
   });
 
-  it("ends with the light and dark mode button, after the date", () => {
+  it("has the light and dark mode button just before the date", () => {
     show("/");
     const banner = within(screen.getByRole("banner"));
     const date = banner.getByText("Oct 31, 2026");
     const button = banner.getByRole("button", { name: "Switch to dark mode" });
-    expect(date.compareDocumentPosition(button)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(date.compareDocumentPosition(button)).toBe(Node.DOCUMENT_POSITION_PRECEDING);
   });
 
   it("marks the current section, and only that one", () => {

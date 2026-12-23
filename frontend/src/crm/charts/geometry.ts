@@ -51,3 +51,9 @@ export function revenueEdges(width: number, height: number, months: number, top:
     bottom: (-top * bottom) / (height - above - bottom),
   };
 }
+
+/** How far down the chart the fill starts, in pixels, where it runs from the last month to the right edge. */
+export function revenueFillTop(height: number, top: number, revenue: number) {
+  const { top: above, bottom } = REVENUE_MARGIN;
+  return above + (1 - revenue / top) * (height - above - bottom);
+}

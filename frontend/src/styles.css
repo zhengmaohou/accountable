@@ -18,10 +18,10 @@
   --color-raspberry: #ef476f;
   --color-chip-info: #107fa4;
   --color-chip-alert: #d23e62;
+  --color-alert-text: #d23e62;
   --color-late-tint: #fdecf1;
   --color-grid: #e4ecee;
   --color-bar-soft: #839da5;
-  --color-axis-backing: transparent;
   --color-link-line: #cdd8db;
   --color-drop-slot: #cdd8db80;
   --color-backdrop: #073b4c66;
@@ -59,20 +59,20 @@
 /* Only what differs in dark mode. index.html and lib/theme.ts set the attribute. */
 [data-theme="dark"] {
   --color-page: #04232e;
-  --color-panel: #000000;
-  --color-raised: #073b4c;
+  --color-panel: #0b3240;
+  --color-raised: #124355;
   --color-ink: #cdd8db;
   --color-on-won: #073b4c;
-  --color-muted: #8fa9b2;
+  --color-muted: #9ab1b8;
   --color-sea-green-text: #5ce6c4;
   --color-marigold-text: #ffd27a;
-  --color-late-tint: #4a1828;
-  --color-grid: #16323c;
-  --color-bar-soft: #5f7680;
-  --color-axis-backing: #000000;
-  --color-link-line: #4a6b76;
-  --color-drop-slot: #073b4c;
-  --color-backdrop: #073b4cb3;
+  --color-alert-text: #ff8fa8;
+  --color-late-tint: #4b2436;
+  --color-grid: #1f4450;
+  --color-bar-soft: #6c858e;
+  --color-link-line: #45646e;
+  --color-drop-slot: #124355;
+  --color-backdrop: #00000099;
 }
 
 /* Sonner's messages keep their own colors in light mode. */
@@ -234,7 +234,7 @@
   }
 
   .input[aria-invalid="true"] {
-    box-shadow: inset 0 0 0 1.5px var(--color-chip-alert);
+    box-shadow: inset 0 0 0 1.5px var(--color-alert-text);
   }
 
   /* Only during a drag: on landing, cards take their new places without sliding. */

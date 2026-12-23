@@ -16,7 +16,7 @@ A dark mode with a toggle on every page, across every section.
 - Text in dark mode meets the same contrast rules as spec.md. That includes its exception: small white text on the large Cerulean and Raspberry fills keeps the exact brand colors in both modes. All other text in dark mode meets 4.5:1.
 - Charts, dialogs and messages follow the mode too.
 - Stages keep their colors in both modes, except Won. In dark mode, Won and the deals won bars change from Midnight to Sea Mist `#CDD8DB`, with Midnight text, because Midnight nearly disappears on the dark surfaces.
-- The toggle is a single moon or sun icon button at the far right of the top bar, beside today's date, with a label for screen readers.
+- The toggle is a single moon or sun icon button at the right of the top bar, just before today's date, with a label for screen readers.
 - No new dependencies unless the plan makes the case for one.
 
 ## Not in this change
@@ -28,4 +28,4 @@ A dark mode with a toggle on every page, across every section.
 
 1. npm run check passes.
 2. A new end-to-end test proves that the toggle works and is remembered after a reload.
-3. Screenshots of the dashboard and the pipeline in both modes are saved in docs/changes/dark-mode/.
+3. The dashboard and the pipeline match the project owner's mockups of both modes, saved in docs/changes/dark-mode/.

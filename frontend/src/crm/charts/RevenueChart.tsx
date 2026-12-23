@@ -3,14 +3,14 @@ import { Area, CartesianGrid, ComposedChart, Line, Tooltip, XAxis, YAxis } from 
 import { money, shortMoney } from "../../lib/money";
 import type { Dashboard } from "../queries";
 import { ChartTooltip } from "./ChartTooltip";
-import { REVENUE_MARGIN, revenueEdges, useSize } from "./geometry";
+import { REVENUE_MARGIN, revenueEdges, revenueFillTop, useSize } from "./geometry";
 import { MonthsTable } from "./MonthsTable";
 
 const AXIS_TEXT = { fontSize: 12, fontFamily: "var(--font-mono)", fontWeight: 500 };
 // The months sit on the fill.
 const MONTH_TEXT = { ...AXIS_TEXT, fill: "var(--color-on-fill)" };
-const MONEY_TEXT = { ...AXIS_TEXT, fill: "var(--color-ink)" };
-const CHARACTER_WIDTH = 7.2; // JetBrains Mono at 12px.
+const MONEY_INK = "money-ink";
+const MONEY_TEXT = { ...AXIS_TEXT, fill: `url(#${MONEY_INK})` };
 
 function niceTop(value: number) {
   const power = 10 ** Math.floor(Math.log10(value));
@@ -40,16 +40,23 @@ function Tip({ active, payload }: TipProps) {
 type TickProps = { x?: number; y?: number; payload?: { value: number } };
 
 function MoneyTick({ x = 0, y = 0, payload }: TickProps) {
-  const label = shortMoney(payload?.value ?? 0);
-  const width = label.length * CHARACTER_WIDTH + 8;
   return (
-    <g>
-      {/* A label can cross both the panel and the fill, and no one dark mode ink can be read on both. */}
-      <rect x={x + 10 - width} y={y - 18} width={width} height={18} rx={4} fill="var(--color-axis-backing)" />
-      <text x={x + 6} y={y - 5} textAnchor="end" style={MONEY_TEXT}>
-        {label}
-      </text>
-    </g>
+    <text x={x + 6} y={y - 5} textAnchor="end" style={MONEY_TEXT}>
+      {shortMoney(payload?.value ?? 0)}
+    </text>
+  );
+}
+
+/** A label can cross both the panel and the fill, and no one dark mode ink can be read on both, so it switches at the edge. */
+function MoneyInk({ fillTop, height }: { fillTop: number; height: number }) {
+  const edge = fillTop / height;
+  return (
+    <defs>
+      <linearGradient id={MONEY_INK} gradientUnits="userSpaceOnUse" x1={0} y1={0} x2={0} y2={height}>
+        <stop offset={edge} stopColor="var(--color-ink)" />
+        <stop offset={edge} stopColor="var(--color-on-fill)" />
+      </linearGradient>
+    </defs>
   );
 }
 
@@ -98,6 +105,7 @@ export function RevenueChart({ months }: { months: Dashboard["months"] }) {
             data={rows}
             margin={{ top: REVENUE_MARGIN.top, right: 0, bottom: 0, left: 0 }}
           >
+            <MoneyInk fillTop={revenueFillTop(size.height, top, months[last].revenue)} height={size.height} />
             <CartesianGrid
               x={REVENUE_MARGIN.left}
               width={size.width - REVENUE_MARGIN.left}

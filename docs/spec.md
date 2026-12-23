@@ -95,7 +95,7 @@ Choices that aren't obvious from the requirements, and the reasons for them.
 
 - Light mode is the default, whatever the device is set to, so the app looks the same until someone chooses otherwise.
 - The choice is kept in the browser, not the database. It's about the screen, not the business, so `npm run seed` and `npm run empty` leave it alone.
-- Won is the one stage whose color differs between modes. Midnight nearly disappears on the dark surfaces, at 1.74:1 on black.
+- Won is the one stage whose color differs between modes. Midnight nearly disappears on the dark surfaces, at 1.13:1 on a panel.
 
 **Building and testing**
 
@@ -132,7 +132,7 @@ Each requirement has an ID, such as S1 or P4. IDs don't change, so a plan, a tes
 - **N4.** Opening a record that no longer exists shows "This deal no longer exists" (or the matching word) with a link back to its section. So does an address that couldn't be a record, such as `/deals/abc`. An unknown address shows "This page no longer exists" with a link to the Dashboard, and keeps the top bar.
 - **N5.** If the backend can't be reached, the app says so and says to check that Accountable is still running. It never shows a blank screen. It keeps trying every 3 seconds, and once the connection is back the message goes and everything on screen is read again.
 - **N6.** If a screen's data can't be read for any other reason, the screen says so and offers Try again. What's already showing stays, and a failed read never shows figures or an empty list as if they were real.
-- **N7.** A button at the far right of the top bar, beside today's date, switches between light mode and dark mode. It shows a moon in light mode and a sun in dark mode, and its label for screen readers is "Switch to dark mode" or "Switch to light mode".
+- **N7.** A button at the right of the top bar, just before today's date, switches between light mode and dark mode. It shows a moon in light mode and a sun in dark mode, and its label for screen readers is "Switch to dark mode" or "Switch to light mode".
 - **N8.** The mode covers every screen, including charts, dialogs, pickers and messages. Switching happens straight away, keeps the current address, and loses nothing typed or in progress.
 - **N9.** The app opens in light mode until dark mode is chosen, and doesn't follow the device's setting. It remembers the choice after a refresh and a restart, and opens in that mode with no flash of the other one.
 
@@ -543,7 +543,7 @@ A timeline merges activities and stage changes in the backend, removes duplicate
 
 ### Shell
 
-A rounded bar in the Panel color across the top holds the Accountable wordmark, set in Instrument Sans, then the five sections with icons and labels, and at the far right today's date and the light and dark mode button. The button is an icon button like the others in the app, with a moon or a sun. The current section is a Sea Green pill with Midnight text. The bar floats on the page background with space around it, so there's no line across the top of the page. There's no logo yet: `assets/accountable.jpg` is the course illustration.
+A rounded bar in the Panel color across the top holds the Accountable wordmark, set in Instrument Sans, then the five sections with icons and labels, and at the far right the light and dark mode button, then today's date. The button is an icon button with a moon or a sun, in Ink so it stands out from the date. The current section is a Sea Green pill with Midnight text. The bar floats on the page background with space around it, so there's no line across the top of the page. There's no logo yet: `assets/accountable.jpg` is the course illustration.
 
 ### Dashboard
 
@@ -553,7 +553,7 @@ The revenue chart is the one bold thing on this screen: a large figure over a so
 
 ```
 +-----------------------------------------------------------------------------+
-| Accountable  [Dashboard]  Organizations  Contacts  Deals  Pipeline  Oct 31, 2026  (moon) |
+| Accountable  [Dashboard]  Organizations  Contacts  Deals  Pipeline  (moon)  Oct 31, 2026 |
 +-----------------------------------------------------------------------------+
 Dashboard   6 follow-ups overdue and 5 deals running late.
 
@@ -615,10 +615,10 @@ The brand skill is the source for all of this.
 | Token | Light | Dark | Use |
 |---|---|---|---|
 | Page | `#F0F4F5` | `#04232E` | Page background, row hover |
-| Panel | `#FFFFFF` | `#000000` | Panels, cards and dialogs |
-| Raised | `#FFFFFF` | `#073B4C` Midnight | Picker lists, chart tooltips, a dragged card, and messages in dark mode |
+| Panel | `#FFFFFF` | `#0B3240` | Panels, cards and dialogs |
+| Raised | `#FFFFFF` | `#124355` | Picker lists, chart tooltips, a dragged card, and messages in dark mode |
 | Ink | `#073B4C` Midnight | `#CDD8DB` Sea Mist | All body text and headings |
-| Muted ink | `#4A6B76` | `#8FA9B2` | Secondary text |
+| Muted ink | `#4A6B76` | `#9AB1B8` | Secondary text |
 | Ink on fills | `#073B4C` Midnight | Same | Text and icons on Sea Green, Marigold and Coral |
 | Primary | `#06D6A0` Sea Green, Midnight text | Same | Main buttons, current section |
 | Sea Green text | `#047A5B` | `#5CE6C4` | If Sea Green is ever needed as text |
@@ -626,16 +626,16 @@ The brand skill is the source for all of this.
 | Information | `#118AB2` Cerulean, white text | Same | Focus rings, stage-change entries, charts |
 | Alert | `#EF476F` Raspberry, white text | Same | Delete buttons, charts |
 | Small chip, Information | `#107FA4`, white text | Same | Negotiation chips (4.57:1) |
-| Small chip, Alert | `#D23E62`, white text | Same | Late, Overdue and Lost chips (4.56:1), and errors beside a field (4.56:1 on Panel in light mode, 4.61:1 in dark) |
-| Late tint | `#FDECF1` | `#4A1828` | Late cards |
-| Link underline | `#CDD8DB` Sea Mist | `#4A6B76` | Under links, changing to Ink on hover, and for the funnel's leader lines and the dashboard's scrollbars |
-| Grid line | `#E4ECEE` | `#16323C` | Chart grid lines |
-| Soft bar | `#839DA5` | `#5F7680` | The current month's bar |
-| Money label backing | None | `#000000` | Behind the revenue chart's money labels |
-| Drop slot | Sea Mist at 50% | `#073B4C` Midnight | Where a dragged card will land |
-| Backdrop | Midnight at 40% | Midnight at 70% | Behind a dialog, so a black dialog still stands out in dark mode |
+| Small chip, Alert | `#D23E62`, white text | Same | Late, Overdue and Lost chips (4.56:1) |
+| Alert text | `#D23E62` | `#FF8FA8` | Errors beside a field and the outline around it (4.56:1 on Panel in light mode, 6.31:1 in dark) |
+| Late tint | `#FDECF1` | `#4B2436` | Late cards |
+| Link underline | `#CDD8DB` Sea Mist | `#45646E` | Under links, changing to Ink on hover, and for the funnel's leader lines and the dashboard's scrollbars |
+| Grid line | `#E4ECEE` | `#1F4450` | Chart grid lines |
+| Soft bar | `#839DA5` | `#6C858E` | The current month's bar |
+| Drop slot | Sea Mist at 50% | `#124355` | Where a dragged card will land |
+| Backdrop | Midnight at 40% | Black at 60% | Behind a dialog, so it still stands out in dark mode |
 
-Dark mode's surfaces and Sea Mist ink come from the brand. The other dark values that aren't brand colors were chosen for this app to meet the contrast rules below.
+Dark mode's surfaces and Sea Mist ink come from the brand. The project owner's dark mode mockups set the muted ink, late tint, link underline, grid line and soft bar. The other dark values were chosen for this app to stand out on those panels and meet the contrast rules below.
 
 ### Contrast
 
@@ -643,14 +643,14 @@ Text meets the usual 4.5:1 minimum in both modes, apart from the white text on l
 
 | Text | Light | Dark |
 |---|---|---|
-| Ink on Late tint | 10.61:1 | 9.94:1 |
-| Ink on Panel | 12.08:1 | 14.44:1 |
+| Ink on Late tint | 10.61:1 | 9.00:1 |
+| Ink on Panel | 12.08:1 | 9.35:1 |
 | Ink on Page | 10.91:1 | 11.24:1 |
-| Muted ink on Panel | 5.74:1 | 8.49:1 |
-| Muted ink on Page | 5.19:1 | 6.60:1 |
-| Muted ink on Raised | 5.74:1 | 4.88:1 |
-| Sea Green text on Panel, Page | 5.33:1, 4.81:1 | 13.57:1, 10.56:1 |
-| Marigold text on Panel, Page | 5.39:1, 4.86:1 | 14.75:1, 11.48:1 |
+| Muted ink on Panel | 5.74:1 | 6.06:1 |
+| Muted ink on Page | 5.19:1 | 7.28:1 |
+| Muted ink on Raised | 5.74:1 | 4.77:1 |
+| Sea Green text on Panel, Page | 5.33:1, 4.81:1 | 8.79:1, 10.56:1 |
+| Marigold text on Panel, Page | 5.39:1, 4.86:1 | 9.55:1, 11.48:1 |
 
 - **Stage colors can't carry meaning alone.** The brand has five colors for six stages, some are hard to tell apart, and Sea Green, Marigold and Coral are all below 3:1 on white. In dark mode, Won's Sea Mist is close to the ink color. So every stage color has the stage's name beside it.
 - **Small chips use slightly darker Raspberry and Cerulean.** White text on the brand colors is 3.62:1 and 3.96:1, below the usual 4.5:1 minimum for small text, so small chips use the shades in the table above. This is an agreed exception to the brand, for small chips only.
@@ -701,7 +701,7 @@ Numbers are always in JetBrains Mono, so columns of figures line up. Instrument 
 ### Shapes
 
 - Panels have a 16px radius, cards 10px, inputs and buttons 8px, and chips are fully round.
-- Panels are white on the page background in light mode and black in dark mode, with no outline and no shadow.
+- Panels are white on the page background in light mode and dark teal in dark mode, with no outline and no shadow.
 - There are no gradient fills, and no borders on one edge of a panel. There's no line across the top of the page.
 - Late cards are marked by the chip and tint, never a colored edge.
 - Pipeline columns are headed by a solid block in the stage color, never a colored bar or edge.
@@ -709,7 +709,7 @@ Numbers are always in JetBrains Mono, so columns of figures line up. Instrument 
 
 ### Charts
 
-- **Line chart:** a 2px line in Ink over a solid Sea Green area that runs to the panel's left, right and bottom edges. Ink is Won's color in both modes, and the fill brings in the brand's primary color without losing the line. The money axis sits inside the panel on the right, and the month labels sit on the fill, in Midnight in both modes. The revenue figure sits at the top left on a backing in the Panel color, so grid lines don't run through it. In dark mode the money labels have the same backing, because they cross both the black panel and the Sea Green fill, and no one text color can be read on both.
+- **Line chart:** a 2px line in Ink over a solid Sea Green area that runs to the panel's left, right and bottom edges. Ink is Won's color in both modes, and the fill brings in the brand's primary color without losing the line. The money axis sits inside the panel on the right, and the month labels sit on the fill, in Midnight in both modes. The revenue figure sits at the top left on a backing in the Panel color, so grid lines don't run through it. The money labels are in Ink above the fill and Midnight on it, and a label that crosses the fill's edge changes color there, because no one dark mode text color can be read on both.
 - **Line's current month:** the last segment is dashed, so an unfinished month doesn't look like a fall in sales.
 - **Bar chart:** thin bars in Ink, with 4px rounded tops. The current month is a softer shade of the same color, labeled "so far".
 - **Sales funnel:** stacked segments narrowing from top to bottom, in stage colors, with 2px gaps and softly rounded corners. The top edge of each segment is as wide as the value that reached it, and the last segment tapers a little further so the shape ends in a neat spout. Each stage name sits inside its segment in the stage's text color. Its full value sits to the right in ink, joined by a dotted leader line. The percentage carried forward sits in a pill in the Page color, level with the join between two stages, because it describes the step between them. It's built with Recharts' `FunnelChart` and a custom `shape`.
@@ -749,7 +749,7 @@ Money always carries its currency, as in `$48,000`. Dates read `Oct 31, 2026`, a
 
 ## Mockup
 
-`docs/mockups/4-chosen-design.html` shows the look of the shell, the dashboard and the pipeline, with `4-chosen-design-dashboard.png` and `4-chosen-design-pipeline.png` beside it. The app matches it in light mode. There's no mockup of dark mode, which has the same layout with the dark values under [Color tokens](#color-tokens). Mockups 1 to 3 are a record of the options, and aren't a reference.
+`docs/mockups/4-chosen-design.html` shows the look of the shell, the dashboard and the pipeline, with `4-chosen-design-dashboard.png` and `4-chosen-design-pipeline.png` beside it. The app matches it in light mode, apart from the light and dark mode button. The dashboard and pipeline in both modes, with the button, are in `docs/changes/dark-mode/`, as `dashboard-light.png`, `dashboard-dark.png`, `pipeline-light.png` and `pipeline-dark.png`. The app matches those too. Screens without a dark mockup use the dark values under [Color tokens](#color-tokens). Mockups 1 to 3 are a record of the options, and aren't a reference.
 
 The figures in the mockups come from `docs/mockups/shared.js` and are examples. The app's sample data follows M1 to M5.
 
@@ -863,7 +863,7 @@ Three hooks run checks without being asked:
 | Pipeline | P1 to P9, S1 to S6 | `e2e/pipeline.spec.ts` |
 | Activities and timelines | A1 to A5, S2, H6 | `e2e/activities.spec.ts` |
 | Dashboard figures | H1 to H8, S1 | `e2e/dashboard.spec.ts` |
-| Look and brand | Visual design | Checked by eye in both modes, with light mode against the mockup |
+| Look and brand | Visual design | Checked by eye in both modes, against the mockups |
 | Five answers, two clicks | H9 | `e2e/problem.spec.ts`, and by hand, by someone with no instructions |
 | Real use | Everything | By hand, below |
 | Layout, console, keyboard, Chrome | N3, Q2, Q3, Q4 | `e2e/quality.spec.ts` |
@@ -872,4 +872,4 @@ Three hooks run checks without being asked:
 | When things go wrong | N4, N6, F10, F11, D1, P4 | `e2e/failures.spec.ts`, `frontend/src/crm/forms/forms.test.tsx`, `frontend/src/crm/queries.test.tsx` |
 | Layout rules | Layout rules | `backend/tests/test_layout.py`, `frontend/src/layout.test.ts` |
 
-**By hand:** the agent uses every section and action in a real browser at 1440 by 900 and 1280 by 720, the way a salesperson would. That includes an emptied database, a restart, and starting the app with the network off. It looks at each screen in light mode and dark mode, compares light mode with the mockup and fixes what it finds. Then the project owner uses it and has the final say, including on how it looks. Passing tests is necessary, but it isn't enough.
+**By hand:** the agent uses every section and action in a real browser at 1440 by 900 and 1280 by 720, the way a salesperson would. That includes an emptied database, a restart, and starting the app with the network off. It looks at each screen in light mode and dark mode, compares both modes with the mockups and fixes what it finds. Then the project owner uses it and has the final say, including on how it looks. Passing tests is necessary, but it isn't enough.

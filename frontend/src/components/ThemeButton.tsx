@@ -9,7 +9,7 @@ export function ThemeButton() {
   return (
     <button
       type="button"
-      className="icon-btn hover:bg-page"
+      className="icon-btn text-ink hover:bg-page"
       aria-label={`Switch to ${other} mode`}
       onClick={switchTheme}
     >

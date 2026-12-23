@@ -46,26 +46,25 @@ Builds N7 to N9 and the dark values in `docs/spec.md`. No new dependencies, and 
 **Phase 3: The mode and its button**
 
 1. Write the failing unit tests, then `theme.ts` and `ThemeButton.tsx`.
-2. Put the button in the top bar after the date, and add the script to `index.html`.
+2. Put the button in the top bar just before the date, and add the script to `index.html`.
 3. Write the end-to-end tests for switching and remembering.
 
 **Phase 4: Dark colors**
 
 1. Write the failing contrast test, then add the dark block with the spec's values.
-2. Color the parts that need more than a token: Sonner's messages, and the backing behind the revenue chart's money labels, which is there in both modes but only shows in dark.
+2. Color the parts that need more than a token: Sonner's messages, and the revenue chart's money labels, which change color where they cross onto the fill.
 3. Add the remaining end-to-end tests.
 
 **Phase 5: Look, then finish**
 
 1. Use every screen in dark mode at 1440 by 900 and 1280 by 720, including empty states, errors, late cards, a drag and every dialog. Fix what looks wrong.
-2. Repeat the light comparison, then save the four screenshots at 1440 by 900.
+2. Repeat the light comparison, then compare both modes with the project owner's four mockups at 1440 by 900.
 3. Update `docs/spec.md` and `docs/STATUS.md`, then run `npm run check` until it passes.
 4. The project owner looks at dark mode and has the final say.
 
 ## Risks
 
 - **Light mode changes by accident.** Phase 2 touches many components. The screenshot comparisons in Phases 2 and 5 catch it. The new button is the only allowed difference.
-- **The money labels' backing shows in light mode.** A white box over the Sea Green fill would change today's look, so its light value must be transparent.
 - **Ink used on a bright fill gets missed.** It would turn pale on Sea Green, at 1.3:1. The end-to-end contrast test covers the elements that inherit their color.
 - **A white flash on loading.** The styles arrive with the JavaScript, so the script in `index.html` must also set `color-scheme`, which darkens the blank page.
 - **The storage name is in two places,** `index.html` and `theme.ts`, because the script runs before any module loads. The reload test fails if they differ.
@@ -80,7 +79,7 @@ Builds N7 to N9 and the dark values in `docs/spec.md`. No new dependencies, and 
 - `ThemeButton.test.tsx`: shows the right icon and label in each mode, and switches by click and by keyboard.
 - `styles.test.ts`: works out contrast from the values in `styles.css`. Every text pair in the spec's contrast table, the chips, and text on every stage fill meet 4.5:1 in both modes, except white on Cerulean and Raspberry.
 - `layout.test.ts`: no color codes in components apart from the existing shadows, and no `dark:` classes, so the colors stay in one place.
-- `Shell.test.tsx`: the button is in the top bar, after the date.
+- `Shell.test.tsx`: the button is in the top bar, just before the date.
 
 **End-to-end tests (Playwright, `e2e/dark-mode.spec.ts`)**
 
@@ -97,5 +96,5 @@ The existing tests in `e2e/quality.spec.ts` already cover sideways scrolling at 
 **By hand**
 
 - Light screenshots before and after match, apart from the button.
-- The four screenshots are saved in this folder. This is success criterion 3.
+- The dashboard and pipeline match the four mockups in this folder. This is success criterion 3.
 - `npm run check` passes. This is success criterion 1.
