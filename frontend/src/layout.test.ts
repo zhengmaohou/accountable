@@ -25,6 +25,16 @@ describe("the plan's layout rules", () => {
   });
 });
 
+describe("colors", () => {
+  it("stay in styles.css, apart from the soft shadows", () => {
+    for (const file of code(".")) {
+      const source = readFileSync(file, "utf8").replaceAll(/shadow-\[[^\]]*\]/g, "");
+      expect(source, file).not.toMatch(/#[0-9a-f]{3,8}\b|\brgba?\(|\bhsla?\(/i);
+      expect(source, `${file} has a dark mode of its own`).not.toMatch(/\bdark:/);
+    }
+  });
+});
+
 describe("talking to the backend", () => {
   it("only happens in the fetch client, so every reply gets the same error handling", () => {
     const callers = filesIn(SOURCE)

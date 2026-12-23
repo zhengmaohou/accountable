@@ -13,6 +13,12 @@ The docs are ready for future changes: each one gets a folder in `docs/changes/`
 - **Phase 7, dashboard:** done. It was checked against the mockup at both sizes with sample data, an empty database and data at the limits.
 - **Phase 8, finish the build:** done.
 
+## Dark mode
+
+Done on the `dark-mode` branch, and waiting for the project owner to look at it. The moon button at the far right of the top bar switches to dark mode, and the sun button switches back. The browser remembers the choice.
+
+Light mode was compared pixel by pixel, before and after, on 24 screens and states: only the top bar changed, where the date moved left to make room for the button. Dark mode was looked at on the same screens at 1440 by 900, the Dashboard, Pipeline and Deals at 1280 by 720, and the Dashboard and Pipeline with an empty database. Screenshots of the Dashboard and Pipeline in both modes are in `docs/changes/dark-mode/`.
+
 ## Compared with the chosen mockup
 
 The app was compared with `docs/mockups/4-chosen-design.html` using Playwright, at 1440 by 900 and 1280 by 720, with the sample data seeded for the mockup's date of Oct 31, 2026. The Pipeline matches the mockup exactly. The Dashboard's layout, figures and charts match to within a pixel, and its Recent activity list holds different entries, because the mockup's are examples. Organizations, Contacts and Deals aren't in the mockup, and use the same shell, colors and type.

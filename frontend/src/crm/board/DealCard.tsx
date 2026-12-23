@@ -9,10 +9,6 @@ import type { Deal } from "../queries";
 
 export const CARD_CLASS = "block flex-none rounded-card px-[13px] py-3";
 
-function background(late: boolean) {
-  return late ? "bg-late-tint" : "bg-panel";
-}
-
 function Line({ text, muted }: { text: string; muted?: boolean }) {
   return (
     <div title={text} className={`truncate ${muted ? "text-[13px] leading-[18px] text-muted" : "mt-1 font-semibold"}`}>
@@ -93,7 +89,7 @@ export const DealCard = memo(function DealCard({ deal, today, dragging, landed, 
       aria-describedby="board-instructions"
       title={`${deal.name}, ${deal.organization_name ?? "no organization"}`}
       style={offset ? { transform: `translateY(${offset}px)` } : undefined}
-      className={`${CARD_CLASS} ${background(late)} cursor-grab ${dragging ? "opacity-0" : ""} ${landed ? "animate-settle" : ""}`}
+      className={`${CARD_CLASS} ${late ? "bg-late-tint" : "bg-panel"} cursor-grab ${dragging ? "opacity-0" : ""} ${landed ? "animate-settle" : ""}`}
     >
       <CardContent deal={deal} late={late} />
     </Link>
@@ -104,7 +100,9 @@ export const DealCard = memo(function DealCard({ deal, today, dragging, landed, 
 export function DealCardLifted({ deal, today }: { deal: Deal; today: string }) {
   const late = isLate(deal, today);
   return (
-    <div className={`${CARD_CLASS} ${background(late)} cursor-grabbing shadow-[0_10px_28px_rgba(7,59,76,0.22)]`}>
+    <div
+      className={`${CARD_CLASS} ${late ? "bg-late-tint" : "bg-raised"} cursor-grabbing shadow-[0_10px_28px_rgba(7,59,76,0.22)]`}
+    >
       <CardContent deal={deal} late={late} />
     </div>
   );

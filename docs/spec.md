@@ -535,8 +535,8 @@ A timeline merges activities and stage changes in the backend, removes duplicate
 - **Board figures:** worked out in the browser from the deals list, so they change as a card lands. They use the same formula as the backend, with a unit test on each side using the same cases.
 - **Overlapping moves and ticks:** these are sent one at a time, in order, even after leaving the board. The board shows what the server has confirmed plus the moves still on their way, so one failing can't undo or bring back another. Everything is read again once, after the last.
 - **Timelines:** read 50 entries at a time. If the list changed in another window between pages, it's read again, so no entry is repeated or skipped.
-- **Light and dark mode:** every color is a token in `styles.css`, which gives its light value and, where it differs, its dark one. The mode is set once, on the page's root element, and the tokens do the rest, so components never check the mode to pick a color. Charts use the same tokens. Sonner's messages use them in dark mode, and keep Sonner's own light colors in light mode. The browser's own controls, such as date boxes and scrollbars, follow the mode through CSS `color-scheme`.
-- **Remembering the mode:** the choice is kept in the browser's `localStorage` and applied before anything is drawn. If it's missing or can't be read, the app uses light mode. If it can't be saved, the button still works until the page is reloaded.
+- **Light and dark mode:** every color is a token in `styles.css`, which gives its light value and, where it differs, its dark one. The mode is set once, on the page's root element, and the tokens do the rest, so components never check the mode to pick a color. Charts use the same tokens. Sonner's messages use them in dark mode, and keep Sonner's own light colors in light mode. The browser's own controls, such as date boxes and scrollbars, follow the mode through CSS `color-scheme`, which `index.html` sets so that even the blank page is dark while the app loads.
+- **Remembering the mode:** the choice is kept in the browser's `localStorage`. A short script in `index.html` applies it before anything is drawn, and `lib/theme.ts` changes and saves it. If it's missing or can't be read, the app uses light mode. If it can't be saved, the button still works until the page is reloaded.
 - **Dragging:** a 6px move starts a drag, so a click still opens the deal. Keyboard dragging comes from dnd-kit's keyboard sensor. Cards are memoized to stay smooth at 500 deals. Columns aren't virtualized, because that conflicts with dropping a card anywhere. Each column is a droppable, and the board has one draggable that's pointed at a card as it's picked up. While a card is dragged, the others slide apart around a slot showing where it will land, and the gap closes behind it. `@dnd-kit/sortable` isn't used: its per-card hooks re-render every card each time a drag crosses a card, which took 241ms at 500 deals.
 
 ## Screens
@@ -626,11 +626,12 @@ The brand skill is the source for all of this.
 | Information | `#118AB2` Cerulean, white text | Same | Focus rings, stage-change entries, charts |
 | Alert | `#EF476F` Raspberry, white text | Same | Delete buttons, charts |
 | Small chip, Information | `#107FA4`, white text | Same | Negotiation chips (4.57:1) |
-| Small chip, Alert | `#D23E62`, white text | Same | Late, Overdue and Lost chips (4.56:1) |
+| Small chip, Alert | `#D23E62`, white text | Same | Late, Overdue and Lost chips (4.56:1), and errors beside a field (4.56:1 on Panel in light mode, 4.61:1 in dark) |
 | Late tint | `#FDECF1` | `#4A1828` | Late cards |
-| Link underline | `#CDD8DB` Sea Mist | `#4A6B76` | Under links, changing to Ink on hover |
+| Link underline | `#CDD8DB` Sea Mist | `#4A6B76` | Under links, changing to Ink on hover, and for the funnel's leader lines and the dashboard's scrollbars |
 | Grid line | `#E4ECEE` | `#16323C` | Chart grid lines |
 | Soft bar | `#839DA5` | `#5F7680` | The current month's bar |
+| Money label backing | None | `#000000` | Behind the revenue chart's money labels |
 | Drop slot | Sea Mist at 50% | `#073B4C` Midnight | Where a dragged card will land |
 | Backdrop | Midnight at 40% | Midnight at 70% | Behind a dialog, so a black dialog still stands out in dark mode |
 

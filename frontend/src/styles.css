@@ -4,7 +4,10 @@
 @theme {
   --color-page: #f0f4f5;
   --color-panel: #ffffff;
+  --color-raised: #ffffff;
   --color-ink: #073b4c;
+  --color-on-fill: #073b4c;
+  --color-on-won: #cdd8db;
   --color-muted: #4a6b76;
   --color-sea-green: #06d6a0;
   --color-sea-green-text: #047a5b;
@@ -13,12 +16,15 @@
   --color-coral: #f78c6b;
   --color-cerulean: #118ab2;
   --color-raspberry: #ef476f;
-  --color-sea-mist: #cdd8db;
   --color-chip-info: #107fa4;
   --color-chip-alert: #d23e62;
   --color-late-tint: #fdecf1;
   --color-grid: #e4ecee;
   --color-bar-soft: #839da5;
+  --color-axis-backing: transparent;
+  --color-link-line: #cdd8db;
+  --color-drop-slot: #cdd8db80;
+  --color-backdrop: #073b4c66;
 
   --font-sans: "Instrument Sans Variable", system-ui, sans-serif;
   --font-serif: "Instrument Serif", Georgia, serif;
@@ -48,6 +54,32 @@
       transform: scale(1);
     }
   }
+}
+
+/* Only what differs in dark mode. index.html and lib/theme.ts set the attribute. */
+[data-theme="dark"] {
+  --color-page: #04232e;
+  --color-panel: #000000;
+  --color-raised: #073b4c;
+  --color-ink: #cdd8db;
+  --color-on-won: #073b4c;
+  --color-muted: #8fa9b2;
+  --color-sea-green-text: #5ce6c4;
+  --color-marigold-text: #ffd27a;
+  --color-late-tint: #4a1828;
+  --color-grid: #16323c;
+  --color-bar-soft: #5f7680;
+  --color-axis-backing: #000000;
+  --color-link-line: #4a6b76;
+  --color-drop-slot: #073b4c;
+  --color-backdrop: #073b4cb3;
+}
+
+/* Sonner's messages keep their own colors in light mode. */
+[data-theme="dark"] [data-sonner-toaster][data-sonner-theme] {
+  --normal-bg: var(--color-raised);
+  --normal-border: var(--color-raised);
+  --normal-text: var(--color-ink);
 }
 
 @layer base {
@@ -90,7 +122,7 @@
 
 @utility link {
   text-decoration: underline;
-  text-decoration-color: var(--color-sea-mist);
+  text-decoration-color: var(--color-link-line);
   text-underline-offset: 3px;
 
   &:hover {
@@ -151,7 +183,7 @@
 
   .btn-primary {
     background: var(--color-sea-green);
-    color: var(--color-ink);
+    color: var(--color-on-fill);
   }
 
   .btn-secondary {

@@ -5,6 +5,20 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="icon" href="data:," />
     <title>Accountable</title>
+    <style>
+      html[data-theme="dark"] {
+        color-scheme: dark;
+      }
+    </style>
+    <script>
+      // Here, and not in a module, so the page never shows light before turning dark.
+      // lib/theme.ts saves the choice under this name.
+      try {
+        if (localStorage.getItem("accountable-theme") === "dark") document.documentElement.dataset.theme = "dark";
+      } catch {
+        // The browser won't let anything be read, so the page stays light.
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>
