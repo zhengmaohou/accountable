@@ -27,6 +27,11 @@ function send(port: number, target: string, headers: http.OutgoingHttpHeaders = 
   });
 }
 
+/** Vite's address for a file anywhere on this computer: /@fs/Users/... or /@fs/C:/... */
+function fsAddress(file: string) {
+  return `/@fs/${file.replaceAll(path.sep, "/").replace(/^\//, "")}`;
+}
+
 const OTHER_ORIGINS = [
   "http://localhost:3000",
   "http://127.0.0.1:3000",
@@ -81,7 +86,7 @@ test("in a real browser, a page from another local address can't reach anything"
   await page.goto("http://localhost:3999/");
 
   const outcomes = await page.evaluate(
-    async ({ base, contactId, repoFile }) => {
+    async ({ base, contactId, repoFileAddress }) => {
       const attempt = async (url: string, init?: RequestInit) => {
         try {
           return (await fetch(url, init)).status;
@@ -98,7 +103,7 @@ test("in a real browser, a page from another local address can't reach anything"
           headers: { "content-type": "application/json" },
           body: planted,
         }),
-        file: await attempt(`${base}/@fs${repoFile}`),
+        file: await attempt(`${base}${repoFileAddress}`),
         // The kinds a page can send with no permission asked first. It can't read the
         // reply, so what matters is that nothing was saved.
         blindText: await attempt(`${base}/api/organizations`, {
@@ -114,7 +119,7 @@ test("in a real browser, a page from another local address can't reach anything"
         }),
       };
     },
-    { base: baseURL!, contactId: contact.id, repoFile: path.join(ROOT, "package.json") },
+    { base: baseURL!, contactId: contact.id, repoFileAddress: fsAddress(path.join(ROOT, "package.json")) },
   );
 
   expect(outcomes).toMatchObject({ read: "blocked", remove: "blocked", add: "blocked", file: "blocked" });
@@ -164,9 +169,9 @@ const SUFFIXES = [
 test("files outside the frontend aren't served, however the address is written", async () => {
   for (const [file, word] of OUTSIDE_FRONTEND) {
     const paths = [
-      `/@fs${path.join(ROOT, file)}`,
-      `/@fs${ROOT}/frontend/../${file}`,
-      `/@fs${ROOT}/node_modules/../${file}`,
+      fsAddress(path.join(ROOT, file)),
+      `${fsAddress(ROOT)}/frontend/../${file}`,
+      `${fsAddress(ROOT)}/node_modules/../${file}`,
       `/${file}`,
       `/../${file}`,
       `/..%2f${file}`,
@@ -183,10 +188,40 @@ test("files outside the frontend aren't served, however the address is written",
   }
 });
 
+// On Windows, a path that starts with two slashes is on another computer, and only looking
+// for it connects to that computer. 192.0.2.1 is set aside for examples, so it's nobody's.
+const OTHER_COMPUTER = [
+  "//192.0.2.1",
+  "/\\192.0.2.1",
+  "/\\\\192.0.2.1",
+  "/%5c192.0.2.1",
+  "/%2f192.0.2.1",
+  "/@fs///192.0.2.1",
+  "/@fs/\\\\192.0.2.1",
+  "/@fs/%5C%5C192.0.2.1",
+  "/@id///192.0.2.1",
+  "/@id/\\\\192.0.2.1",
+  "/@id/%5c%5c192.0.2.1",
+  "//./UNC/192.0.2.1",
+];
+
+test("an address that names another computer is refused", async () => {
+  for (const start of OTHER_COMPUTER) {
+    for (const suffix of ["", "?raw", "?import&raw"]) {
+      const target = `${start}/share/file.md${suffix}`;
+      expect((await send(stack.webPort, target)).status, target).toBe(403);
+    }
+  }
+});
+
+test("a search for a web address isn't mistaken for another computer", async () => {
+  expect((await send(stack.webPort, "/organizations?q=https://example.com")).status).toBe(200);
+});
+
 test("a database file is never served, here or in the real data folder", async () => {
   const databases = [
-    `/@fs${stack.database}`,
-    `/@fs${path.join(ROOT, "data", "accountable.db")}`,
+    fsAddress(stack.database),
+    fsAddress(path.join(ROOT, "data", "accountable.db")),
     "/data/accountable.db",
     "/../data/accountable.db",
   ];

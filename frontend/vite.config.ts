@@ -1,5 +1,6 @@
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
+import type { Plugin } from "vite";
 import { defineConfig } from "vitest/config";
 
 const webPort = Number(process.env.ACCOUNTABLE_WEB_PORT ?? 5173);
@@ -7,8 +8,33 @@ const apiPort = Number(process.env.ACCOUNTABLE_API_PORT ?? 8765);
 // The tests set their own cache so they can't disturb a running copy.
 const cacheDir = process.env.ACCOUNTABLE_VITE_CACHE ?? "node_modules/.vite";
 
+function couldNameAnotherComputer(address: string) {
+  try {
+    return /\\|\/\//.test(decodeURIComponent(address.split("?")[0]));
+  } catch {
+    return true; // It can't be decoded, so the app never sent it.
+  }
+}
+
+/**
+ * On Windows, //name/file is a file on the computer called name, and Vite connects to that
+ * computer to look for it. Any web page can ask for such an address, so it's refused first.
+ */
+function refuseOtherComputers(): Plugin {
+  return {
+    name: "refuse-other-computers",
+    configureServer(server) {
+      server.middlewares.use((request, response, next) => {
+        if (!couldNameAnotherComputer(request.url ?? "")) return next();
+        response.statusCode = 403;
+        response.end();
+      });
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [refuseOtherComputers(), react(), tailwindcss()],
   cacheDir,
   server: {
     host: "127.0.0.1",

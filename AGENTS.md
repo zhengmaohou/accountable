@@ -29,4 +29,4 @@ Pytest and Playwright refuse to start on their own, because `npm test` is what s
 
 Hooks run some of this for you. Before each commit, lefthook formats the staged files, then runs the lint, type and secrets checks; don't skip it with `--no-verify`. When you finish a turn, a hook runs `npm run check:quick` and sends any failure back to you, once. Another hook stops any edit to `.env`, including any shell command that names it.
 
-On every push, GitHub Actions runs gitleaks and then `npm run check`, from `.github/workflows/ci.yml`. The end-to-end tests leave a report, with a screenshot of each failure, in `playwright-report/`, and CI keeps it when the check fails.
+On every push, GitHub Actions runs gitleaks and then `npm run check:quick`, from `.github/workflows/ci.yml`. CI doesn't run the end-to-end tests, so only `npm run check` or `npm test` on your own machine does. They leave a report, with a screenshot of each failure, in `playwright-report/`.

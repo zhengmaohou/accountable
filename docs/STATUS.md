@@ -23,6 +23,21 @@ Everything the checks found was fixed in the code, with no rule turned off or lo
 
 `typescript-eslint` can't read TypeScript 7, so the root has TypeScript 6.0 for ESLint alone, and the type check still uses TypeScript 7. `docs/spec.md` has the details.
 
+Running the checks on Windows for the first time found these four things, now fixed:
+
+- **Line endings:** git checked every text file out with CRLF, which Prettier fails. `.gitattributes` now keeps them at LF on every computer.
+- **Paths in two tests:** `frontend/src/layout.test.ts` and `scripts/test-plan.test.mjs` expected `/` between folders.
+- **Another tool's files:** Prettier and ESLint now leave out `.github/modernize/`, which a VS Code extension writes and git ignores.
+- **False alarms from gitleaks:** it took two lines of SQLAlchemy's code in `.venv/` for keys. `.gitleaks.toml` now leaves that folder out, and git ignores it.
+
+Six end-to-end tests failed there too. These needed changes only to the tests, and `npm run check` now passes on Windows:
+
+- **Stopping a copy of the app:** the tests' stop signal ended only `scripts/dev.mjs` on Windows, and its two servers carried on. The tests now stop all of its processes. A test can't send a real Ctrl+C on Windows, so that one is skipped there and has to be checked by hand, which nobody has done yet.
+- **Seeding and emptying a copy:** the tests now start npm the way the scripts do, because Windows can't run it directly.
+- **Files outside the frontend:** the security tests now use the addresses Vite uses for files on Windows, such as `/@fs/C:/...`.
+
+Those tests led to a security problem in the app, on Windows only, now fixed. An address such as `//docs/spec.md?import&raw` made Vite try to open a file-sharing connection (port 445) to a computer called `docs`. Any web page could have asked for one while Accountable was running, and Windows may offer the user's sign-in details when it connects. Only the connection attempt was seen. Eleven ways of writing such an address did it, all with a backslash or two slashes in a row, and `frontend/vite.config.ts` now refuses those before Vite looks for the file. `e2e/security.spec.ts` checks them on every computer.
+
 ## Hooks
 
 Three hooks run the checks without anyone having to remember them:
@@ -33,11 +48,24 @@ Three hooks run the checks without anyone having to remember them:
 
 Testing them showed that gitleaks only said how many secrets it found, not where, in the hook and in `npm run check` alike. Both now name the file and line, with the secret hidden. `npm run check:quick -- --failures-only` is new: it shows only what failed, and the agent's hook sends that.
 
+The first commit on Windows failed at the secrets check with a shell error, though there was no secret. lefthook cuts a command off at its first double quote there, so the check in `lefthook.yml` now uses single quotes.
+
+## Subagents
+
+The coding agent has two subagents, in `.claude/agents/`. Both run on Sonnet, report what they find and change no code:
+
+- **reviewer:** reviews a branch or a commit with `docs/REVIEW.md` and reports its findings by severity. A subagent's tool list can't limit its shell to some commands, so the reviewer has a hook of its own, `scripts/agent-read-only.mjs`, which stops any command that doesn't only read.
+- **ui-check:** opens each page of the running app with the Playwright MCP server, takes screenshots into `.playwright-mcp/` and checks them against the brand skill and the spec. Its browser tools can save files anywhere in the project, so it has a hook of its own too, `scripts/agent-screenshot-folder.mjs`, which stops any file going outside that folder. The app has to be running first.
+
+Claude Code loads a new `.claude/agents/` folder when it starts, so restart it before using them for the first time.
+
 ## CI
 
-`.github/workflows/ci.yml` runs on every push, to any branch, on GitHub's Ubuntu runner. It installs gitleaks and scans every commit first, so a leaked secret fails the run straight away. Then it installs Node 26 and the latest uv, and runs `npm run check` with the Google Chrome the runner already has. If the check fails, the run keeps the Playwright report. It uses no secrets.
+`.github/workflows/ci.yml` runs on every push, to any branch, on GitHub's Ubuntu runner. It installs gitleaks and scans every commit first, so a leaked secret fails the run straight away. Then it installs Node 26 and the latest uv, and runs `npm run check:quick`. It uses no secrets.
 
-Running the checks on Linux for the first time found two things, both now fixed:
+CI ran the full `npm run check` at first. It now leaves out the end-to-end and speed tests, and no longer uploads a Playwright report. A push can pass CI with an end-to-end test failing, so run `npm run check` before pushing.
+
+Running the full check on Linux for the first time found two things, both now fixed:
 
 - **`npm run dev` could finish before the backend had stopped.** concurrently starts each server through a shell, and on Linux that shell stays in between. A stop ends the shell at once, so the script exited while the backend still held its port, for up to about 100ms. Starting again straight away said the port was in use, and one end-to-end test failed that way. Each server now starts with `exec`, so the shell becomes the server. The Mac wasn't affected.
 - **There was no Playwright report to keep.** Playwright only wrote the results the summary reads, into the temporary folder, and the screenshots of any failures went with that folder at the end of each run. An HTML report with those screenshots is now kept in `playwright-report/main` and `playwright-report/speed`.
@@ -213,7 +241,7 @@ Everything lives in one file, `data/accountable.db`. Copy that file somewhere sa
 
 ### Not yet proven
 
-Accountable has only been used on a Mac. It's built to work the same on Windows and Linux. All its checks and tests also pass on Ubuntu Linux, which CI uses, but nobody has used it there yet, or tried Windows at all. Safari and Firefox may work, but only Chrome is checked.
+Accountable has only been used day to day on a Mac. It's built to work the same on Windows and Linux. Its checks and tests also pass on Windows 11, apart from the Ctrl+C test, which is skipped there, and on Ubuntu Linux. CI uses Ubuntu too, but no longer runs the end-to-end tests there. Safari and Firefox may work, but only Chrome is checked.
 
 ## Running the tests
 
@@ -221,4 +249,4 @@ Accountable has only been used on a Mac. It's built to work the same on Windows 
 
 The end-to-end tests run side by side, using a number of workers chosen from your computer's cores and memory, so a smaller computer runs fewer at once and takes longer. To set the number yourself, for example while the computer is busy, run `ACCOUNTABLE_TEST_WORKERS=2 npm test`. The speed tests always run last and alone, so their timings are fair.
 
-Each run leaves a report of the end-to-end tests, with a screenshot of each failure. `npx playwright show-report playwright-report/main` opens it, and `playwright-report/speed` has the speed tests'. When `npm run check` fails in CI, the run on GitHub keeps the same report.
+Each run leaves a report of the end-to-end tests, with a screenshot of each failure. `npx playwright show-report playwright-report/main` opens it, and `playwright-report/speed` has the speed tests'. CI doesn't run these tests, so the report is only ever on your own computer.

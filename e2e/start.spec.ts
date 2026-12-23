@@ -6,6 +6,7 @@ import {
   COPY_API_PORT,
   COPY_URL,
   COPY_WEB_PORT,
+  ON_WINDOWS,
   addLinkedDeal,
   copyEnv,
   makeCopyFolder,
@@ -170,6 +171,7 @@ test.describe("a copy of the app of its own", () => {
   });
 
   test("Ctrl+C stops both servers", async () => {
+    test.skip(ON_WINDOWS, "A test can't send Ctrl+C on Windows, so this is checked by hand there.");
     const folder = makeCopyFolder();
     const copy = await startCopy(folder.database);
     expect(await portIsOpen(COPY_WEB_PORT)).toBe(true);

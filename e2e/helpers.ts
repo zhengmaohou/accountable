@@ -7,9 +7,11 @@ import { fileURLToPath } from "node:url";
 
 import type { APIRequestContext, Page } from "@playwright/test";
 
+import { commandFor } from "../scripts/setup.mjs";
 import { stackFor } from "../scripts/test-plan.mjs";
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+export const ON_WINDOWS = process.platform === "win32";
 
 /** This Playwright worker's own servers and database. */
 export const stack = stackFor(Number(process.env.TEST_PARALLEL_INDEX ?? 0), process.env.ACCOUNTABLE_DB!);
@@ -168,7 +170,8 @@ export function makeCopyFolder() {
   return {
     folder,
     database: path.join(folder, "copy.db"),
-    remove: () => rmSync(folder, { recursive: true, force: true }),
+    // Windows can hold a stopped server's files for a moment longer.
+    remove: () => rmSync(folder, { recursive: true, force: true, maxRetries: 10 }),
   };
 }
 
@@ -196,6 +199,15 @@ export function runDevScript(env: NodeJS.ProcessEnv) {
   return { child, ...trackedProcess(child) };
 }
 
+function stopDevScript(child: ChildProcess, signal: NodeJS.Signals) {
+  if (!ON_WINDOWS) {
+    child.kill(signal);
+  } else if (child.exitCode === null) {
+    // Windows can't send a signal, and ending the script alone would leave its servers running.
+    execFileSync("taskkill", ["/pid", String(child.pid), "/T", "/F"], { stdio: "ignore" });
+  }
+}
+
 export async function startCopy(database: string, extra: Record<string, string> = {}): Promise<AppCopy> {
   const { child, output, exited } = runDevScript(copyEnv(database, extra));
   const deadline = Date.now() + 60_000;
@@ -206,7 +218,7 @@ export async function startCopy(database: string, extra: Record<string, string> 
   return {
     output,
     stop: (signal = "SIGINT") => {
-      child.kill(signal);
+      stopDevScript(child, signal);
       return exited;
     },
   };
@@ -224,8 +236,9 @@ export function portIsOpen(port: number) {
 }
 
 export function dataCommand(database: string, command: "seed" | "empty", extra: string[] = [], input?: string) {
+  const [program, args] = commandFor("npm", ["run", "--silent", command, "--", ...extra]);
   try {
-    return execFileSync("npm", ["run", "--silent", command, "--", ...extra], {
+    return execFileSync(program, args, {
       cwd: ROOT,
       env: copyEnv(database),
       input: input ?? "",

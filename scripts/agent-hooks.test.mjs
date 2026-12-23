@@ -2,7 +2,14 @@ import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
-import { envGuardReply, isEnvFile, shorten, stopHookReply } from "./agent-hooks.mjs";
+import {
+  envGuardReply,
+  isEnvFile,
+  readOnlyReply,
+  screenshotFolderReply,
+  shorten,
+  stopHookReply,
+} from "./agent-hooks.mjs";
 
 const HERE = import.meta.dirname;
 
@@ -66,6 +73,57 @@ describe("envGuardReply", () => {
       code: 0,
       reply: null,
     });
+  });
+});
+
+describe("readOnlyReply", () => {
+  it("lets a command that reads run, and stops anything else", () => {
+    expect(readOnlyReply({ tool_name: "Bash", tool_input: { command: "git diff main...HEAD" } })).toBeNull();
+    expect(denied(readOnlyReply({ tool_name: "Bash", tool_input: { command: "git checkout ." } }))).toBe(true);
+    expect(denied(readOnlyReply({ tool_name: "Bash" }))).toBe(true);
+  });
+
+  it("answers Claude Code through the hook script", () => {
+    const run = (command) => hook("agent-read-only.mjs", { tool_name: "Bash", tool_input: { command } });
+
+    expect(run("git log -1")).toEqual({ code: 0, reply: null });
+    expect(denied(run("rm notes.txt").reply)).toBe(true);
+  });
+});
+
+describe("screenshotFolderReply", () => {
+  const ROOT = path.resolve(HERE, "..");
+  const saveTo = (filename) =>
+    screenshotFolderReply({ tool_name: "mcp__playwright__browser_take_screenshot", tool_input: { filename } }, ROOT);
+
+  it.each([
+    ".playwright-mcp/dashboard-light.png",
+    "./.playwright-mcp/dark/deal.png",
+    path.join(ROOT, ".playwright-mcp", "pipeline.png"),
+  ])("lets the browser save %s", (filename) => expect(saveTo(filename)).toBeNull());
+
+  it.each([
+    "dashboard.png",
+    "frontend/src/App.tsx",
+    ".playwright-mcp",
+    ".playwright-mcp/../package.json",
+    ".playwright-mcp-old/dashboard.png",
+    "../dashboard.png",
+    path.join(path.dirname(ROOT), "dashboard.png"),
+    "",
+    7,
+  ])("stops the browser saving %s", (filename) => expect(denied(saveTo(filename))).toBe(true));
+
+  it("lets a browser tool that saves nothing run", () => {
+    expect(screenshotFolderReply({ tool_input: { url: "http://localhost:5173" } }, ROOT)).toBeNull();
+    expect(screenshotFolderReply({}, ROOT)).toBeNull();
+  });
+
+  it("answers Claude Code through the hook script", () => {
+    const run = (filename) => hook("agent-screenshot-folder.mjs", { tool_input: { filename } });
+
+    expect(run(".playwright-mcp/dashboard.png")).toEqual({ code: 0, reply: null });
+    expect(denied(run("dashboard.png").reply)).toBe(true);
   });
 });
 

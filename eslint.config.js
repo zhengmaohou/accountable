@@ -15,6 +15,7 @@ export default defineConfig([
     "course/",
     "docs/",
     "community_contributions/",
+    ".github/modernize/",
   ]),
   js.configs.recommended,
   tseslint.configs.recommended,
