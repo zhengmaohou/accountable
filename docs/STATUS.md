@@ -29,6 +29,8 @@ The `reviewer` agent went over the whole branch and found one important problem 
 
 The `ui-check` agent then went over every page, in light and dark mode, and found one minor problem, which was there before this branch: long email addresses in the Contacts table were cut off with no way to read the rest. Cut-off text in every table now shows in full in a tooltip (`records.md`, T11).
 
+A second, independent review, in `docs/INDEPENDENT_REVIEW.md`, had one important finding, that signing out uses an admin-only call. It was tested and rejected, and the reasons are in that file.
+
 Supabase's own check of the live database, on December 23, 2026, found row-level security off on all seven of Accountable's tables. Its public roles had no access to them, so nothing was exposed. `0004_row_level_security.py` turns it on as a second barrier (`security.md`). It ran on the live database with `npm start` on December 24, 2026, and row-level security is now on for all seven tables.
 
 The sixth finding from the review was `.vscode/settings.json`, one person's editor settings, which had been committed on this branch. Fixed: it's out of git, and `.gitignore` no longer makes an exception for it.

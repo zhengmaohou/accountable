@@ -110,6 +110,7 @@ function supabase(): Service {
     },
     accessToken,
     // Supabase's own signOut can first spend half a minute renewing a token that's run out.
+    // The admin one it calls needs no secret key, despite its name: it sends the person's own token.
     forget: async () => {
       const saved = localStorage.getItem(SUPABASE_KEY);
       localStorage.removeItem(SUPABASE_KEY);
