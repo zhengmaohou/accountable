@@ -347,6 +347,8 @@ truncate accountable.organizations, accountable.contacts, accountable.deals,
 2. In Render, make a new Blueprint from this repo. Render reads `render.yaml` and asks for the three settings.
 3. When it's deployed, open its `onrender.com` address and sign in.
 
+After that, each push to `main` deploys by itself once CI passes on it. If Render doesn't deploy, look at the run in the repo's Actions tab first.
+
 The free plan stops the service when nobody has used it for 15 minutes. The next visit starts it again, which takes about a minute.
 
 ### Not yet proven

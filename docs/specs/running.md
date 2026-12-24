@@ -111,6 +111,7 @@ People are managed in Supabase's dashboard, under Authentication:
 
 `render.yaml` describes one web service on the free plan, using Render's Python runtime, which also has Node for the build. It sets the full Python 3.12 and Node 26 versions, because Render's default Python is newer than the project allows. It marks the three settings `sync: false`, so Render asks for their values and the file never holds them.
 
+- A push to `main` deploys by itself, but only once every CI check on it passes. If one fails, or none ran, such as after a commit with `[skip ci]` in its message, the old version stays. CI leaves out the end-to-end tests, so `npm run check` comes before the push.
 - Render checks the service at `/`. The server only starts answering once the database is up to date, so a deploy whose migrations fail is cancelled and the old version carries on.
 - Migrations run as the app starts, because the free plan has no separate step for them.
 - During a deploy, the old version and the new one can run side by side for a short time, on a database the new one has already changed. So a migration must leave the old version working: add first, and remove in a later change.

@@ -10,6 +10,8 @@ services:
     # Oregon, because the Supabase project is in us-west-2, which is there too.
     # Render can't change the region after the service is created.
     region: oregon
+    # A push to main deploys only once its CI run passes.
+    autoDeployTrigger: checksPass
     buildCommand: node scripts/start.mjs build
     startCommand: node scripts/start.mjs serve
     healthCheckPath: /
