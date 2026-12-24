@@ -7,6 +7,7 @@ from sqlalchemy import delete, func, select, update
 from accountable import db
 from accountable.crm import rules, schemas, timeline
 from accountable.crm.tables import activities, contacts, deals, organizations, stage_changes
+from accountable.people import SHOWN_NAME, CurrentPerson, people
 
 router = APIRouter(prefix="/deals")
 
@@ -14,7 +15,12 @@ _with_names = select(
     deals,
     organizations.c.name.label("organization_name"),
     contacts.c.name.label("main_contact_name"),
-).select_from(deals.outerjoin(organizations).outerjoin(contacts, deals.c.main_contact_id == contacts.c.id))
+    SHOWN_NAME.label("added_by"),
+).select_from(
+    deals.outerjoin(organizations)
+    .outerjoin(contacts, deals.c.main_contact_id == contacts.c.id)
+    .outerjoin(people, deals.c.created_by == people.c.id)
+)
 
 FUTURE_CLOSE = "A won or lost deal can't have a close date in the future"
 
@@ -59,14 +65,15 @@ def list_deals() -> list[schemas.Deal]:
 
 
 @router.post("", status_code=201)
-def add_deal(body: schemas.DealCreate, today: schemas.Today, now: schemas.Now) -> schemas.Deal:
+def add_deal(body: schemas.DealCreate, today: schemas.Today, now: schemas.Now, person: CurrentPerson) -> schemas.Deal:
     values = body.model_dump()
     if values["close_date"] is None and values["stage"] in rules.OPEN_STAGES:
         raise schemas.FieldError({"close_date": schemas.FIELD_MESSAGES["close_date"]})
     _check_close_date(values["stage"], values["close_date"], today)
     with db.writing() as conn:
         _check_links(conn, values)
-        return _reply(_get(conn, rules.add_deal(conn, values, today=today, now=now)))
+        new_id = rules.add_deal(conn, values, today=today, now=now, person_id=person.id)
+        return _reply(_get(conn, new_id))
 
 
 @router.get("/{deal_id}")
@@ -81,6 +88,7 @@ def edit_deal(
     body: schemas.DealUpdate,
     today: schemas.Today,
     now: schemas.Now,
+    person: CurrentPerson,
 ) -> schemas.Deal:
     fields = body.model_dump(exclude_unset=True)
     with db.writing() as conn:
@@ -97,9 +105,9 @@ def edit_deal(
         # Links go first, so a deal won in this same edit reaches its new contact.
         given = {key: fields.pop(key) for key in ("probability", "close_date") if moving and key in fields}
         if fields:
-            conn.execute(update(deals).where(deals.c.id == deal_id).values(**fields))
+            conn.execute(update(deals).where(deals.c.id == deal_id).values(**fields, updated_by=person.id))
         if moving:
-            rules.change_stage(conn, deal_id, stage, today=today, now=now, **given)
+            rules.change_stage(conn, deal_id, stage, today=today, now=now, person_id=person.id, **given)
         return _reply(_get(conn, deal_id))
 
 
@@ -109,10 +117,11 @@ def move_deal(
     body: schemas.DealMove,
     today: schemas.Today,
     now: schemas.Now,
+    person: CurrentPerson,
 ) -> schemas.MoveResult:
     with db.writing() as conn:
         _get(conn, deal_id)
-        result = rules.change_stage(conn, deal_id, body.stage, today=today, now=now, to_top=False)
+        result = rules.change_stage(conn, deal_id, body.stage, today=today, now=now, person_id=person.id, to_top=False)
         # A card dropped on itself stays put, unless it's changed column and isn't there yet.
         if result.changed or body.before_deal_id != deal_id:
             rules.place_deal(conn, deal_id, body.stage, body.before_deal_id)

@@ -65,11 +65,14 @@ function show(rows: Row[] | undefined, address = "/", extra = {}) {
   return handlers;
 }
 
+// Finding rows and buttons by role is slow here, because each lookup reads every row's own buttons.
 function names() {
-  return screen
-    .getAllByRole("row")
-    .slice(1)
-    .map((row) => within(row).getAllByRole("cell")[0].textContent);
+  const [, ...rows] = screen.getByRole<HTMLTableElement>("table").rows;
+  return rows.map((row) => row.cells[0].textContent);
+}
+
+function pagerButton(name: "Previous" | "Next") {
+  return screen.getByText<HTMLButtonElement>(name, { selector: "button" });
 }
 
 function address() {
@@ -77,7 +80,7 @@ function address() {
 }
 
 async function sortBy(header: string) {
-  await user().click(screen.getByRole("button", { name: header }));
+  await user().click(within(screen.getByRole("table")).getByText(header, { selector: "thead button, thead button *" }));
 }
 
 describe("search", () => {
@@ -178,10 +181,10 @@ describe("paging", () => {
 
   it("moves between pages", async () => {
     show(many(120));
-    await user().click(screen.getByRole("button", { name: "Next" }));
+    await user().click(pagerButton("Next"));
     expect(names()[0]).toBe("Row 051");
     expect(address()).toBe("?page=2");
-    await user().click(screen.getByRole("button", { name: "Previous" }));
+    await user().click(pagerButton("Previous"));
     expect(names()[0]).toBe("Row 001");
     expect(address()).toBe("");
   });
@@ -194,7 +197,7 @@ describe("paging", () => {
   it("stops at the last page", () => {
     show(many(120), "/?page=3");
     expect(names()).toHaveLength(20);
-    expect((screen.getByRole("button", { name: "Next" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(pagerButton("Next").disabled).toBe(true);
   });
 });
 

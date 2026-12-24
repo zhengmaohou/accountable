@@ -7,9 +7,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { queryDefaults } from "../App";
 import { META, mockApi, type Call } from "../test-utils";
 import {
+  forgetEverything,
   useDashboard,
+  useDeals,
   useMoveDeal,
   useTickFollowUp,
+  useTimeline,
   type Dashboard,
   type Deal,
   type Stage,
@@ -30,6 +33,8 @@ function deal(id: number, stage: Stage = "new"): Deal {
     expected_revenue: 50,
     close_date: "2026-12-18",
     position: id,
+    created_at: "2026-10-01T14:00:00Z",
+    added_by: "Dana Brooks",
   };
 }
 
@@ -232,6 +237,60 @@ describe("a move still finishing after the board has gone", () => {
   });
 });
 
+describe("a save still on its way when someone signs out", () => {
+  /** Holds back the save's reply, so signing out can come first. */
+  function heldSave(reply: () => Response) {
+    let finish: () => void = () => undefined;
+    const reads: string[] = [];
+    vi.stubGlobal("fetch", (url: string, init: RequestInit = {}) => {
+      if ((init.method ?? "GET") !== "GET")
+        return new Promise<Response>((resolve) => (finish = () => resolve(reply())));
+      reads.push(url);
+      return Promise.resolve(Response.json([deal(1), deal(2)]));
+    });
+    return { finish: () => finish(), reads };
+  }
+
+  it.each([
+    ["fails", () => new Response("{}", { status: 500 })],
+    ["succeeds", () => Response.json(moved(1, "won"))],
+  ])("puts no deals back when a move %s", async (_how, reply) => {
+    const { client, wrapper } = setup();
+    const { finish } = heldSave(reply);
+    const { result, unmount } = renderHook(() => useMoveDeal(), { wrapper });
+    act(() => result.current.mutate(toWon));
+    await waitFor(() => expect(stages(client)[1]).toBe("won"));
+    const move = client.getMutationCache().getAll()[0];
+
+    unmount();
+    forgetEverything(client);
+    finish();
+    await waitFor(() => expect(move.state.status).not.toBe("pending"));
+
+    expect(client.getQueryData(["deals"])).toBeUndefined();
+  });
+
+  it.each([
+    ["move", () => useMoveDeal(), toWon],
+    ["tick", () => useTickFollowUp(), { id: 1, done: true }],
+  ] as const)("reads what's on screen again after a %s, for whoever signed in next", async (_kind, useSave, change) => {
+    const { client, wrapper } = setup();
+    const { finish, reads } = heldSave(() => Response.json(moved(1, "won")));
+    const { result, unmount } = renderHook(useSave as () => { mutate: (value: unknown) => void }, { wrapper });
+    act(() => result.current.mutate(change));
+    await waitFor(() => expect(client.isMutating()).toBe(1));
+    unmount();
+    forgetEverything(client);
+    renderHook(() => useDeals(), { wrapper });
+    await waitFor(() => expect(client.getQueryData(["deals"])).toBeDefined());
+    reads.length = 0;
+
+    finish();
+
+    await waitFor(() => expect(reads).toEqual(["/api/deals"]));
+  });
+});
+
 describe("ticks", () => {
   function pages(done = false): InfiniteData<Timeline> {
     const entry = (id: number) => ({
@@ -242,6 +301,7 @@ describe("ticks", () => {
       description: `Activity ${id}`,
       follow_up_date: "2999-01-02",
       follow_up_done: done,
+      added_by: "Dana Brooks",
       about: { kind: "deal" as const, id: 7, name: "Annual support" },
     });
     return {
@@ -368,9 +428,45 @@ describe("ticks", () => {
   });
 });
 
+describe("a timeline longer than one reply can hold", () => {
+  it("is read to the end, 50 entries at a time", async () => {
+    const total = 501; // One more than the most the API gives in a reply.
+    const pageAt = (offset: number): Timeline => ({
+      total,
+      entries: Array.from({ length: Math.min(50, total - offset) }, (_, index) => ({
+        kind: "stage_change",
+        id: offset + index + 1,
+        at: "2026-10-30T15:20:00Z",
+        type: null,
+        description: "Moved from New to Qualified",
+        follow_up_date: null,
+        follow_up_done: false,
+        added_by: null,
+        about: { kind: "deal", id: 7, name: "Annual support" },
+      })),
+    });
+    const offsets = Array.from({ length: 11 }, (_, page) => page * 50);
+    mockApi(
+      Object.fromEntries(offsets.map((offset) => [`GET /deals/7/timeline?limit=50&offset=${offset}`, pageAt(offset)])),
+    );
+    const { wrapper } = setup();
+    const { result } = renderHook(() => useTimeline("deals", 7), { wrapper });
+
+    await waitFor(() => expect(result.current.data?.pages).toHaveLength(1));
+    for (let page = 2; page <= offsets.length; page += 1) {
+      await act(() => result.current.fetchNextPage());
+    }
+    await waitFor(() => expect(result.current.hasNextPage).toBe(false)); // The hook hears of a page just after it's read.
+
+    const ids = result.current.data!.pages.flatMap((page) => page.entries).map((entry) => entry.id);
+    expect(ids).toEqual(Array.from({ length: total }, (_, index) => index + 1));
+  });
+});
+
 describe("the dashboard at the end of a day", () => {
-  const BEFORE_MIDNIGHT = new Date(2026, 9, 31, 23, 59);
-  const AFTER_MIDNIGHT = new Date(2026, 10, 1, 0, 1);
+  // Midnight for the team, in New York.
+  const BEFORE_MIDNIGHT = new Date("2026-10-31T23:59:00-04:00");
+  const AFTER_MIDNIGHT = new Date("2026-11-01T00:01:00-04:00");
 
   afterEach(() => {
     vi.useRealTimers();

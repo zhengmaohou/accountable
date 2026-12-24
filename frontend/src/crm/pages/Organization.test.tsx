@@ -19,6 +19,8 @@ const HARBOR: OrganizationDetail = {
     { id: 12, name: "Ana Lima", job_title: null, status: "lead" },
   ],
   deals: [{ id: 5, name: "Annual support", stage: "negotiation", value: 36000, close_date: "2026-12-18" }],
+  created_at: "2026-10-31T12:00:00Z",
+  added_by: "Dana Brooks",
 };
 
 const BLANK: OrganizationDetail = {
@@ -38,6 +40,7 @@ const STAGE_CHANGE: TimelineEntry = {
   description: "Moved from Proposal to Negotiation",
   follow_up_date: null,
   follow_up_done: false,
+  added_by: null,
   about: { kind: "deal", id: 5, name: "Annual support" },
 };
 
@@ -104,6 +107,16 @@ describe("an organization's page", () => {
     const details = panel("Details");
     expect(details.getAllByText("None")).toHaveLength(2);
     expect(details.queryByText(/Prefers calls/)).toBeNull();
+  });
+
+  it("ends its details with who added it and when", async () => {
+    await showHarbor();
+    expect(screen.getByRole("region", { name: "Details" }).textContent).toMatch(/Added by Dana Brooks, Oct 31, 2026$/);
+  });
+
+  it("says when who added it isn't recorded", async () => {
+    await showHarbor({ ...HARBOR, added_by: null });
+    expect(screen.getByRole("region", { name: "Details" }).textContent).toMatch(/Added by: Not recorded$/);
   });
 
   it("lists its contacts with their job titles and status", async () => {

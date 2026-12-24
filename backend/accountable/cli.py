@@ -2,22 +2,23 @@
 
 Both delete rows inside one transaction and leave the file and tables in place,
 which is why they're safe with the app running and why an emptied database isn't
-treated as new.
+treated as new. They always run in local mode, so they can't reach the team's
+data, whatever the settings say.
 """
 
 import argparse
+import os
 import sys
-from datetime import date
 
 from sqlalchemy import Connection, delete, func, select
 
-from accountable import db
+from accountable import db, settings
 from accountable.crm import sample_data
 from accountable.crm.tables import activities, contacts, deals, organizations, stage_changes
 
 
 def fill_sample(conn: Connection) -> None:
-    sample_data.fill(conn, date.today())
+    sample_data.fill(conn, settings.today())
 
 
 def _nothing(_conn: Connection) -> None:
@@ -56,6 +57,7 @@ def main(arguments: list[str] | None = None) -> int:
     parser.add_argument("--yes", action="store_true", help="skip the question")
     options = parser.parse_args(arguments)
     seeding = options.command == "seed"
+    os.environ["ACCOUNTABLE_LOCAL"] = "1"
 
     built = db.prepare_database(fill_sample if seeding else _nothing)
     if built:

@@ -25,13 +25,22 @@ describe("the plan's layout rules", () => {
   });
 });
 
+function filesMatching(pattern: RegExp) {
+  return code(".")
+    .filter((file) => !file.endsWith("test-utils.tsx"))
+    .filter((file) => pattern.test(readFileSync(file, "utf8")))
+    .map((file) => path.relative(SOURCE, file).replaceAll(path.sep, "/"));
+}
+
 describe("talking to the backend", () => {
   it("only happens in the fetch client, so every reply gets the same error handling", () => {
-    const callers = filesIn(SOURCE)
-      .filter((file) => /\.tsx?$/.test(file) && !/\.test\.tsx?$/.test(file) && !file.endsWith("test-utils.tsx"))
-      .filter((file) => /\bfetch\(/.test(readFileSync(file, "utf8")))
-      .map((file) => path.relative(SOURCE, file).replaceAll(path.sep, "/"));
-    expect(callers).toEqual(["lib/api.ts"]);
+    expect(filesMatching(/\bfetch\(/)).toEqual(["lib/api.ts"]);
+  });
+});
+
+describe("talking to Supabase", () => {
+  it("only happens in the sign-in, so all the app's data comes from the backend", () => {
+    expect(filesMatching(/supabase/i)).toEqual(["lib/signIn.ts"]);
   });
 });
 

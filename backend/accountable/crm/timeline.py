@@ -1,13 +1,27 @@
 """Merged timelines and the last-activity queries."""
 
-from datetime import date, datetime
+from datetime import datetime
 from typing import Any
 
-from sqlalchemy import ColumnElement, CompoundSelect, Connection, func, literal, or_, select, union_all
+from sqlalchemy import (
+    Cast,
+    Column,
+    ColumnElement,
+    CompoundSelect,
+    Connection,
+    cast,
+    func,
+    literal,
+    null,
+    or_,
+    select,
+    union_all,
+)
 
 from accountable.crm import schemas
 from accountable.crm.rules import STAGE_NAMES
 from accountable.crm.tables import activities, contacts, deals, stage_changes
+from accountable.people import SHOWN_NAME, people
 
 DEFAULT_LIMIT = 50
 
@@ -18,6 +32,11 @@ activities_with_names = activities.outerjoin(contacts, activities.c.contact_id =
 )
 
 
+def _blank(column: Column) -> Cast:
+    """What one list puts where only the other has a value. Postgres won't join the two unless the types match."""
+    return cast(null(), column.type)
+
+
 def _merged(activity_scope: ColumnElement[bool], change_scope: ColumnElement[bool]) -> CompoundSelect:
     from_activities = (
         select(
@@ -26,16 +45,17 @@ def _merged(activity_scope: ColumnElement[bool], change_scope: ColumnElement[boo
             activities.c.occurred_at.label("at"),
             activities.c.type.label("type"),
             activities.c.description.label("description"),
-            literal(None).label("from_stage"),
-            literal(None).label("to_stage"),
+            _blank(stage_changes.c.from_stage).label("from_stage"),
+            _blank(stage_changes.c.to_stage).label("to_stage"),
             activities.c.follow_up_date.label("follow_up_date"),
             activities.c.follow_up_done.label("follow_up_done"),
             activities.c.contact_id.label("contact_id"),
             contacts.c.name.label("contact_name"),
             activities.c.deal_id.label("deal_id"),
             deals.c.name.label("deal_name"),
+            SHOWN_NAME.label("added_by"),
         )
-        .select_from(activities_with_names)
+        .select_from(activities_with_names.outerjoin(people, activities.c.created_by == people.c.id))
         .where(activity_scope)
     )
     from_changes = (
@@ -43,16 +63,17 @@ def _merged(activity_scope: ColumnElement[bool], change_scope: ColumnElement[boo
             literal("stage_change").label("kind"),
             stage_changes.c.id.label("id"),
             stage_changes.c.changed_at.label("at"),
-            literal(None).label("type"),
-            literal(None).label("description"),
+            _blank(activities.c.type).label("type"),
+            _blank(activities.c.description).label("description"),
             stage_changes.c.from_stage.label("from_stage"),
             stage_changes.c.to_stage.label("to_stage"),
-            literal(None).label("follow_up_date"),
+            _blank(activities.c.follow_up_date).label("follow_up_date"),
             literal(False).label("follow_up_done"),
-            literal(None).label("contact_id"),
-            literal(None).label("contact_name"),
+            _blank(activities.c.contact_id).label("contact_id"),
+            _blank(contacts.c.name).label("contact_name"),
             stage_changes.c.deal_id.label("deal_id"),
             deals.c.name.label("deal_name"),
+            _blank(people.c.name).label("added_by"),
         )
         .select_from(stage_changes.join(deals))
         .where(change_scope)
@@ -72,22 +93,14 @@ def _entry(row: Any) -> schemas.TimelineEntry:
     return schemas.TimelineEntry(
         kind=row.kind,
         id=row.id,
-        at=_as_time(row.at),
+        at=row.at,
         type=row.type,
         description=description,
-        follow_up_date=_as_date(row.follow_up_date),
-        follow_up_done=bool(row.follow_up_done),
+        follow_up_date=row.follow_up_date,
+        follow_up_done=row.follow_up_done,
         about=about,
+        added_by=row.added_by,
     )
-
-
-# Columns that come through a union lose their types, so SQLite hands back text.
-def _as_time(value: datetime | str) -> datetime:
-    return datetime.fromisoformat(value) if isinstance(value, str) else value
-
-
-def _as_date(value: date | str | None) -> date | None:
-    return date.fromisoformat(value[:10]) if isinstance(value, str) else value
 
 
 def _page(conn: Connection, merged: CompoundSelect, limit: int, offset: int) -> schemas.Timeline:

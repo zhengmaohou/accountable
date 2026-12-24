@@ -551,8 +551,9 @@ def test_the_largest_value_is_allowed_and_one_more_is_not(api, linked):
         (ACTIVITIES, "description"),
     ],
 )
-def test_text_the_database_cant_store_is_refused(api, linked, make, path, field):
-    """JSON can carry half of a two-part character, which has no valid encoding."""
+@pytest.mark.parametrize("unstorable", ["\ud800", "a\0b"], ids=["half a character", "null character"])
+def test_text_a_database_cant_store_is_refused(api, linked, make, path, field, unstorable):
+    """JSON can carry half of a two-part character, which has no valid encoding, and Postgres can't store a null."""
     organization, contact = linked
     good = {
         ORGS: {"name": "Acme"},
@@ -560,7 +561,7 @@ def test_text_the_database_cant_store_is_refused(api, linked, make, path, field)
         DEALS: new_deal(organization, contact),
         ACTIVITIES: {"description": "Called", "deal_id": make.deal()},
     }[path]
-    body = json.dumps({**good, field: "\ud800"})
+    body = json.dumps({**good, field: unstorable})
     reply = api.post(path, content=body, headers={"content-type": "application/json"})
     assert field in error_fields(reply)
 

@@ -1,8 +1,31 @@
 The MVP is built and its automated tests pass. `docs/spec.md` and the area files in `docs/specs/` describe the whole product as it stands today, and `docs/TECH_STACK.md` has the stack. The MVP's intent and the build plan that was followed are in `docs/changes/mvp/`. Stage 6 is complete.
 
-## Sign-in, search and a user menu: spec written, not built
+## Sign-in, search and a user menu: being built
 
-On the `multi-user` branch, `docs/spec.md` and `docs/specs/` now describe Accountable with this change in it, from `docs/changes/multi-user/intent.md`. Two area files are new, `sign-in.md` and `search.md`. No code has changed, so until it's built the app is still the single-user one described on `main`, and the instructions below are still right.
+The `multi-user` branch follows `docs/changes/multi-user/plan.md`, in three phases. The spec already describes the finished change.
+
+- **Phase 1, sign-in and the database:** done, and `npm run check` passes with 2,271 tests. Everyone signs in, each record says who added it, and the same code runs on SQLite and Postgres. The owner went through the plan's by-hand check with `npm start` against Supabase on December 23, 2026, and it all worked.
+- **Phase 2, search:** done, and `npm run check` passes with 2,348 tests. The box in the top bar finds organizations, contacts and deals by name from every screen. At the Q1 limits its results arrive about 50ms after a pause in typing, against a limit of 200ms. It has only run on SQLite so far. Searching against Supabase is part of the by-hand check after phase 3.
+- **Phase 3, the user menu:** built and reviewed, and `npm run check` passes with 2,380 tests. The menu under your initials holds your name and email, the theme and Sign out, and replaces the moon button. System follows the device. Still to do, with the owner: the plan's by-hand check with `npm start`, now with searching and signing out, then the deploy to Render and the same check there.
+
+The build changed or added to the spec in these places:
+
+- **`shell.md`, N7:** what the menu shows while `GET /me` can't be read.
+- **`sign-in.md`:** the backend replies 503, not 401, when Supabase's keys can't be fetched. A body that isn't JSON is refused with a 415 or 422 before the sign-in is checked. It also says what other tabs show after a sign-out, what too many attempts shows, and how long a lost connection can take to recover.
+- **`data.md`:** the date in "Added by" shows in each person's own time zone.
+- **`search.md` and `design.md`:** how the list closes and opens again, where accented letters sort, and what a failed search says.
+- **`running.md`:** `npm start` takes the settings only from `.env`, and hides any value that turns up in its output.
+
+On Windows, an end-to-end test that restarts the app failed now and then, because `taskkill` gives an error when a process ends by itself just before it gets there. The tests now go by whether the app has stopped.
+
+The `reviewer` agent went over the whole branch and found one important problem and five smaller ones. Fixed, each with a test:
+
+- **Search:** the list could open after you'd left the box, if the results came late.
+- **Signing out:** with no connection and a sign-in that had run out, the saved sign-in stayed for about 20 seconds, so closing the tab could undo the sign-out. A deal move still being saved could also put old deals back in the page.
+- **Settings:** the build now refuses a key that isn't the publishable one.
+- **Postgres:** the test that writes each query out for Postgres now covers every route.
+
+The sixth is the owner's to decide: `.vscode/settings.json` isn't in git yet, and `.gitignore` allows it, so `git add -A` would commit it.
 
 ## Spec split by area
 
@@ -91,7 +114,7 @@ It was first run on `dark-mode`, before that branch's review fixes, using the re
 
 ## Dark mode
 
-Built on the `dark-mode` branch, following `docs/changes/dark-mode/plan.md`. A round button in the top bar, just before the date, switches between light and dark mode on every screen. It shows a moon in light mode and a sun in dark mode. Light mode is the default. The choice is saved in this browser under `accountable-mode`, and a short script at the top of `frontend/index.html` applies it before anything draws, so a reload in dark mode doesn't flash light first.
+Built on the `dark-mode` branch, following `docs/changes/dark-mode/plan.md`. A round button in the top bar, just before the date, switches between light and dark mode on every screen. It shows a moon in light mode and a sun in dark mode. Light mode is the default. The choice is saved in this browser under `accountable-mode`, and a short script at the top of `frontend/index.html` applies it before anything draws, so a reload in dark mode doesn't flash light first. The `multi-user` branch has since replaced the button with the user menu, and added System.
 
 - **Colors:** every color is now a token in `frontend/src/styles.css`, with the dark values in one block under `[data-mode="dark"]`. `frontend/src/colors.test.ts` fails if any other file names a color value, or if the dark block sets a token `@theme` doesn't have. Text that sat on Sea Green, Marigold or Coral by inheriting ink now names Midnight, so it stays readable when ink turns Sea Mist.
 - **Messages:** they now use the brand's colors in both modes, on the raised surface with no outline. This is the one planned change to light mode besides the button. They also get the brand's focus ring, which Sonner's own styles had hidden.
@@ -201,7 +224,12 @@ A third review of the `mvp` branch against `main` using `docs/REVIEW.md` found t
 
 ## Running Accountable
 
-This runs on your own computer, and nothing you enter leaves it.
+There are two ways to run it on your own computer:
+
+- `npm run dev` is for looking around and for working on Accountable. It has its own data and made-up teammates to sign in as, and nothing you enter leaves the computer.
+- `npm start` runs the built app on the team's real data, on Supabase. It needs [setting up](#set-up-supabase-once) first.
+
+The team's everyday copy runs [on Render](#put-it-on-render).
 
 ### Install two things, once
 
@@ -224,11 +252,13 @@ The first time, this downloads what Accountable needs, so it takes a few minutes
 Accountable is running at http://localhost:5173
 ```
 
-Open that address in Chrome. Keep the terminal window open while you use Accountable.
+Open that address in Chrome and choose a made-up teammate to sign in as. There's no password. Keep the terminal window open while you use Accountable.
+
+If you used Accountable before it had sign-in, copy `data/accountable.db` somewhere safe before the first start, because that start updates the file. Records you already had say "Added by: Not recorded".
 
 If it says a port is in use, Accountable is probably already running in another window.
 
-The moon button at the top right, beside the date, switches to dark mode, and the sun switches back. This browser remembers your choice.
+The button with your initials, at the top right, opens a menu with the theme and Sign out. The theme is Light, Dark or System, which follows your computer's own setting. This browser remembers your choice, even after you sign out.
 
 ### Stop it
 
@@ -236,7 +266,7 @@ Click on the terminal window and press Ctrl+C.
 
 ### Start again from the sample data, or start with your own
 
-Accountable comes with made-up sample data so you can look around.
+Accountable comes with made-up sample data so you can look around. These two commands only ever change the file on this computer, never the team's data:
 
 - `npm run seed` replaces everything with fresh sample data.
 - `npm run empty` removes everything, so you can type in your own records.
@@ -245,11 +275,64 @@ Both tell you what will be lost and only go ahead if you type `yes`. Both are sa
 
 ### Back up your data
 
-Everything lives in one file, `data/accountable.db`. Copy that file somewhere safe to back it up. There's no undo, and nothing is backed up for you, so if the file is lost or this folder is deleted, your records go with it.
+With `npm run dev`, everything lives in one file, `data/accountable.db`. Copy that file somewhere safe to back it up. There's no undo, and nothing is backed up for you, so if the file is lost or this folder is deleted, your records go with it.
+
+The team's data is only as safe as the Supabase project. Supabase's free plan keeps no backups, and Accountable makes none.
+
+### Set up Supabase, once
+
+Do this in the Supabase project's dashboard before the first `npm start` or deploy:
+
+1. **Turn off new sign-ups first.** The setting is called "Allow new users to sign up". While it's on, anyone who finds the app's address could make an account and see everything.
+2. Turn off the Data API. Accountable doesn't use it.
+3. Check that the project signs its tokens with a public-key signing key (ES256 or RS256), not the older shared secret, which Accountable refuses.
+4. Add each person as a user, with their email, a password and the email already confirmed. Before you give them the password, set the name everyone sees by running this in the SQL editor with their name and email:
+
+   ```sql
+   update auth.users set raw_user_meta_data = raw_user_meta_data || '{"display_name": "Dana Brooks"}'
+   where email = 'dana@accountable.example';
+   ```
+
+   The editor says "Success. No rows returned" even if the email matched nobody, so check the name with `select email, raw_user_meta_data ->> 'display_name' from auth.users;`. Until someone has a name, their email shows instead. If you set it after they've signed in, it shows the next time they sign in, or within an hour.
+
+5. Put three settings in a file called `.env` in this folder, one to a line, as `NAME=value`. Git ignores the file. Never share it.
+
+   | Setting | Where it comes from |
+   |---|---|
+   | `DATABASE_URL` | The database's connection string, for the **session pooler**, with the database password filled in. If the password has symbols such as `#` or `@`, percent-encode them: `#` is `%23` and `@` is `%40`. |
+   | `SUPABASE_URL` | The project's address |
+   | `SUPABASE_PUBLISHABLE_KEY` | The publishable key, which starts `sb_publishable_` |
+
+To remove someone, delete their user in the dashboard. They lose access within an hour, and their name stays on what they added.
+
+Supabase pauses a free project after about a week with little activity. Someone then has to restore it in the dashboard.
+
+### Run the built app on the team's data
+
+```
+npm start
+```
+
+This builds the app and prints `Accountable is running at http://localhost:8000`. It uses the team's real data, so a change made here is a change for everyone. The very first start builds the tables and fills them with the sample data, which can take a few minutes. It says so while it works.
+
+When the team is ready to use its own records, run this in Supabase's SQL editor. It removes every organization, contact, deal and activity, and can't be undone:
+
+```sql
+truncate accountable.organizations, accountable.contacts, accountable.deals,
+  accountable.activities, accountable.stage_changes;
+```
+
+### Put it on Render
+
+1. Check that `region` in `render.yaml` is still the one nearest the Supabase project. It's `oregon`, because the project is in `us-west-2`. Render can't change it once the service is created.
+2. In Render, make a new Blueprint from this repo. Render reads `render.yaml` and asks for the three settings.
+3. When it's deployed, open its `onrender.com` address and sign in.
+
+The free plan stops the service when nobody has used it for 15 minutes. The next visit starts it again, which takes about a minute.
 
 ### Not yet proven
 
-Accountable has only been used day to day on a Mac. It's built to work the same on Windows and Linux. Its checks and tests also pass on Windows 11, apart from the Ctrl+C test, which is skipped there, and on Ubuntu Linux. CI uses Ubuntu too, but no longer runs the end-to-end tests there. Safari and Firefox may work, but only Chrome is checked.
+Accountable has only been tried briefly against Supabase, and has not been deployed to Render. It has only been used day to day on a Mac. It's built to work the same on Windows and Linux. Its checks and tests also pass on Windows 11, apart from the Ctrl+C test, which is skipped there, and on Ubuntu Linux. CI uses Ubuntu too, but no longer runs the end-to-end tests there. Safari and Firefox may work, but only Chrome is checked.
 
 ## Running the tests
 

@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from "react";
 
+import { accessToken, refused } from "./signIn";
+
 export type ApiErrorKind = "fields" | "missing" | "connection" | "server";
 
 export class ApiError extends Error {
@@ -14,7 +16,9 @@ export class ApiError extends Error {
   }
 }
 
-export const CONNECTION_MESSAGE = "Can't reach Accountable. Check that it's still running.";
+export const CONNECTION_MESSAGE = import.meta.env.DEV
+  ? "Can't reach Accountable. Check that it's still running."
+  : "Can't reach Accountable. Check your internet connection. If nobody's used it for a while, it can take a minute to start.";
 
 let connectionLost = false;
 const listeners = new Set<() => void>();
@@ -63,12 +67,19 @@ function loseConnection(): never {
   throw new ApiError("connection", CONNECTION_MESSAGE);
 }
 
-async function send(path: string, { method = "GET", body, signal }: Options): Promise<Response> {
+function headersFor(token: string | null, body: unknown) {
+  const headers: Record<string, string> = {};
+  if (token !== null) headers.Authorization = `Bearer ${token}`;
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  return headers;
+}
+
+async function send(path: string, token: string | null, { method = "GET", body, signal }: Options): Promise<Response> {
   try {
     return await fetch(`/api${path}`, {
       method,
       signal,
-      headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+      headers: headersFor(token, body),
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch (error) {
@@ -77,11 +88,11 @@ async function send(path: string, { method = "GET", body, signal }: Options): Pr
   }
 }
 
-// The backend answers every error in JSON. A non-JSON 5xx comes from the dev
-// server, which is still up but can't reach the backend behind it.
-function isFromDevServer(reply: Response) {
+// The backend answers in JSON, or with a 204, which has no body. Anything else comes from
+// something in front of it: the dev server, or Render's own page while the service starts.
+function isFromBackend(reply: Response) {
   const isJson = reply.headers.get("content-type")?.includes("application/json") ?? false;
-  return reply.status >= 500 && !isJson;
+  return isJson || reply.status === 204;
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -108,9 +119,11 @@ function errorFor(status: number, { detail, fields }: ErrorReply) {
 }
 
 export async function api<T>(path: string, options: Options = {}): Promise<T> {
-  const reply = await send(path, options);
-  if (isFromDevServer(reply)) loseConnection();
+  const token = await accessToken().catch(loseConnection);
+  const reply = await send(path, token, options);
+  if (!isFromBackend(reply)) loseConnection();
   setConnectionLost(false);
+  if (reply.status === 401) void refused(token);
   if (!reply.ok) throw errorFor(reply.status, await readErrorReply(reply));
   return (reply.status === 204 ? undefined : await reply.json()) as T;
 }

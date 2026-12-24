@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { toast } from "sonner";
 import { describe, expect, it, vi } from "vitest";
 
@@ -30,6 +30,8 @@ const DEAL: Deal = {
   expected_revenue: 11880,
   close_date: "2026-12-18",
   position: 0,
+  created_at: "2026-10-01T14:00:00Z",
+  added_by: "Dana Brooks",
 };
 
 function api(extra = {}) {
@@ -38,6 +40,11 @@ function api(extra = {}) {
 
 function field(label: string) {
   return screen.getByLabelText(label) as HTMLInputElement;
+}
+
+/** Fills a field in one go, for tests that take many steps, because typing key by key is slow. */
+function fill(element: HTMLElement, value: string) {
+  fireEvent.change(element, { target: { value } });
 }
 
 function picker(name: string) {
@@ -118,11 +125,11 @@ describe("adding a deal", () => {
     const onClose = vi.fn();
     renderApp(<DealForm onClose={onClose} />);
     await ready();
-    await user().type(field("Name"), "New deal");
+    fill(field("Name"), "New deal");
     await choose("Organization", "Harbor & Pine");
     await choose("Main contact", /Sam Carter/);
-    await user().type(field("Value"), "$48,000");
-    await user().type(field("Close date"), "2026-12-01");
+    fill(field("Value"), "$48,000");
+    fill(field("Close date"), "2026-12-01");
     await user().click(screen.getByRole("button", { name: "Save deal" }));
 
     await waitFor(() => expect(onClose).toHaveBeenCalled());
@@ -242,7 +249,7 @@ describe("a contact added from the picker", () => {
     expect(screen.getByText("Choose an organization", { selector: "p" })).toBeTruthy();
 
     await user().click(picker("Main contact"));
-    await user().type(await screen.findByPlaceholderText("Search contacts"), "Brand new");
+    fill(await screen.findByPlaceholderText("Search contacts"), "Brand new");
     await user().click(await screen.findByRole("option", { name: /Add "Brand new"/ }));
     const form = await screen.findByRole("dialog", { name: "Add contact" });
     await user().click(within(form).getByRole("combobox", { name: "Organization" }));
@@ -411,16 +418,16 @@ describe("a close date that's been typed", () => {
 });
 
 describe("what else has been typed", () => {
-  async function typeTheBasics() {
-    await user().type(field("Name"), "Typed name");
-    await user().type(field("Value"), "1234");
+  function fillTheBasics() {
+    fill(field("Name"), "Typed name");
+    fill(field("Value"), "1234");
   }
 
   it("stays when the stage changes", async () => {
     api();
     renderApp(<DealForm onClose={vi.fn()} />);
     await ready();
-    await typeTheBasics();
+    fillTheBasics();
     await user().selectOptions(screen.getByLabelText("Stage"), "won");
     expect(field("Name").value).toBe("Typed name");
     expect(field("Value").value).toBe("1234");
@@ -430,8 +437,8 @@ describe("what else has been typed", () => {
     api();
     renderApp(<DealForm onClose={vi.fn()} />);
     await ready();
-    await typeTheBasics();
-    await user().type(field("Close date"), "2027-03-15");
+    fillTheBasics();
+    fill(field("Close date"), "2027-03-15");
     await choose("Organization", /Harbor/);
     expect(field("Name").value).toBe("Typed name");
     expect(field("Value").value).toBe("1234");
@@ -460,9 +467,9 @@ describe("what else has been typed", () => {
     });
     renderApp(<DealForm onClose={vi.fn()} />);
     await ready();
-    await typeTheBasics();
+    fillTheBasics();
     await user().click(picker("Organization"));
-    await user().type(await screen.findByPlaceholderText("Search organizations"), "Brand new");
+    fill(await screen.findByPlaceholderText("Search organizations"), "Brand new");
     await user().click(await screen.findByRole("option", { name: /Add "Brand new"/ }));
     await user().click(await screen.findByRole("button", { name: "Save organization" }));
     await waitFor(() => expect(screen.queryByRole("button", { name: "Save organization" })).toBeNull());

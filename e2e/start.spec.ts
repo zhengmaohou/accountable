@@ -102,44 +102,49 @@ test.describe("a copy of the app of its own", () => {
     }
   });
 
-  test("a second start works with every network route pointed at a dead port, and nothing loads from outside", async ({
-    page,
-  }) => {
-    const folder = makeCopyFolder();
-    const first = await startCopy(folder.database);
-    await first.stop();
+  test.describe("starting signed out", () => {
+    test.use({ signedInAs: null });
 
-    const deadPort = "http://127.0.0.1:9";
-    const copy = await startCopy(folder.database, {
-      HTTP_PROXY: deadPort,
-      HTTPS_PROXY: deadPort,
-      ALL_PROXY: deadPort,
-      http_proxy: deadPort,
-      https_proxy: deadPort,
-      all_proxy: deadPort,
-      NO_PROXY: "",
-      no_proxy: "",
-      npm_config_proxy: deadPort,
-      npm_config_https_proxy: deadPort,
-    });
-    try {
-      await page.goto(COPY_URL);
-      await expect(page.getByTestId("follow-up").first()).toBeVisible();
+    test("a second start works with every network route pointed at a dead port, and nothing loads from outside", async ({
+      page,
+    }) => {
+      const folder = makeCopyFolder();
+      const first = await startCopy(folder.database);
+      await first.stop();
 
-      // Every request is checked by the base test. These confirm the fonts came too.
-      const loaded = await page.evaluate(async () => {
-        await document.fonts.ready;
-        return [...document.fonts]
-          .filter((font) => font.status === "loaded")
-          .map((font) => font.family.replaceAll('"', ""));
+      const deadPort = "http://127.0.0.1:9";
+      const copy = await startCopy(folder.database, {
+        HTTP_PROXY: deadPort,
+        HTTPS_PROXY: deadPort,
+        ALL_PROXY: deadPort,
+        http_proxy: deadPort,
+        https_proxy: deadPort,
+        all_proxy: deadPort,
+        NO_PROXY: "",
+        no_proxy: "",
+        npm_config_proxy: deadPort,
+        npm_config_https_proxy: deadPort,
       });
-      expect(loaded).toContain("Instrument Sans Variable");
-      expect(loaded).toContain("Instrument Serif");
-      expect(loaded).toContain("JetBrains Mono Variable");
-    } finally {
-      await copy.stop();
-      folder.remove();
-    }
+      try {
+        await page.goto(COPY_URL);
+        await page.getByRole("button", { name: "Dana Brooks" }).click();
+        await expect(page.getByTestId("follow-up").first()).toBeVisible();
+
+        // Every request is checked by the base test. These confirm the fonts came too.
+        const loaded = await page.evaluate(async () => {
+          await document.fonts.ready;
+          return [...document.fonts]
+            .filter((font) => font.status === "loaded")
+            .map((font) => font.family.replaceAll('"', ""));
+        });
+        expect(loaded).toContain("Instrument Sans Variable");
+        expect(loaded).toContain("Instrument Serif");
+        expect(loaded).toContain("JetBrains Mono Variable");
+      } finally {
+        await copy.stop();
+        folder.remove();
+      }
+    });
   });
 
   test("a taken port stops the start with a plain message", async () => {

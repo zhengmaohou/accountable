@@ -4,12 +4,17 @@ from sqlalchemy import delete, func, insert, select, update
 from accountable import db
 from accountable.crm import rules, schemas, timeline
 from accountable.crm.tables import contacts, deals, organizations
+from accountable.people import SHOWN_NAME, CurrentPerson, people
 
 router = APIRouter(prefix="/organizations")
 
+_with_added_by = select(organizations, SHOWN_NAME.label("added_by")).select_from(
+    organizations.outerjoin(people, organizations.c.created_by == people.c.id)
+)
+
 
 def _get(conn, organization_id: int):
-    row = conn.execute(select(organizations).where(organizations.c.id == organization_id)).one_or_none()
+    row = conn.execute(_with_added_by.where(organizations.c.id == organization_id)).one_or_none()
     if row is None:
         raise HTTPException(404, "Organization not found")
     return row
@@ -53,7 +58,7 @@ def list_organizations() -> list[schemas.OrganizationRow]:
                 .group_by(deals.c.organization_id)
             )
         }
-        rows = conn.execute(select(organizations).order_by(organizations.c.name)).all()
+        rows = conn.execute(_with_added_by.order_by(organizations.c.name)).all()
 
     result = []
     for row in rows:
@@ -71,10 +76,12 @@ def list_organizations() -> list[schemas.OrganizationRow]:
 
 
 @router.post("", status_code=201)
-def add_organization(body: schemas.OrganizationCreate) -> schemas.OrganizationDetail:
+def add_organization(body: schemas.OrganizationCreate, person: CurrentPerson) -> schemas.OrganizationDetail:
     with db.writing() as conn:
         new_id = conn.execute(
-            insert(organizations).values(**body.model_dump()).returning(organizations.c.id)
+            insert(organizations)
+            .values(**body.model_dump(), created_by=person.id, updated_by=person.id)
+            .returning(organizations.c.id)
         ).scalar_one()
         return _detail(conn, new_id)
 
@@ -86,12 +93,18 @@ def get_organization(organization_id: schemas.PathId) -> schemas.OrganizationDet
 
 
 @router.patch("/{organization_id}")
-def edit_organization(organization_id: schemas.PathId, body: schemas.OrganizationUpdate) -> schemas.OrganizationDetail:
+def edit_organization(
+    organization_id: schemas.PathId, body: schemas.OrganizationUpdate, person: CurrentPerson
+) -> schemas.OrganizationDetail:
     fields = body.model_dump(exclude_unset=True)
     with db.writing() as conn:
         _get(conn, organization_id)
         if fields:
-            conn.execute(update(organizations).where(organizations.c.id == organization_id).values(**fields))
+            conn.execute(
+                update(organizations)
+                .where(organizations.c.id == organization_id)
+                .values(**fields, updated_by=person.id)
+            )
         return _detail(conn, organization_id)
 
 

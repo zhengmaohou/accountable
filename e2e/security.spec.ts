@@ -1,20 +1,24 @@
 import http from "node:http";
-import net from "node:net";
+import net, { type AddressInfo } from "node:net";
 import { networkInterfaces } from "node:os";
 import path from "node:path";
 
 import { expect, test } from "./fixtures";
-import { ROOT, addLinkedDeal, stack } from "./helpers";
+import { ROOT, addLinkedDeal, signInHeader, stack } from "./helpers";
 
-// There's no sign-in, so these are what keep customer data on this computer. They go
-// through the Vite address on purpose: it's the one the browser uses, and the backend's
-// own checks can't see what Vite adds in front of it.
+// The made-up teammates have no passwords, so these are what keep the local copy's data on
+// this computer. They go through the Vite address on purpose: it's the one the browser uses,
+// and the backend's own checks can't see what Vite adds in front of it.
 
 type Reply = { status: number; headers: http.IncomingHttpHeaders; body: Buffer };
 
-/** Sends the path exactly as written, where a browser or a URL parser would tidy it up first. */
-function send(port: number, target: string, headers: http.OutgoingHttpHeaders = {}, method = "GET") {
+/**
+ * Sends the path exactly as written, where a browser or a URL parser would tidy it up first.
+ * It's signed in, so a refusal is never just for lack of a sign-in.
+ */
+function send(port: number, target: string, extra: http.OutgoingHttpHeaders = {}, method = "GET") {
   return new Promise<Reply>((resolve, reject) => {
+    const headers = { ...signInHeader(), ...extra };
     const request = http.request({ host: "127.0.0.1", port, path: target, method, headers }, (reply) => {
       const chunks: Buffer[] = [];
       reply.on("data", (chunk) => chunks.push(chunk));
@@ -40,13 +44,35 @@ const OTHER_ORIGINS = [
   "https://evil.example",
   "null",
 ];
-const API_READS = ["/api/meta", "/api/organizations", "/api/contacts", "/api/deals", "/api/dashboard"];
+const API_READS = ["/api/me", "/api/meta", "/api/organizations", "/api/contacts", "/api/deals", "/api/dashboard"];
+
+test("without a sign-in, nothing can be read or added", async ({ request }) => {
+  const before = await (await request.get("/api/organizations")).json();
+  for (const port of [stack.webPort, stack.apiPort]) {
+    const address = `http://127.0.0.1:${port}`;
+    for (const headers of [undefined, signInHeader("nobody")]) {
+      for (const route of API_READS) {
+        const reply = await fetch(`${address}${route}`, { headers });
+        expect(reply.status, `${port} ${route}`).toBe(401);
+        expect(await reply.json()).toEqual({ detail: "Sign in to use Accountable." });
+      }
+      const added = await fetch(`${address}/api/organizations`, {
+        method: "POST",
+        headers: { "content-type": "application/json", ...headers },
+        body: JSON.stringify({ name: "Added by nobody" }),
+      });
+      expect(added.status, `${port} add`).toBe(401);
+    }
+  }
+  expect(await (await request.get("/api/organizations")).json()).toEqual(before);
+});
 
 for (const origin of OTHER_ORIGINS) {
   test(`a page from ${origin} isn't allowed to read replies`, async () => {
     for (const port of [stack.webPort, stack.apiPort]) {
       for (const route of API_READS) {
         const reply = await send(port, route, { origin });
+        expect(reply.status, `${port} ${route}`).toBe(200);
         expect(reply.headers["access-control-allow-origin"], `${port} ${route}`).toBeUndefined();
       }
     }
@@ -60,7 +86,11 @@ for (const origin of OTHER_ORIGINS) {
         const reply = await send(
           port,
           "/api/contacts/1",
-          { origin, "access-control-request-method": method, "access-control-request-headers": "content-type" },
+          {
+            origin,
+            "access-control-request-method": method,
+            "access-control-request-headers": "authorization,content-type",
+          },
           "OPTIONS",
         );
         expect(reply.headers["access-control-allow-origin"], `${port} ${method}`).toBeUndefined();
@@ -68,6 +98,22 @@ for (const origin of OTHER_ORIGINS) {
       }
     }
   });
+}
+
+/**
+ * Another app on this computer. It's a real server, because Chrome keeps a page a test makes up
+ * away from local addresses by itself, which would hide what the app allows.
+ */
+async function serveAnotherApp() {
+  const server = http.createServer((_request, reply) => {
+    reply.setHeader("content-type", "text/html");
+    reply.end("<h1>Another app</h1>");
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  return {
+    address: `http://127.0.0.1:${(server.address() as AddressInfo).port}/`,
+    stop: () => new Promise((resolve) => server.close(resolve).closeAllConnections()),
+  };
 }
 
 test("in a real browser, a page from another local address can't reach anything", async ({
@@ -80,13 +126,11 @@ test("in a real browser, a page from another local address can't reach anything"
   const { contact } = await addLinkedDeal(request, "Guarded");
   const before = (await (await request.get("/api/organizations")).json()).length;
 
-  await page.route("http://localhost:3999/", (route) =>
-    route.fulfill({ contentType: "text/html", body: "<h1>Another app</h1>" }),
-  );
-  await page.goto("http://localhost:3999/");
+  const anotherApp = await serveAnotherApp();
+  await page.goto(anotherApp.address);
 
   const outcomes = await page.evaluate(
-    async ({ base, contactId, repoFileAddress }) => {
+    async ({ base, contactId, repoFileAddress, signedIn }) => {
       const attempt = async (url: string, init?: RequestInit) => {
         try {
           return (await fetch(url, init)).status;
@@ -96,20 +140,21 @@ test("in a real browser, a page from another local address can't reach anything"
       };
       const planted = JSON.stringify({ name: "Planted" });
       return {
-        read: await attempt(`${base}/api/contacts`),
-        remove: await attempt(`${base}/api/contacts/${contactId}`, { method: "DELETE" }),
+        read: await attempt(`${base}/api/contacts`, { headers: signedIn }),
+        remove: await attempt(`${base}/api/contacts/${contactId}`, { method: "DELETE", headers: signedIn }),
         add: await attempt(`${base}/api/organizations`, {
           method: "POST",
-          headers: { "content-type": "application/json" },
+          headers: { "content-type": "application/json", ...signedIn },
           body: planted,
         }),
         file: await attempt(`${base}${repoFileAddress}`),
-        // The kinds a page can send with no permission asked first. It can't read the
-        // reply, so what matters is that nothing was saved.
+        // The kinds a page can send with no permission asked first. The browser leaves the
+        // sign-in out of these, and the page can't read the reply, so what matters is that
+        // nothing was saved.
         blindText: await attempt(`${base}/api/organizations`, {
           method: "POST",
           mode: "no-cors",
-          headers: { "content-type": "text/plain" },
+          headers: { "content-type": "text/plain", ...signedIn },
           body: planted,
         }),
         blindForm: await attempt(`${base}/api/organizations`, {
@@ -119,12 +164,39 @@ test("in a real browser, a page from another local address can't reach anything"
         }),
       };
     },
-    { base: baseURL!, contactId: contact.id, repoFileAddress: fsAddress(path.join(ROOT, "package.json")) },
+    {
+      base: baseURL!,
+      contactId: contact.id,
+      repoFileAddress: fsAddress(path.join(ROOT, "package.json")),
+      signedIn: signInHeader(),
+    },
   );
 
-  expect(outcomes).toMatchObject({ read: "blocked", remove: "blocked", add: "blocked", file: "blocked" });
+  await anotherApp.stop();
+
+  expect(outcomes).toEqual({
+    read: "blocked",
+    remove: "blocked",
+    add: "blocked",
+    file: "blocked",
+    // These arrived, and the browser hides the reply's status.
+    blindText: 0,
+    blindForm: 0,
+  });
   expect((await request.get(`/api/contacts/${contact.id}`)).status()).toBe(200);
   expect((await (await request.get("/api/organizations")).json()).length).toBe(before);
+});
+
+test("even signed in, only JSON can be saved", async ({ request }) => {
+  const before = await (await request.get("/api/organizations")).json();
+  for (const type of ["text/plain", "application/x-www-form-urlencoded", "multipart/form-data"]) {
+    const reply = await request.post("/api/organizations", {
+      headers: { "content-type": type },
+      data: JSON.stringify({ name: "Planted" }),
+    });
+    expect(reply.status(), type).toBe(415);
+  }
+  expect(await (await request.get("/api/organizations")).json()).toEqual(before);
 });
 
 test("a wrong host is refused, whichever server it reaches", async () => {

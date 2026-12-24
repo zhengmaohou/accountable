@@ -1,7 +1,7 @@
 """Stage rules, usual probabilities and expected revenue.
 
-Today and the current time are always arguments, so tests and the sample data
-can choose them.
+Today, the current time and the person are always arguments, so tests and the
+sample data can choose them.
 """
 
 from collections.abc import Iterable
@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any
 
-from sqlalchemy import Connection, bindparam, func, insert, select, update
+from sqlalchemy import Connection, ScalarSelect, bindparam, func, insert, select, update
 
 from accountable.crm.tables import contacts, deals, stage_changes
 
@@ -59,23 +59,28 @@ class StageResult:
     new_customer: str | None = None
 
 
-def top_position(conn: Connection, stage: str) -> int:
-    lowest = conn.scalar(select(func.min(deals.c.position)).where(deals.c.stage == stage))
-    return 0 if lowest is None else lowest - 1
+# Named apart from the deal being saved, which is in the same table.
+_in_column = deals.alias()
 
 
-def _make_customer(conn: Connection, contact_id: int | None) -> str | None:
+def _top_of(stage: str) -> ScalarSelect[int]:
+    """The place above the column's first card, worked out by the save itself to spare a trip to the database."""
+    lowest = func.min(_in_column.c.position)
+    return select(func.coalesce(lowest - 1, 0)).where(_in_column.c.stage == stage).scalar_subquery()
+
+
+def _make_customer(conn: Connection, contact_id: int | None, person_id: str) -> str | None:
     """Returns the contact's name if this made them a customer."""
     if contact_id is None:
         return None
     contact = conn.execute(select(contacts).where(contacts.c.id == contact_id)).one_or_none()
     if contact is None or contact.status == "customer":
         return None
-    conn.execute(update(contacts).where(contacts.c.id == contact_id).values(status="customer"))
+    conn.execute(update(contacts).where(contacts.c.id == contact_id).values(status="customer", updated_by=person_id))
     return contact.name
 
 
-def add_deal(conn: Connection, values: dict[str, Any], *, today: date, now: datetime) -> int:
+def add_deal(conn: Connection, values: dict[str, Any], *, today: date, now: datetime, person_id: str) -> int:
     """Adds a deal at the top of its column. Nothing moved, so no stage change is recorded."""
     stage = values["stage"]
     row = dict(values)
@@ -83,12 +88,12 @@ def add_deal(conn: Connection, values: dict[str, Any], *, today: date, now: date
         row["probability"] = USUAL_PROBABILITY[stage]
     if row.get("close_date") is None:
         row["close_date"] = today
-    row["position"] = top_position(conn, stage)
-    row["created_at"] = now
-    row["updated_at"] = now
+    row["position"] = _top_of(stage)
+    row["created_at"] = row["updated_at"] = now
+    row["created_by"] = row["updated_by"] = person_id
     deal_id = conn.execute(insert(deals).values(**row).returning(deals.c.id)).scalar_one()
     if stage == "won":
-        _make_customer(conn, row.get("main_contact_id"))
+        _make_customer(conn, row.get("main_contact_id"), person_id)
     return deal_id
 
 
@@ -99,6 +104,7 @@ def change_stage(
     *,
     today: date,
     now: datetime,
+    person_id: str,
     probability: int | None = None,
     close_date: date | None = None,
     to_top: bool = True,
@@ -126,6 +132,7 @@ def change_stage(
         "stage": new_stage,
         "probability": USUAL_PROBABILITY[new_stage] if probability is None else probability,
         "updated_at": now,
+        "updated_by": person_id,
     }
     result = StageResult(changed=True)
     if new_stage in CLOSED_STAGES:
@@ -134,12 +141,12 @@ def change_stage(
     elif close_date is not None:
         values["close_date"] = close_date
     if to_top:
-        values["position"] = top_position(conn, new_stage)
+        values["position"] = _top_of(new_stage)
 
     conn.execute(update(deals).where(deals.c.id == deal_id).values(**values))
 
     if new_stage == "won":
-        result.new_customer = _make_customer(conn, deal.main_contact_id)
+        result.new_customer = _make_customer(conn, deal.main_contact_id, person_id)
     return result
 
 
@@ -154,7 +161,7 @@ def place_deal(conn: Connection, deal_id: int, stage: str, before_deal_id: int |
     conn.execute(
         update(deals)
         .where(deals.c.id == bindparam("deal_id"))
-        # Renumbering isn't an edit, so it leaves updated_at as it was.
+        # Renumbering isn't an edit, so it leaves updated_at and updated_by as they were.
         .values(position=bindparam("place"), updated_at=deals.c.updated_at),
         [{"deal_id": each, "place": place} for place, each in enumerate(order)],
     )

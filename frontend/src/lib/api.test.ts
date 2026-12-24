@@ -1,8 +1,14 @@
 import { QueryClient, onlineManager } from "@tanstack/react-query";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { queryDefaults } from "../App";
 import { ApiError, CONNECTION_MESSAGE, api, isConnectionLost, onReconnect } from "./api";
+import { accessToken, refused, signInAs, signOut } from "./signIn";
+
+vi.mock(import("./signIn"), async (importOriginal) => {
+  const signIn = await importOriginal();
+  return { ...signIn, accessToken: vi.fn(signIn.accessToken), refused: vi.fn(signIn.refused) };
+});
 
 function reply(status: number, body?: unknown, contentType = "application/json") {
   return new Response(body === undefined ? null : JSON.stringify(body), {
@@ -19,6 +25,8 @@ async function failure(path = "/deals/1"): Promise<ApiError> {
   }
   throw new Error("Expected the request to fail");
 }
+
+beforeEach(() => signInAs("dana-brooks"));
 
 afterEach(async () => {
   vi.stubGlobal("fetch", async () => reply(200, {}));
@@ -38,7 +46,7 @@ describe("api", () => {
     vi.stubGlobal("fetch", fetchMock);
     await api("/organizations", { method: "POST", body: { name: "Acme" } });
     const init = fetchMock.mock.calls[0][1];
-    expect(init.headers).toEqual({ "Content-Type": "application/json" });
+    expect(init.headers).toMatchObject({ "Content-Type": "application/json" });
     expect(init.body).toBe('{"name":"Acme"}');
   });
 
@@ -64,10 +72,21 @@ describe("api", () => {
     expect(isConnectionLost()).toBe(true);
   });
 
-  it("treats the dev server's empty 500 as a lost connection", async () => {
-    vi.stubGlobal("fetch", async () => new Response("", { status: 500, headers: { "content-type": "text/plain" } }));
+  it.each([
+    ["the dev server's empty 500", () => new Response("", { status: 500, headers: { "content-type": "text/plain" } })],
+    ["Render's loading page", () => new Response("<!doctype html>", { headers: { "content-type": "text/html" } })],
+    ["a reply that doesn't say what it is", () => new Response(null, { status: 401 })],
+  ])("treats %s as a lost connection", async (_, answer) => {
+    vi.stubGlobal("fetch", async () => answer());
     expect((await failure()).kind).toBe("connection");
     expect(isConnectionLost()).toBe(true);
+    expect(refused).not.toHaveBeenCalled();
+  });
+
+  it("takes a 204 as an answer, though it has no body", async () => {
+    vi.stubGlobal("fetch", async () => new Response(null, { status: 204 }));
+    await expect(api("/deals/1", { method: "DELETE" })).resolves.toBeUndefined();
+    expect(isConnectionLost()).toBe(false);
   });
 
   it("treats the backend's own 500 as a server error", async () => {
@@ -100,6 +119,62 @@ describe("api", () => {
     await api("/contacts");
     expect(back).toHaveBeenCalledOnce();
     stop();
+  });
+});
+
+describe("the sign-in", () => {
+  function stubFetch(status: number) {
+    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () => reply(status, {}));
+    vi.stubGlobal("fetch", fetchMock);
+    return fetchMock;
+  }
+
+  it("goes with every request", async () => {
+    const fetchMock = stubFetch(200);
+    await api("/deals");
+    await api("/deals", { method: "POST", body: {} });
+    await api("/deals/1", { method: "DELETE" });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    for (const [, init] of fetchMock.mock.calls) {
+      expect(init.headers).toMatchObject({ Authorization: "Bearer dana-brooks" });
+    }
+  });
+
+  it("isn't made up when there isn't one", async () => {
+    await signOut();
+    const fetchMock = stubFetch(401);
+    await failure();
+    expect(fetchMock.mock.calls[0][1].headers).not.toHaveProperty("Authorization");
+  });
+
+  it("ends when the backend refuses it", async () => {
+    stubFetch(401);
+    await failure();
+    await vi.waitFor(() => expect(accessToken()).resolves.toBeNull());
+    expect(isConnectionLost()).toBe(false);
+  });
+
+  it("goes back with the refusal, so a sign-in made since then isn't ended", async () => {
+    vi.stubGlobal("fetch", async () => {
+      signInAs("theo-grant");
+      return reply(401, {});
+    });
+    await failure();
+    await expect(accessToken()).resolves.toBe("theo-grant");
+  });
+
+  it("isn't ended by a 503, when the backend can't check it", async () => {
+    stubFetch(503);
+    expect((await failure()).kind).toBe("server");
+    await expect(accessToken()).resolves.toBe("dana-brooks");
+  });
+
+  it("counts as a lost connection when its token can't be renewed", async () => {
+    vi.mocked(accessToken).mockRejectedValueOnce(new Error("Failed to fetch"));
+    const fetchMock = stubFetch(200);
+    expect((await failure()).kind).toBe("connection");
+    expect(isConnectionLost()).toBe(true);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
 

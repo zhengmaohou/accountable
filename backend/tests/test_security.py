@@ -1,35 +1,37 @@
 import pytest
 from accountable.main import app
+from conftest import DANA, signed_in_as
 from fastapi.testclient import TestClient
 
-LOCAL = "http://localhost"
+
+def client(base_url: str = "http://localhost") -> TestClient:
+    """Signed in, so what's refused here is never just a missing sign-in."""
+    return TestClient(app, base_url=base_url, headers=signed_in_as(DANA))
 
 
-def client(base_url: str = LOCAL) -> TestClient:
-    return TestClient(app, base_url=base_url)
+@pytest.mark.parametrize("address", ["http://localhost", "http://127.0.0.1", "http://localhost:5173"])
+def test_local_hosts_are_accepted(database, address):
+    assert client(address).get("/api/meta").status_code == 200
 
 
-def test_local_hosts_are_accepted():
-    assert client("http://localhost").get("/api/meta").status_code == 200
-    assert client("http://127.0.0.1").get("/api/meta").status_code == 200
+@pytest.mark.parametrize("address", ["http://evil.example", "http://localhost.evil.example", "http://192.168.1.20"])
+def test_a_wrong_host_is_refused(database, address):
+    assert client(address).get("/api/meta").status_code == 400
 
 
-def test_a_wrong_host_is_refused():
-    assert client("http://evil.example").get("/api/meta").status_code == 400
-
-
-def test_a_non_json_body_is_refused():
+def test_a_non_json_body_is_refused(database):
     reply = client().post("/api/organizations", content="name=Acme", headers={"content-type": "text/plain"})
     assert reply.status_code == 415
 
 
-def test_a_form_post_is_refused():
+def test_a_form_post_is_refused(database):
     reply = client().post("/api/organizations", data={"name": "Acme"})
     assert reply.status_code == 415
 
 
-def test_no_cross_origin_headers_are_sent():
+def test_no_cross_origin_headers_are_sent(database):
     reply = client().get("/api/meta", headers={"origin": "http://evil.example"})
+    assert reply.status_code == 200
     assert not [name for name in reply.headers if name.lower().startswith("access-control-")]
 
 

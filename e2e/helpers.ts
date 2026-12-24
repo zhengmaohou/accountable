@@ -1,11 +1,11 @@
-import { execFileSync, spawn, type ChildProcess } from "node:child_process";
+import { execFileSync, spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import net from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import type { APIRequestContext, Page } from "@playwright/test";
+import { expect, type APIRequestContext, type Page } from "@playwright/test";
 
 import { commandFor } from "../scripts/setup.mjs";
 import { stackFor } from "../scripts/test-plan.mjs";
@@ -18,6 +18,39 @@ export const stack = stackFor(Number(process.env.TEST_PARALLEL_INDEX ?? 0), proc
 const stackEnv = { ...process.env, ACCOUNTABLE_DB: stack.database };
 
 export const API = "/api";
+
+/** The made-up teammate that tests are signed in as, unless they say otherwise. */
+export const DANA = "dana-brooks";
+
+export function signInHeader(teammate = DANA) {
+  return { Authorization: `Bearer ${teammate}` };
+}
+
+/** What the browser keeps for someone signed in, at every address this worker's tests open. */
+export function savedSignIn(teammate: string) {
+  const localStorage = [{ name: "accountable-teammate", value: teammate }];
+  const addresses = [`http://127.0.0.1:${stack.webPort}`, COPY_URL, COPY_ADDRESS];
+  return { cookies: [], origins: addresses.map((origin) => ({ origin, localStorage })) };
+}
+
+/** The button at the far right of the top bar. */
+export function menuButton(page: Page) {
+  return page.getByRole("banner").getByRole("button", { name: /^Your menu/ });
+}
+
+export async function chooseTheme(page: Page, theme: "Light" | "Dark" | "System") {
+  await menuButton(page).click();
+  await page.getByRole("menuitemradio", { name: theme }).click();
+  await expect(page.getByRole("menuitemradio", { name: theme })).toBeChecked(); // It stays open.
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+}
+
+export async function signOut(page: Page) {
+  await menuButton(page).click();
+  await page.getByRole("menuitem", { name: "Sign out" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Sign in" })).toBeVisible();
+}
 
 function database(command: "seed" | "empty") {
   execFileSync("uv", ["run", "--no-sync", "python", "-m", "accountable.cli", command, "--yes"], {
@@ -36,12 +69,27 @@ export function emptyDatabase() {
   database("empty");
 }
 
-export function isoDay(offsetDays = 0) {
-  const day = new Date();
-  day.setDate(day.getDate() + offsetDays);
-  const month = String(day.getMonth() + 1).padStart(2, "0");
-  const date = String(day.getDate()).padStart(2, "0");
-  return `${day.getFullYear()}-${month}-${date}`;
+const TEAM_TIME_ZONE = "America/New_York";
+
+/** Today where the team is, or a day before or after it, whatever zone this computer is in. */
+export function isoDay(offsetDays = 0, now = new Date()) {
+  // Swedish dates are written the way a plain date is, year first.
+  const today = new Intl.DateTimeFormat("sv-SE", { timeZone: TEAM_TIME_ZONE }).format(now);
+  const day = new Date(today);
+  day.setUTCDate(day.getUTCDate() + offsetDays);
+  return day.toISOString().slice(0, 10);
+}
+
+/** The moment it's this time where the team is. For times after 8am, clear of the clocks changing. */
+export function teamTime(day: string, time: string) {
+  const name = new Intl.DateTimeFormat("en-US", { timeZone: TEAM_TIME_ZONE, timeZoneName: "longOffset" });
+  const offset = name.format(new Date(`${day}T${time}Z`)).split("GMT")[1];
+  return new Date(`${day}T${time}${offset}`);
+}
+
+/** Writes a plain date in words, with no time zone to move it. */
+export function inWords(day: string, options: Intl.DateTimeFormatOptions) {
+  return new Date(day).toLocaleDateString("en-US", { ...options, timeZone: "UTC" });
 }
 
 async function post<T>(request: APIRequestContext, route: string, data: unknown): Promise<T> {
@@ -204,7 +252,9 @@ function stopDevScript(child: ChildProcess, signal: NodeJS.Signals) {
     child.kill(signal);
   } else if (child.exitCode === null) {
     // Windows can't send a signal, and ending the script alone would leave its servers running.
-    execFileSync("taskkill", ["/pid", String(child.pid), "/T", "/F"], { stdio: "ignore" });
+    // It gives an error if one ends by itself first, as uv does once its server has gone, so
+    // what counts is that the script exits, which stop waits for.
+    spawnSync("taskkill", ["/pid", String(child.pid), "/T", "/F"], { stdio: "ignore" });
   }
 }
 

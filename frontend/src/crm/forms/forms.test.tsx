@@ -23,6 +23,8 @@ const ORGANIZATION: OrganizationDetail = {
   notes: null,
   contacts: [],
   deals: [],
+  created_at: "2026-10-01T14:00:00Z",
+  added_by: "Dana Brooks",
 };
 const CONTACT: ContactDetail = {
   id: 11,
@@ -34,6 +36,8 @@ const CONTACT: ContactDetail = {
   organization_name: "Harbor & Pine",
   status: "lead",
   deals: [],
+  created_at: "2026-10-01T14:00:00Z",
+  added_by: "Dana Brooks",
 };
 const DEAL: Deal = {
   id: 5,
@@ -48,6 +52,8 @@ const DEAL: Deal = {
   expected_revenue: 11880,
   close_date: "2026-12-18",
   position: 0,
+  created_at: "2026-10-01T14:00:00Z",
+  added_by: "Dana Brooks",
 };
 const ENTRY: TimelineEntry = {
   kind: "activity",
@@ -57,6 +63,7 @@ const ENTRY: TimelineEntry = {
   description: "Called them",
   follow_up_date: "2026-11-20",
   follow_up_done: true,
+  added_by: "Dana Brooks",
   about: { kind: "deal", id: 5, name: "Annual support" },
 };
 
@@ -104,6 +111,11 @@ const FORMS: Case[] = [
   },
 ];
 
+/** Fills a field in one go, for tests that take many steps, because typing key by key is slow. */
+function fill(element: HTMLElement, value: string) {
+  fireEvent.change(element, { target: { value } });
+}
+
 function box(label: string) {
   return screen.getByLabelText(label) as HTMLInputElement;
 }
@@ -142,7 +154,7 @@ describe.each(FORMS)("the $name form", ({ form, field, save, route, reply }) => 
   it("stays open with what was typed if the save fails, and says so", async () => {
     const failure = vi.spyOn(toast, "error");
     const { onClose } = await open({ [route]: () => ({ status: 500, body: { detail: "Something went wrong." } }) });
-    await retype(field, "Better words");
+    fill(box(field), "Better words");
     await user().click(screen.getByRole("button", { name: save }));
 
     await waitFor(() => expect(failure).toHaveBeenCalledWith("Something went wrong."));
@@ -216,11 +228,11 @@ describe("the contact form", () => {
     mockApi({ ...READS, "POST /organizations": { ...ORGANIZATION, id: 3, name: "Brand new" } });
     renderApp(<ContactForm onClose={vi.fn()} />);
     await screen.findByLabelText("Name");
-    await user().type(box("Name"), "Typed name");
-    await user().type(box("Email"), "typed@example.com");
+    fill(box("Name"), "Typed name");
+    fill(box("Email"), "typed@example.com");
 
     await user().click(screen.getByRole("combobox", { name: "Organization" }));
-    await user().type(await screen.findByPlaceholderText("Search organizations"), "Brand new");
+    fill(await screen.findByPlaceholderText("Search organizations"), "Brand new");
     await user().click(await screen.findByRole("option", { name: /Add "Brand new"/ }));
     await user().click(await screen.findByRole("button", { name: "Save organization" }));
     await waitFor(() => expect(screen.queryByRole("button", { name: "Save organization" })).toBeNull());

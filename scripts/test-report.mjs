@@ -1,6 +1,7 @@
 // Reads what each test runner wrote and turns it into the summary that ends npm test.
 
 const MOST_NAMES_SHOWN = 15;
+const SLOW_UNIT_TEST_MS = 1000;
 
 function unescapeXml(text) {
   return text
@@ -15,21 +16,25 @@ export function readPytest(xml) {
   const total = (name) => Number(xml.match(new RegExp(`<testsuite\\b[^>]*\\b${name}="(\\d+)"`))?.[1] ?? 0);
   const attribute = (text, name) => unescapeXml(text.match(new RegExp(`\\b${name}="([^"]*)"`))?.[1] ?? "");
 
+  const nameOf = (test) => [attribute(test, "classname"), attribute(test, "name")].filter(Boolean).join("::");
+  const tests = xml.split("<testcase ").slice(1);
+
   // A test that passed closes itself with "/>", so only these go straight into a problem.
-  const failures = xml
-    .split("<testcase ")
-    .slice(1)
-    .filter((test) => /^[^>]*[^/]>\s*<(failure|error)\b/.test(test))
-    .map((test) => [attribute(test, "classname"), attribute(test, "name")].filter(Boolean).join("::"));
+  const failures = tests.filter((test) => /^[^>]*[^/]>\s*<(failure|error)\b/.test(test)).map(nameOf);
+  const slow = tests
+    .map((test) => ({ name: nameOf(test), ms: Number(attribute(test, "time")) * 1000 }))
+    .filter(({ ms }) => ms >= SLOW_UNIT_TEST_MS);
 
   const failed = total("failures") + total("errors");
   const skipped = total("skipped");
-  return { passed: total("tests") - failed - skipped, failed, skipped, failures };
+  return { passed: total("tests") - failed - skipped, failed, skipped, failures, slow };
 }
 
 export function readVitest(json, root) {
   const report = JSON.parse(json);
-  const relative = (file) => (file.startsWith(`${root}/`) ? file.slice(root.length + 1) : file);
+  // Vitest names files with forward slashes on Windows too.
+  const folder = `${root.replaceAll("\\", "/")}/`;
+  const relative = (file) => (file.startsWith(folder) ? file.slice(folder.length) : file);
 
   const failures = report.testResults.flatMap((file) => {
     const failedTests = file.assertionResults.filter((test) => test.status === "failed");
@@ -38,11 +43,18 @@ export function readVitest(json, root) {
     return failedTests.map((test) => `${relative(file.name)} > ${test.fullName}`);
   });
 
+  const slow = report.testResults.flatMap((file) =>
+    file.assertionResults
+      .filter((test) => test.duration >= SLOW_UNIT_TEST_MS)
+      .map((test) => ({ name: `${relative(file.name)} > ${test.fullName}`, ms: test.duration })),
+  );
+
   return {
     passed: report.numPassedTests,
     failed: failures.length,
     skipped: report.numPendingTests + report.numTodoTests,
     failures,
+    slow,
   };
 }
 
@@ -92,6 +104,12 @@ function resultText(layer, passed) {
   return parts.join(", ");
 }
 
+function listUnder(title, names) {
+  if (names.length === 0) return [];
+  const more = names.length - MOST_NAMES_SHOWN;
+  return [title, ...names.slice(0, MOST_NAMES_SHOWN), ...(more > 0 ? [`  and ${more} more`] : []), ""];
+}
+
 /** Layers are { name, code, ms, runsTests, results }, where results is null if none were written. */
 export function summarize(layers, elapsedMs) {
   const rows = layers.map((layer) => {
@@ -109,6 +127,17 @@ export function summarize(layers, elapsedMs) {
   const count = (field) => counted.reduce((sum, row) => sum + row.results[field], 0);
   const lines = ["", "Summary", ...table, ""];
 
+  // Listed but never a failure, because the time depends on the machine.
+  const slow = counted
+    .flatMap((row) => (row.results.slow ?? []).map((test) => ({ ...test, name: `${row.name}: ${test.name}` })))
+    .sort((a, b) => b.ms - a.ms);
+  lines.push(
+    ...listUnder(
+      "Unit tests that took over a second",
+      slow.map(({ name, ms }) => `  ${name}, ${seconds(ms)}`),
+    ),
+  );
+
   const failing = rows.filter((row) => !row.passed);
   if (failing.length === 0) {
     lines.push(`All ${count("passed")} tests passed in ${duration(elapsedMs)}.`);
@@ -116,12 +145,8 @@ export function summarize(layers, elapsedMs) {
   }
 
   const names = counted.flatMap((row) => (row.results.failures ?? []).map((failure) => `  ${row.name}: ${failure}`));
-  if (names.length > 0) {
-    lines.push("Failed tests", ...names.slice(0, MOST_NAMES_SHOWN));
-    if (names.length > MOST_NAMES_SHOWN) lines.push(`  and ${names.length - MOST_NAMES_SHOWN} more`);
-    lines.push("");
-  }
   lines.push(
+    ...listUnder("Failed tests", names),
     `Failed: ${failing.map((row) => row.name).join(", ")}. ${count("failed")} failed, ${count("passed")} passed in ${duration(elapsedMs)}.`,
   );
   return { passed: false, text: lines.join("\n") };

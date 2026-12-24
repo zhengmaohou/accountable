@@ -13,7 +13,7 @@ Everything here is for someone who's signed in. Signed out, there's only the [si
 
 ## User menu
 
-- **N7.** A button with your initials (U9) opens a menu with your name and email, the theme, and Sign out. If you have no display name, your email shows once.
+- **N7.** A button with your initials (U9) opens a menu with your name and email, the theme, and Sign out. If you have no display name, your email shows once. While `GET /me` can't be read there are no initials to show, so the button shows a person icon, labelled "Your menu", and the menu holds just the theme and Sign out.
 - **N8.** The menu works by keyboard: Enter or Space opens it, the arrow keys move through it and Escape closes it.
 
 ## Light and dark mode

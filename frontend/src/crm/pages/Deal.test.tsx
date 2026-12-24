@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { queryDefaults } from "../../App";
 import { META, mockApi, user } from "../../test-utils";
@@ -21,6 +21,8 @@ const SUPPORT: DealRecord = {
   expected_revenue: 14400,
   close_date: "2999-12-18",
   position: 0,
+  created_at: "2026-10-31T12:00:00Z",
+  added_by: "Dana Brooks",
 };
 
 const EMAIL: TimelineEntry = {
@@ -31,6 +33,7 @@ const EMAIL: TimelineEntry = {
   description: "Sent the proposal",
   follow_up_date: null,
   follow_up_done: false,
+  added_by: "Theo Grant",
   about: { kind: "deal", id: 5, name: "Annual support" },
 };
 
@@ -77,6 +80,10 @@ function detail(label: string) {
   return details().getByText(label).nextElementSibling?.textContent;
 }
 
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
 describe("a deal's page", () => {
   it("names the deal and shows its stage", async () => {
     await showSupport();
@@ -107,6 +114,25 @@ describe("a deal's page", () => {
     });
     expect(detail("Organization")).toBe("None");
     expect(detail("Main contact")).toBe("None");
+  });
+
+  it("ends its details with who added it and when", async () => {
+    await showSupport();
+    expect(screen.getByRole("region", { name: "Details" }).textContent).toMatch(/Added by Dana Brooks, Oct 31, 2026$/);
+  });
+
+  it("says when who added it isn't recorded", async () => {
+    await showSupport({ added_by: null });
+    expect(screen.getByRole("region", { name: "Details" }).textContent).toMatch(/Added by: Not recorded$/);
+  });
+
+  it.each([
+    ["America/New_York", "Oct 31, 2026"],
+    ["Asia/Tokyo", "Nov 1, 2026"],
+  ])("dates it in the person's own time zone, as other times are, in %s", async (zone, date) => {
+    vi.stubEnv("TZ", zone);
+    await showSupport({ created_at: "2026-10-31T19:20:00Z" });
+    expect(screen.getByText(/^Added by/).textContent).toBe(`Added by Dana Brooks, ${date}`);
   });
 
   it("marks an open deal past its close date as late", async () => {

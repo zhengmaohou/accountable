@@ -22,19 +22,28 @@ export const META = {
   activity_types: ["note", "call", "email"],
 };
 
+/** Who's signed in, as GET /me says it. */
+export const ME = {
+  name: "Dana Brooks",
+  email: "dana@accountable.example",
+  initials: "DB",
+  time_zone: "America/New_York",
+};
+
 export type Call = { method: string; path: string; body: unknown };
 
 type Handler = (body: unknown) => { status?: number; body: unknown };
 
-/** Stands in for the backend. Keys are "METHOD /path". Returns the calls made. */
+/** Stands in for the backend, signed in as Dana. Keys are "METHOD /path". Returns the calls made. */
 export function mockApi(routes: Record<string, unknown | Handler>): Call[] {
   const calls: Call[] = [];
+  const answers: Record<string, unknown | Handler> = { "GET /me": ME, ...routes };
   vi.stubGlobal("fetch", async (url: string, init: RequestInit = {}) => {
     const method = init.method ?? "GET";
     const path = url.replace(/^\/api/, "");
     const body = init.body ? JSON.parse(String(init.body)) : undefined;
     calls.push({ method, path, body });
-    const route = routes[`${method} ${path}`];
+    const route = answers[`${method} ${path}`];
     if (route === undefined) {
       return new Response(JSON.stringify({ detail: "No route in the test" }), {
         status: 404,
@@ -59,6 +68,13 @@ export function renderApp(ui: ReactNode) {
     </QueryClientProvider>,
   );
   return { ...view, client };
+}
+
+/** Changes the device's own light or dark setting, as its owner would. */
+export function switchDevice(mode: "light" | "dark") {
+  const device = window.matchMedia("(prefers-color-scheme: dark)");
+  Object.assign(device, { matches: mode === "dark" });
+  device.dispatchEvent(new Event("change"));
 }
 
 export function user() {

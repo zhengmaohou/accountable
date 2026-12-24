@@ -1,14 +1,14 @@
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse
 
-from accountable import cli, db
+from accountable import cli, db, pages, people, settings, sign_in
 from accountable.crm import schemas
-from accountable.crm.routers import activities, contacts, dashboard, deals, meta, organizations
+from accountable.crm.routers import activities, contacts, dashboard, deals, meta, organizations, search
 
 
 @asynccontextmanager
@@ -20,9 +20,9 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
 
 app = FastAPI(title="Accountable", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
 
-# There's no sign-in, so these two are what stop other websites in the same
-# browser from reaching customer data. No cross-origin middleware is added.
-app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1"])
+# Local mode has no passwords, so there these two are what stop other websites in
+# the same browser from reaching customer data. No cross-origin middleware is added.
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=settings.allowed_hosts())
 
 
 @app.middleware("http")
@@ -52,5 +52,9 @@ async def unexpected_error(request: Request, error: Exception):
     return JSONResponse({"detail": "Something went wrong."}, status_code=500)
 
 
-for router in (meta, organizations, contacts, deals, activities, dashboard):
-    app.include_router(router.router, prefix="/api")
+for router in (people, meta, organizations, contacts, deals, activities, dashboard, search):
+    app.include_router(router.router, prefix="/api", dependencies=[Depends(sign_in.signed_in)])
+
+if not settings.is_local():
+    settings.supabase()  # A missing setting stops the start here, by name.
+    pages.serve_pages(app)

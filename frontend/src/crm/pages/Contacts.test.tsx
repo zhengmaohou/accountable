@@ -17,6 +17,8 @@ function contact(id: number, name: string, extra: Partial<ContactRow> = {}): Con
     organization_name: "Harbor & Pine",
     status: "lead",
     last_activity: null,
+    created_at: "2026-10-01T14:00:00Z",
+    added_by: "Dana Brooks",
     ...extra,
   };
 }

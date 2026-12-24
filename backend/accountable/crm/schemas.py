@@ -19,7 +19,7 @@ from pydantic import (
     field_validator,
 )
 
-from accountable import db
+from accountable import db, settings
 
 Stage = Literal["new", "qualified", "proposal", "negotiation", "won", "lost"]
 Status = Literal["lead", "qualified", "customer"]
@@ -146,12 +146,20 @@ PathId = Annotated[int, Path(ge=1, le=MAX_ID)]
 PageLimit = Annotated[int, Query(ge=1, le=500)]
 PageOffset = Annotated[int, Query(ge=0, le=MAX_ID)]
 # Asked for per request, so tests can fix them.
-Today = Annotated[date, Depends(db.local_today)]
+Today = Annotated[date, Depends(settings.today)]
 Now = Annotated[datetime, Depends(db.utc_now)]
 Dollars = Annotated[StrictInt, Field(ge=0, le=MAX_VALUE)]
 Probability = Annotated[StrictInt, Field(ge=0, le=100)]
 IncomingTime = Annotated[datetime, AfterValidator(_to_utc)]
 UtcTime = Annotated[datetime, PlainSerializer(_with_z, return_type=str)]
+
+
+def _can_be_stored(value: str) -> bool:
+    try:
+        value.encode()
+    except UnicodeEncodeError:
+        return False
+    return "\0" not in value
 
 
 class Request(BaseModel):
@@ -162,13 +170,17 @@ class Request(BaseModel):
     @field_validator("*")
     @classmethod
     def _storable(cls, value: Any) -> Any:
-        """JSON can carry text with no valid encoding, which would crash the save."""
-        if isinstance(value, str) and not value.isascii():
-            try:
-                value.encode()
-            except UnicodeEncodeError as error:
-                raise ValueError("Use plain text here") from error
+        """JSON can carry text that would crash the save: with no valid encoding or, on Postgres, a null character."""
+        if isinstance(value, str) and not _can_be_stored(value):
+            raise ValueError("Use plain text here")
         return value
+
+
+class Added(BaseModel):
+    """Who added a record, and when. Nobody's name is known for one from before sign-in."""
+
+    created_at: UtcTime
+    added_by: str | None
 
 
 # Organizations
@@ -188,7 +200,7 @@ class OrganizationUpdate(Request):
     notes: OptionalText = None
 
 
-class Organization(BaseModel):
+class Organization(Added):
     id: int
     name: str
     website: str | None
@@ -249,7 +261,7 @@ class ContactUpdate(Request):
     status: Status | MISSING = MISSING
 
 
-class Contact(BaseModel):
+class Contact(Added):
     id: int
     name: str
     email: str | None
@@ -301,7 +313,7 @@ class DealMove(Request):
     before_deal_id: Id | None = None
 
 
-class Deal(BaseModel):
+class Deal(Added):
     id: int
     name: str
     organization_id: int | None
@@ -363,6 +375,7 @@ class Activity(BaseModel):
     occurred_at: UtcTime
     follow_up_date: date | None
     follow_up_done: bool
+    added_by: str | None
 
 
 class About(BaseModel):
@@ -380,6 +393,7 @@ class TimelineEntry(BaseModel):
     follow_up_date: date | None
     follow_up_done: bool
     about: About
+    added_by: str | None
 
 
 class Timeline(BaseModel):
@@ -440,3 +454,32 @@ class Dashboard(BaseModel):
     funnel: list[FunnelStage]
     follow_ups: FollowUps
     recent: list[TimelineEntry]
+
+
+# Search
+
+
+class OrganizationMatch(BaseModel):
+    id: int
+    name: str
+
+
+class ContactMatch(OrganizationMatch):
+    organization_name: str | None
+
+
+class DealMatch(ContactMatch):
+    stage: str
+
+
+class Matches[Match](BaseModel):
+    """The first few matches, and how many there are in all."""
+
+    total: int
+    items: list[Match]
+
+
+class SearchResults(BaseModel):
+    organizations: Matches[OrganizationMatch]
+    contacts: Matches[ContactMatch]
+    deals: Matches[DealMatch]

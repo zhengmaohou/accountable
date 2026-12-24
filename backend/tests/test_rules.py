@@ -4,13 +4,13 @@ import pytest
 from accountable import db
 from accountable.crm import rules
 from accountable.crm.tables import stage_changes
-from conftest import NOW, TODAY
+from conftest import DANA, NOW, TODAY
 from sqlalchemy import select
 
 
 def move(deal_id: int, stage: str, **given):
     with db.writing() as conn:
-        return rules.change_stage(conn, deal_id, stage, today=TODAY, now=NOW, **given)
+        return rules.change_stage(conn, deal_id, stage, today=TODAY, now=NOW, person_id=DANA.id, **given)
 
 
 def history(deal_id: int) -> list[tuple[str, str]]:
@@ -151,7 +151,7 @@ def test_a_failure_partway_leaves_nothing_changed(make, deal_row, contact_row):
     before = deal_row(deal)
 
     with pytest.raises(RuntimeError), db.writing() as conn:
-        rules.change_stage(conn, deal, "won", today=TODAY, now=NOW)
+        rules.change_stage(conn, deal, "won", today=TODAY, now=NOW, person_id=DANA.id)
         raise RuntimeError("the power went out")
 
     assert deal_row(deal) == before

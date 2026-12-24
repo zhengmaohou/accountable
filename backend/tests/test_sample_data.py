@@ -1,11 +1,12 @@
 from collections import Counter
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, timedelta, timezone
 from itertools import pairwise
 
 import pytest
-from accountable import db
+from accountable import db, people, settings
 from accountable.crm import rules, sample_data
 from accountable.crm.tables import activities, contacts, deals, organizations, stage_changes
+from accountable.sign_in import TEAMMATES
 from sqlalchemy import select
 
 DAYS = [date(2027, 1, 1), date(2027, 3, 1), date(2028, 2, 29), date(2027, 1, 31), date(2026, 10, 31), date(2026, 7, 14)]
@@ -35,6 +36,7 @@ def seeded(request, rows_by_day, database):
                 "deals": rows_of(conn, deals),
                 "activities": rows_of(conn, activities),
                 "stage_changes": rows_of(conn, stage_changes),
+                "people": rows_of(conn, people.people),
             }
     return rows_by_day[today]
 
@@ -134,8 +136,7 @@ def test_activities(seeded):
 
 
 def test_nothing_logged_is_in_the_future(seeded):
-    limit = datetime.combine(seeded["today"] + timedelta(days=1), datetime.min.time()) + timedelta(hours=14)
-    assert all(row.occurred_at < limit for row in seeded["activities"])
+    assert all(settings.team_date(row.occurred_at) < seeded["today"] for row in seeded["activities"])
 
 
 def test_dates_follow_the_seeding_day(database):
@@ -205,3 +206,30 @@ def test_won_and_lost_columns_start_newest_first(seeded):
         column = sorted((row for row in seeded["deals"] if row.stage == stage), key=lambda row: row.position)
         dates = [row.close_date for row in column]
         assert dates == sorted(dates, reverse=True)
+
+
+@pytest.mark.parametrize("table", ["organizations", "contacts", "deals", "activities"])
+def test_every_teammate_added_some_of_each_kind_of_record(seeded, table):
+    teammates = {teammate.id for teammate in TEAMMATES}
+    assert {row.created_by for row in seeded[table]} == teammates
+    assert {row.updated_by for row in seeded[table]} == teammates
+
+
+def test_the_teammates_names_are_stored_with_the_records(seeded):
+    assert {(row.id, row.email, row.name) for row in seeded["people"]} == {
+        (teammate.id, teammate.email, teammate.name) for teammate in TEAMMATES
+    }
+
+
+def test_every_teammate_logged_each_type_of_activity(seeded):
+    logged = {(row.created_by, row.type) for row in seeded["activities"]}
+    assert len(logged) == len(TEAMMATES) * len(rules.ACTIVITY_TYPES)
+
+
+@pytest.mark.parametrize(("day", "hours_behind"), [(date(2026, 7, 14), 4), (date(2026, 12, 14), 5)])
+def test_times_are_working_hours_where_the_team_is(day, hours_behind):
+    team = timezone(-timedelta(hours=hours_behind))
+    for number in range(60):
+        local = sample_data.moment(day, number).replace(tzinfo=UTC).astimezone(team)
+        assert local.date() == day
+        assert 9 <= local.hour < 17

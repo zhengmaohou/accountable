@@ -1,7 +1,7 @@
 """Shared pytest setup.
 
-The guard below runs before anything else, so a wrong path stops the run before
-a test can touch real data.
+The guards below run before anything else, so a wrong path, or a run that could
+reach Supabase, stops before a test can touch real data.
 """
 
 import os
@@ -31,11 +31,20 @@ def _check_database_path() -> None:
         pytest.exit(f"Refusing to run against {path}: that's where real data lives.", returncode=2)
 
 
-_check_database_path()
+def _check_local_mode() -> None:
+    if os.environ.get("ACCOUNTABLE_LOCAL") != "1":
+        pytest.exit("ACCOUNTABLE_LOCAL isn't 1. Run the tests with npm test.", returncode=2)
 
-from accountable import db
+
+_check_database_path()
+_check_local_mode()
+
+from accountable import db, people, settings
 from accountable.crm import rules
 from accountable.crm.tables import activities, contacts, deals, organizations
+from accountable.sign_in import TEAMMATES, SignedIn
+
+DANA = TEAMMATES[0]
 
 
 @contextmanager
@@ -68,31 +77,46 @@ def database(migrated_file, tmp_path, monkeypatch) -> Iterator[Path]:
     db.dispose()
 
 
+def signed_in_as(person: SignedIn) -> dict[str, str]:
+    """The header a request carries when this teammate is signed in."""
+    return {"Authorization": f"Bearer {person.id}"}
+
+
 def insert_row(conn: Connection, table: Table, **values: Any) -> int:
     """Inserts one row and returns its new id."""
     return conn.execute(insert(table).values(**values).returning(table.c.id)).scalar_one()
 
 
 class Make:
-    """Puts records straight in the database, so a test can focus on one thing."""
+    """Puts records straight in the database, so a test can focus on one thing.
+
+    Dana Brooks adds them. created_by=None makes one from before sign-in.
+    """
+
+    def __init__(self) -> None:
+        with db.writing() as conn:
+            people.remember(conn, DANA)
+
+    def _insert(self, table: Table, **values: Any) -> int:
+        person = values.pop("created_by", DANA.id)
+        with db.writing() as conn:
+            return insert_row(conn, table, **{"created_by": person, "updated_by": person, **values})
 
     def organization(self, name: str = "Harbor & Pine", **values: Any) -> int:
-        with db.writing() as conn:
-            return insert_row(conn, organizations, name=name, **values)
+        return self._insert(organizations, name=name, **values)
 
     def contact(self, name: str = "Sam Carter", **values: Any) -> int:
-        with db.writing() as conn:
-            return insert_row(conn, contacts, name=name, **values)
+        return self._insert(contacts, name=name, **values)
 
     def deal(self, name: str = "Annual support", **values: Any) -> int:
+        person = values.pop("created_by", DANA.id)
         row = {"stage": "new", "value": 10000, "close_date": date(2026, 12, 1), **values}
         with db.writing() as conn:
-            return rules.add_deal(conn, {"name": name, **row}, today=TODAY, now=NOW)
+            return rules.add_deal(conn, {"name": name, **row}, today=TODAY, now=NOW, person_id=person)
 
     def activity(self, **values: Any) -> int:
         row = {"type": "note", "description": "Spoke to them", "occurred_at": NOW, **values}
-        with db.writing() as conn:
-            return insert_row(conn, activities, **row)
+        return self._insert(activities, **row)
 
 
 @pytest.fixture
@@ -119,11 +143,17 @@ def contact_row(database):
 
 
 @pytest.fixture
-def api(database) -> Iterator[TestClient]:
-    """The API on a fresh database, with today and now fixed."""
+def signed_out_api(database) -> Iterator[TestClient]:
+    """The API on a fresh database, with today and now fixed and nobody signed in."""
     from accountable.main import app
 
-    app.dependency_overrides[db.local_today] = lambda: TODAY
+    app.dependency_overrides[settings.today] = lambda: TODAY
     app.dependency_overrides[db.utc_now] = lambda: NOW
     yield TestClient(app, base_url="http://localhost")
     app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def api(signed_out_api) -> TestClient:
+    """The same API, signed in as Dana Brooks through the real check."""
+    return TestClient(signed_out_api.app, base_url="http://localhost", headers=signed_in_as(DANA))

@@ -1,7 +1,17 @@
-import type { Page } from "@playwright/test";
+import type { APIRequestContext, Page } from "@playwright/test";
 
 import { expect, test } from "./fixtures";
-import { addActivity, addLinkedDeal, card, column, dropAtEnd, isoDay, resetToSampleData } from "./helpers";
+import {
+  addActivity,
+  addLinkedDeal,
+  card,
+  column,
+  dropAtEnd,
+  inWords,
+  isoDay,
+  resetToSampleData,
+  teamTime,
+} from "./helpers";
 
 test.beforeAll(resetToSampleData);
 
@@ -11,8 +21,8 @@ const SIZES = [
   { width: 1440, height: 900 },
 ];
 
-async function recordPaths(page: Page) {
-  const get = async (route: string) => (await (await page.request.get(`/api${route}`)).json())[0].id;
+async function recordPaths(request: APIRequestContext) {
+  const get = async (route: string) => (await (await request.get(`/api${route}`)).json())[0].id;
   return [
     `/organizations/${await get("/organizations")}`,
     `/contacts/${await get("/contacts")}`,
@@ -21,9 +31,9 @@ async function recordPaths(page: Page) {
 }
 
 for (const size of SIZES) {
-  test(`no screen scrolls sideways at ${size.width} by ${size.height}`, async ({ page }) => {
+  test(`no screen scrolls sideways at ${size.width} by ${size.height}`, async ({ page, request }) => {
     await page.setViewportSize(size);
-    for (const path of [...SECTIONS, ...(await recordPaths(page))]) {
+    for (const path of [...SECTIONS, ...(await recordPaths(request))]) {
       await page.goto(path);
       await page.waitForLoadState("networkidle");
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
@@ -31,6 +41,33 @@ for (const size of SIZES) {
     }
   });
 }
+
+test("the top bar fits on one line at 1280px, with every label showing", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto("/");
+  const bar = page.getByRole("banner");
+  await expect(bar).toContainText(inWords(isoDay(), { month: "short", day: "numeric", year: "numeric" }));
+  await expect(bar.getByRole("combobox", { name: "Search" })).toHaveCSS("width", "240px");
+
+  const { wrapped, overlaps, spare } = await bar.evaluate((header) => {
+    const wrapped: string[] = [];
+    const walker = document.createTreeWalker(header, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      if (range.getClientRects().length > 1) wrapped.push(node.textContent!);
+    }
+    const boxes = [...header.children].map((child) => child.getBoundingClientRect());
+    return {
+      wrapped,
+      overlaps: boxes.slice(1).filter((box, index) => box.left < boxes[index].right).length,
+      spare: header.getBoundingClientRect().right - boxes.at(-1)!.right,
+    };
+  });
+  expect(wrapped).toEqual([]);
+  expect(overlaps).toBe(0);
+  expect(spare).toBeGreaterThan(0);
+});
 
 test("a walk through every screen and main action logs no console errors", async ({ page, request }) => {
   const { deal, contact, organization } = await addLinkedDeal(request, "Walked");
@@ -69,8 +106,9 @@ async function tabThrough(page: Page, presses: number) {
       const element = document.activeElement as HTMLElement | null;
       if (!element || element === document.body) return null;
       const style = getComputedStyle(element);
+      const label = element.getAttribute("aria-label") ?? (element as HTMLInputElement).labels?.[0]?.textContent;
       return {
-        name: `${element.tagName} ${element.getAttribute("aria-label") ?? element.textContent?.trim().slice(0, 30)}`,
+        name: `${element.tagName} ${label ?? element.textContent?.trim().slice(0, 30)}`,
         ring: style.outlineStyle !== "none" && parseFloat(style.outlineWidth) >= 2,
       };
     });
@@ -84,10 +122,12 @@ async function tabThrough(page: Page, presses: number) {
 test("every control can be reached by Tab and shows a focus ring", async ({ page }) => {
   await page.goto("/organizations");
   await expect(page.locator("tbody tr").first()).toBeVisible();
-  const table = await tabThrough(page, 19);
+  const table = await tabThrough(page, 20);
   for (const name of [
     "A Dashboard",
     "A Deals",
+    "INPUT Search",
+    "BUTTON Your menu, Dana Brooks",
     "BUTTON Add organization",
     "INPUT Search organizations",
     "BUTTON Name",
@@ -99,15 +139,29 @@ test("every control can be reached by Tab and shows a focus ring", async ({ page
 
   await page.goto("/");
   await expect(page.getByTestId("follow-up").first()).toBeVisible();
-  const dashboard = await tabThrough(page, 17);
+  const dashboard = await tabThrough(page, 18);
   expect([...dashboard].some((name) => name.startsWith("INPUT Mark "))).toBe(true);
   expect([...dashboard]).toContain("A Open the pipeline");
 
   await page.goto("/pipeline");
   await expect(page.locator("[data-deal]").first()).toBeVisible();
-  const board = await tabThrough(page, 11);
+  const board = await tabThrough(page, 12);
   expect([...board].some((name) => name.startsWith("BUTTON Add deal to "))).toBe(true);
   expect([...board].some((name) => name.startsWith("A $"))).toBe(true);
+});
+
+test.describe("signed out", () => {
+  test.use({ signedInAs: null });
+
+  test("every teammate can be reached by Tab and shows a focus ring", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+    expect([...(await tabThrough(page, 3))]).toEqual([
+      "BUTTON DBDana Brooks",
+      "BUTTON TGTheo Grant",
+      "BUTTON MSMei Sato",
+    ]);
+  });
 });
 
 /** Opens the dashboard from another screen and records the revenue line on every frame while it mounts. */
@@ -190,16 +244,12 @@ test.describe("a tab left open past midnight", () => {
   const PAST_MIDNIGHT = "03:00";
 
   function shownDate(offsetDays: number) {
-    const day = new Date();
-    day.setDate(day.getDate() + offsetDays);
-    return day.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+    return inWords(isoDay(offsetDays), { month: "short", day: "numeric", year: "numeric" });
   }
 
   /** Only the browser's clock moves, so the backend stays on today, as it does before midnight. */
   async function openBeforeMidnight(page: Page, path: string) {
-    const tonight = new Date();
-    tonight.setHours(23, 58, 0, 0);
-    await page.clock.install({ time: tonight });
+    await page.clock.install({ time: teamTime(isoDay(), "23:58") });
     await page.goto(path);
     await expect(page.getByRole("banner")).toContainText(shownDate(0));
   }
@@ -215,6 +265,26 @@ test.describe("a tab left open past midnight", () => {
     await expect(page.getByRole("banner")).toContainText(shownDate(1));
     await expect(card(page, "Due on the board").getByText("Late")).toBeVisible();
   });
+
+  // At midnight in New York it's already tomorrow afternoon in Tokyo, and still today in Los Angeles.
+  for (const timezoneId of ["Asia/Tokyo", "America/Los_Angeles"]) {
+    test.describe(`with the browser in ${timezoneId}`, () => {
+      test.use({ timezoneId });
+
+      test("the day still changes at midnight in New York", async ({ page, request }) => {
+        const name = `Due today, seen from ${timezoneId}`;
+        await addLinkedDeal(request, name, { close_date: isoDay() });
+        await openBeforeMidnight(page, "/pipeline");
+        await expect(card(page, name)).toBeVisible();
+        await expect(card(page, name).getByText("Late")).toHaveCount(0);
+
+        await page.clock.fastForward(PAST_MIDNIGHT);
+
+        await expect(page.getByRole("banner")).toContainText(shownDate(1));
+        await expect(card(page, name).getByText("Late")).toBeVisible();
+      });
+    });
+  }
 
   test("the deals table moves on by itself", async ({ page, request }) => {
     await addLinkedDeal(request, "Due in the table", { close_date: isoDay() });
@@ -258,10 +328,7 @@ test.describe("a tab left open past midnight", () => {
     await expect(card(page, "Due before the laptop slept")).toBeVisible();
 
     // The clock jumps and no timer runs, which is what sleeping looks like to the page.
-    const morning = new Date();
-    morning.setDate(morning.getDate() + 1);
-    morning.setHours(8, 0, 0, 0);
-    await page.clock.setSystemTime(morning);
+    await page.clock.setSystemTime(teamTime(isoDay(1), "08:00"));
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
 
     await expect(page.getByRole("banner")).toContainText(shownDate(1));

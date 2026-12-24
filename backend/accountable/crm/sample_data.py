@@ -2,18 +2,22 @@
 
 Every deal is walked through rules.py with an explicit date, so its stage history
 can't contradict the rules. All names, addresses and websites are made up, and
-addresses use the reserved .example domain.
+addresses use the reserved .example domain. The made-up teammates share out the
+records between them.
 """
 
 import calendar
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
-from sqlalchemy import Connection, insert
+from sqlalchemy import Connection, Table, insert
 
+from accountable import people, settings
 from accountable.crm import rules
 from accountable.crm.tables import activities, contacts, organizations
+from accountable.sign_in import TEAMMATES
 
 # name, website slug, industry
 ORGANIZATIONS = [
@@ -326,13 +330,22 @@ def add_months(day: date, months: int, day_of_month: int | None = None) -> date:
 
 
 def moment(day: date, number: int) -> datetime:
-    """A working-hours time on a local day, in UTC with no zone, varied by number.
+    """A working-hours time on the team's day, in UTC with no zone, varied by number.
 
     The hour repeats every 8 numbers. The activity types repeat every 3, so a repeat
     of 3 or 9 here would put every note at the same time of day.
     """
-    local = datetime.combine(day, time(9 + number * 5 % 8, number * 17 % 60))
+    working_hour = time(9 + number * 5 % 8, number * 17 % 60)
+    local = datetime.combine(day, working_hour, tzinfo=ZoneInfo(settings.TEAM_TIME_ZONE))
     return local.astimezone(UTC).replace(tzinfo=None)
+
+
+def _teammate(number: int) -> str:
+    return TEAMMATES[number % len(TEAMMATES)].id
+
+
+def _added(person_id: str, when: datetime) -> dict[str, Any]:
+    return {"created_by": person_id, "updated_by": person_id, "created_at": when, "updated_at": when}
 
 
 def path_to(stage: str) -> list[str]:
@@ -377,63 +390,63 @@ def _lost_walks(today: date) -> list[Walk]:
     return walks
 
 
-def _add_people(conn: Connection, today: date) -> tuple[dict[str, int], dict[str, int], list[int]]:
-    start = moment(today - timedelta(days=400), 1)
-    org_ids = {}
-    for name, slug, industry, notes in ORGANIZATIONS:
-        org_ids[name] = conn.execute(
-            insert(organizations)
-            .values(
-                name=name,
-                website=f"https://www.{slug}.example",
-                industry=industry,
-                notes=notes,
-                created_at=start,
-                updated_at=start,
-            )
-            .returning(organizations.c.id)
-        ).scalar_one()
+def _insert_all(conn: Connection, table: Table, rows: list[dict[str, Any]]) -> dict[str, int]:
+    """Adds them all in one trip to the database, and gives each one's id by its name."""
+    adding = insert(table).returning(table.c.id, sort_by_parameter_order=True)
+    ids = conn.scalars(adding, rows).all()
+    return {row["name"]: new_id for row, new_id in zip(rows, ids, strict=True)}
 
-    slugs = {name: slug for name, slug, _industry, _notes in ORGANIZATIONS}
-    people = list(MAIN_CONTACTS)
-    org_names = [row[0] for row in ORGANIZATIONS]
-    for number in range(OTHER_CONTACTS):
-        first = OTHER_FIRST_NAMES[number % len(OTHER_FIRST_NAMES)]
-        last = OTHER_LAST_NAMES[number * 7 % len(OTHER_LAST_NAMES)]
-        people.append(
-            (
-                f"{first} {last}",
-                org_names[number % len(org_names)],
-                OTHER_JOB_TITLES[number % len(OTHER_JOB_TITLES)],
-                OTHER_STATUSES[number % len(OTHER_STATUSES)],
-            )
+
+def _add_organizations(conn: Connection, start: datetime) -> dict[str, int]:
+    rows = [
+        {
+            "name": name,
+            "website": f"https://www.{slug}.example",
+            "industry": industry,
+            "notes": notes,
+            **_added(_teammate(number), start),
+        }
+        for number, (name, slug, industry, notes) in enumerate(ORGANIZATIONS)
+    ]
+    return _insert_all(conn, organizations, rows)
+
+
+def _everyone() -> list[tuple[str, str, str, str]]:
+    """The main contacts, then the others, in the same form."""
+    others = [
+        (
+            f"{OTHER_FIRST_NAMES[number % len(OTHER_FIRST_NAMES)]} {OTHER_LAST_NAMES[number * 7 % len(OTHER_LAST_NAMES)]}",
+            ORGANIZATIONS[number % len(ORGANIZATIONS)][0],
+            OTHER_JOB_TITLES[number % len(OTHER_JOB_TITLES)],
+            OTHER_STATUSES[number % len(OTHER_STATUSES)],
         )
+        for number in range(OTHER_CONTACTS)
+    ]
+    return [*MAIN_CONTACTS, *others]
 
-    contact_ids = {}
-    all_ids = []
-    for number, (name, organization, job_title, status) in enumerate(people):
+
+def _add_contacts(conn: Connection, start: datetime, org_ids: dict[str, int]) -> dict[str, int]:
+    slugs = {name: slug for name, slug, _industry, _notes in ORGANIZATIONS}
+    rows = []
+    for number, (name, organization, job_title, status) in enumerate(_everyone()):
         address = name.lower().replace(" ", ".").replace("á", "a").replace("é", "e")
-        contact_id = conn.execute(
-            insert(contacts)
-            .values(
-                name=name,
-                email=f"{address}@{slugs[organization]}.example",
-                phone=f"(212) 555-01{number % 100:02d}",
-                job_title=job_title,
-                organization_id=org_ids[organization],
-                status=status,
-                created_at=start,
-                updated_at=start,
-            )
-            .returning(contacts.c.id)
-        ).scalar_one()
-        contact_ids[name] = contact_id
-        all_ids.append(contact_id)
-    return org_ids, contact_ids, all_ids
+        rows.append(
+            {
+                "name": name,
+                "email": f"{address}@{slugs[organization]}.example",
+                "phone": f"(212) 555-01{number % 100:02d}",
+                "job_title": job_title,
+                "organization_id": org_ids[organization],
+                "status": status,
+                **_added(_teammate(number), start),
+            }
+        )
+    return _insert_all(conn, contacts, rows)
 
 
 def _walk_deal(conn: Connection, walk: Walk, number: int, org_ids: dict, contact_ids: dict) -> tuple[int, date]:
-    """Adds a deal at New and moves it through each stage to where it ends up."""
+    """Adds a deal at New, and its teammate moves it through each stage to where it ends up."""
+    person_id = _teammate(number)
     gap = 6 + number % 5
     steps = len(walk.stages) - 1
     first_day = walk.last_step - timedelta(days=gap * steps)
@@ -449,10 +462,11 @@ def _walk_deal(conn: Connection, walk: Walk, number: int, org_ids: dict, contact
         },
         today=first_day,
         now=moment(first_day, number),
+        person_id=person_id,
     )
     for step, stage in enumerate(walk.stages[1:], start=1):
         day = walk.last_step - timedelta(days=gap * (steps - step))
-        rules.change_stage(conn, deal_id, stage, today=day, now=moment(day, number + step))
+        rules.change_stage(conn, deal_id, stage, today=day, now=moment(day, number + step), person_id=person_id)
     return deal_id, first_day
 
 
@@ -463,7 +477,11 @@ def _activity(number: int) -> tuple[str, str]:
 
 
 def fill(conn: Connection, today: date) -> None:
-    org_ids, contact_ids, all_contacts = _add_people(conn, today)
+    for teammate in TEAMMATES:
+        people.remember(conn, teammate)
+    start = moment(today - timedelta(days=400), 1)
+    org_ids = _add_organizations(conn, start)
+    contact_ids = _add_contacts(conn, start, org_ids)
 
     deal_ids: dict[str, int] = {}
     rows: list[dict[str, Any]] = []
@@ -485,13 +503,14 @@ def fill(conn: Connection, today: date) -> None:
                     "contact_id": None,
                     "description": description,
                     "occurred_at": moment(day, number),
+                    "created_by": _teammate(deal_number),
                     "follow_up_date": day + timedelta(days=3) if number % 9 == 0 else None,
                     "follow_up_done": number % 9 == 0,
                 }
             )
             number += 1
 
-    for contact_id in all_contacts[:CONTACTS_WITH_ACTIVITY]:
+    for contact_number, contact_id in enumerate(list(contact_ids.values())[:CONTACTS_WITH_ACTIVITY]):
         kind, description = _activity(number)
         day = today - timedelta(days=1 + number * 7 % 180)
         rows.append(
@@ -501,13 +520,14 @@ def fill(conn: Connection, today: date) -> None:
                 "contact_id": contact_id,
                 "description": description,
                 "occurred_at": moment(day, number),
+                "created_by": _teammate(contact_number),
                 "follow_up_date": None,
                 "follow_up_done": False,
             }
         )
         number += 1
 
-    for description, about, days, logged_before in FOLLOW_UPS:
+    for follow_up_number, (description, about, days, logged_before) in enumerate(FOLLOW_UPS):
         due = today + timedelta(days=days)
         day = min(due - timedelta(days=logged_before), today - timedelta(days=1))
         kind, _unused = _activity(number)
@@ -518,6 +538,7 @@ def fill(conn: Connection, today: date) -> None:
                 "contact_id": contact_ids.get(about),
                 "description": description,
                 "occurred_at": moment(day, number),
+                "created_by": _teammate(follow_up_number),
                 "follow_up_date": due,
                 "follow_up_done": False,
             }
@@ -525,6 +546,5 @@ def fill(conn: Connection, today: date) -> None:
         number += 1
 
     for row in rows:
-        row["created_at"] = row["occurred_at"]
-        row["updated_at"] = row["occurred_at"]
+        row.update(_added(row["created_by"], row["occurred_at"]))
     conn.execute(insert(activities), rows)

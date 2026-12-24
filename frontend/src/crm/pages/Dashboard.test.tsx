@@ -39,6 +39,7 @@ function entry(id: number, description: string, extra: Partial<TimelineEntry> = 
     description,
     follow_up_date: null,
     follow_up_done: false,
+    added_by: "Dana Brooks",
     about: SAM,
     ...extra,
   };
@@ -107,11 +108,12 @@ const SERVER_ERROR = { status: 500, body: { detail: "Something went wrong." } };
 
 beforeEach(() => {
   // Only the date is fixed, so the figures are for today and aren't read again for a new day.
-  vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 9, 31, 12, 0) });
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-10-31T12:00:00-04:00") });
 });
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllEnvs();
 });
 
 function show(dashboard: Figures | (() => { status?: number; body: unknown }), routes: Record<string, unknown> = {}) {
@@ -178,11 +180,26 @@ describe("the headline figures", () => {
   });
 
   it("names last month right across the turn of the year", async () => {
-    vi.setSystemTime(new Date(2026, 0, 31, 12, 0));
+    vi.setSystemTime(new Date("2026-01-31T12:00:00-05:00"));
     show(figures({ today: "2026-01-31" }));
     expect(await screen.findByRole("link", { name: "Deals won in January" })).toBeTruthy();
     expect(region("Deals won").getByTestId("deals-last-month").textContent).toBe("December 1");
   });
+
+  it.each([
+    ["Asia/Tokyo", "2026-10-31T23:00:00-04:00", "2026-10-31", "October", "September"],
+    ["America/Los_Angeles", "2026-11-01T01:00:00-04:00", "2026-11-01", "November", "October"],
+  ])(
+    "names the team's month with the browser in %s, where it's another month",
+    async (zone, now, today, month, last) => {
+      vi.stubEnv("TZ", zone);
+      vi.setSystemTime(new Date(now));
+      show(figures({ today }));
+      expect(await screen.findByRole("link", { name: `Deals won in ${month}` })).toBeTruthy();
+      expect(region("Revenue won").getByText(`Revenue won in ${month}`)).toBeTruthy();
+      expect(region("Deals won").getByTestId("deals-last-month").textContent).toBe(`${last} 1`);
+    },
+  );
 });
 
 describe("the pipeline band", () => {
@@ -264,6 +281,7 @@ describe("recent activity", () => {
 
     expect(stageChange.getByText("Moved from Proposal to Negotiation")).toBeTruthy();
     expect(stageChange.getByRole("link", { name: "Annual support" }).getAttribute("href")).toBe("/deals/7");
+    expect(screen.queryByText(/Added by/)).toBeNull();
   });
 });
 

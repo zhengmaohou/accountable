@@ -4,16 +4,19 @@ from sqlalchemy import delete, func, insert, select, update
 from accountable import db
 from accountable.crm import schemas, timeline
 from accountable.crm.tables import activities, contacts, deals, organizations
+from accountable.people import SHOWN_NAME, CurrentPerson, people
 
 router = APIRouter(prefix="/contacts")
 
-_with_organization = select(contacts, organizations.c.name.label("organization_name")).select_from(
-    contacts.outerjoin(organizations)
-)
+_with_names = select(
+    contacts,
+    organizations.c.name.label("organization_name"),
+    SHOWN_NAME.label("added_by"),
+).select_from(contacts.outerjoin(organizations).outerjoin(people, contacts.c.created_by == people.c.id))
 
 
 def _get(conn, contact_id: int):
-    row = conn.execute(_with_organization.where(contacts.c.id == contact_id)).one_or_none()
+    row = conn.execute(_with_names.where(contacts.c.id == contact_id)).one_or_none()
     if row is None:
         raise HTTPException(404, "Contact not found")
     return row
@@ -39,15 +42,19 @@ def _check_organization(conn, organization_id: int) -> None:
 def list_contacts() -> list[schemas.ContactRow]:
     with db.reading() as conn:
         last = timeline.last_by_contact(conn)
-        rows = conn.execute(_with_organization.order_by(contacts.c.name)).all()
+        rows = conn.execute(_with_names.order_by(contacts.c.name)).all()
     return [schemas.ContactRow(**row._mapping, last_activity=last.get(row.id)) for row in rows]
 
 
 @router.post("", status_code=201)
-def add_contact(body: schemas.ContactCreate) -> schemas.ContactDetail:
+def add_contact(body: schemas.ContactCreate, person: CurrentPerson) -> schemas.ContactDetail:
     with db.writing() as conn:
         _check_organization(conn, body.organization_id)
-        new_id = conn.execute(insert(contacts).values(**body.model_dump()).returning(contacts.c.id)).scalar_one()
+        new_id = conn.execute(
+            insert(contacts)
+            .values(**body.model_dump(), created_by=person.id, updated_by=person.id)
+            .returning(contacts.c.id)
+        ).scalar_one()
         return _detail(conn, new_id)
 
 
@@ -58,7 +65,9 @@ def get_contact(contact_id: schemas.PathId) -> schemas.ContactDetail:
 
 
 @router.patch("/{contact_id}")
-def edit_contact(contact_id: schemas.PathId, body: schemas.ContactUpdate) -> schemas.ContactDetail:
+def edit_contact(
+    contact_id: schemas.PathId, body: schemas.ContactUpdate, person: CurrentPerson
+) -> schemas.ContactDetail:
     fields = body.model_dump(exclude_unset=True)
     with db.writing() as conn:
         current = _get(conn, contact_id)
@@ -69,7 +78,7 @@ def edit_contact(contact_id: schemas.PathId, body: schemas.ContactUpdate) -> sch
             elif current.organization_id is not None:
                 raise schemas.FieldError({"organization_id": schemas.FIELD_MESSAGES["organization_id"]})
         if fields:
-            conn.execute(update(contacts).where(contacts.c.id == contact_id).values(**fields))
+            conn.execute(update(contacts).where(contacts.c.id == contact_id).values(**fields, updated_by=person.id))
         return _detail(conn, contact_id)
 
 

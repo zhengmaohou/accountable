@@ -1,5 +1,5 @@
 import { Pencil, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { memo, useState } from "react";
 import { Link } from "react-router";
 
 import { Chip } from "../components/Chip";
@@ -10,6 +10,7 @@ import { formatDate, formatDateTime } from "../lib/dates";
 import { useToday } from "../lib/useToday";
 import { DeleteActivity } from "./forms/DeleteDialogs";
 import { EditActivity, LogActivity } from "./forms/ActivityForm";
+import { addedBy } from "./RecordLayout";
 import { useTickFollowUp, useTimeline, type About, type RecordKind, type TimelineEntry } from "./queries";
 
 const TYPE_STYLES = {
@@ -55,9 +56,15 @@ function FollowUp({ entry, today }: { entry: TimelineEntry; today: string }) {
   );
 }
 
-type EntryProps = { entry: TimelineEntry; today: string; onEdit: () => void; onDelete: () => void };
+type EntryProps = {
+  entry: TimelineEntry;
+  today: string;
+  onEdit: (entry: TimelineEntry) => void;
+  onDelete: (entry: TimelineEntry) => void;
+};
 
-function Entry({ entry, today, onEdit, onDelete }: EntryProps) {
+/** Memoized so Show more draws only the new entries, not every one already showing. */
+const Entry = memo(function Entry({ entry, today, onEdit, onDelete }: EntryProps) {
   const style = TYPE_STYLES[entry.type ?? "stage"];
   return (
     <li className="flex gap-3 py-2.5" data-testid="timeline-entry">
@@ -70,22 +77,33 @@ function Entry({ entry, today, onEdit, onDelete }: EntryProps) {
           <Link to={aboutPath(entry.about)} className="link">
             {entry.about.name}
           </Link>
+          {entry.kind === "activity" && <span className="min-w-0 break-words">{addedBy(entry.added_by)}</span>}
         </p>
         <FollowUp entry={entry} today={today} />
       </div>
       {entry.kind === "activity" && (
         <div className="flex-none whitespace-nowrap">
-          <button type="button" className="icon-btn" aria-label={`Edit ${entry.description}`} onClick={onEdit}>
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label={`Edit ${entry.description}`}
+            onClick={() => onEdit(entry)}
+          >
             <Pencil size={16} aria-hidden="true" />
           </button>
-          <button type="button" className="icon-btn" aria-label={`Delete ${entry.description}`} onClick={onDelete}>
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label={`Delete ${entry.description}`}
+            onClick={() => onDelete(entry)}
+          >
             <Trash2 size={16} aria-hidden="true" />
           </button>
         </div>
       )}
     </li>
   );
-}
+});
 
 type Props = {
   kind: RecordKind;
@@ -130,8 +148,8 @@ export function Timeline({ kind, id, logTo, empty }: Props) {
             key={`${entry.kind}-${entry.id}`}
             entry={entry}
             today={today}
-            onEdit={() => setEditing(entry)}
-            onDelete={() => setDeleting(entry)}
+            onEdit={setEditing}
+            onDelete={setDeleting}
           />
         ))}
       </ul>

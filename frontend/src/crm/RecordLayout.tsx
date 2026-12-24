@@ -3,6 +3,8 @@ import type { ReactNode } from "react";
 import { Link } from "react-router";
 
 import { PageHeader } from "../components/PageHeader";
+import { formatDate } from "../lib/dates";
+import type { Added } from "./queries";
 
 type HeaderProps = { title: string; chips?: ReactNode; onEdit: () => void; onDelete: () => void };
 
@@ -51,6 +53,23 @@ export function Detail({ label, children }: { label: string; children: ReactNode
       <dt className="flex-none text-[13px] leading-[18px] font-semibold">{label}</dt>
       <dd className="min-w-0 text-right break-words">{children}</dd>
     </div>
+  );
+}
+
+export function addedBy(name: string | null) {
+  return name === null ? "Added by: Not recorded" : `Added by ${name}`;
+}
+
+export function AddedBy({ record }: { record: Added }) {
+  return (
+    <p className="mt-2 text-[13px] leading-[18px] break-words text-muted">
+      {addedBy(record.added_by)}
+      {record.added_by !== null && (
+        <>
+          , <span className="num text-[12px] whitespace-nowrap">{formatDate(record.created_at)}</span>
+        </>
+      )}
+    </p>
   );
 }
 

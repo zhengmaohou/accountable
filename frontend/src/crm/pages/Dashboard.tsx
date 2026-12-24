@@ -208,12 +208,31 @@ function RecentActivity({ data }: { data: Figures }) {
   );
 }
 
+function Panels({ data }: { data: Figures }) {
+  const today = parseISO(data.today);
+  const month = format(today, "MMMM");
+  const lastMonth = format(subMonths(today, 1), "MMMM");
+  return (
+    <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_396px] gap-3 px-5 pb-4">
+      <div className="grid min-h-0 min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1.12fr)_auto_minmax(0,1fr)] gap-3">
+        <Hero data={data} month={month} lastMonth={lastMonth} />
+        <Strip data={data} />
+        <div className="grid min-h-0 grid-cols-[minmax(0,0.76fr)_minmax(0,1.24fr)] gap-3">
+          <DealsWon data={data} month={month} lastMonth={lastMonth} />
+          <Funnel data={data} />
+        </div>
+      </div>
+      <div className="grid min-h-0 min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1.25fr)_minmax(0,1fr)] gap-3">
+        <FollowUps data={data} />
+        <RecentActivity data={data} />
+      </div>
+    </div>
+  );
+}
+
 export function Dashboard() {
   const dashboard = useDashboard();
   const data = dashboard.data;
-  const today = data ? parseISO(data.today) : new Date();
-  const month = format(today, "MMMM");
-  const lastMonth = format(subMonths(today, 1), "MMMM");
 
   return (
     <div className="flex h-[calc(100vh-68px)] min-h-[692px] flex-col">
@@ -225,22 +244,7 @@ export function Dashboard() {
         )}
       </PageHeader>
       <LoadFailed onPage keeping={data !== undefined} error={dashboard.error} onRetry={() => dashboard.refetch()} />
-      {data && (
-        <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_396px] gap-3 px-5 pb-4">
-          <div className="grid min-h-0 min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1.12fr)_auto_minmax(0,1fr)] gap-3">
-            <Hero data={data} month={month} lastMonth={lastMonth} />
-            <Strip data={data} />
-            <div className="grid min-h-0 grid-cols-[minmax(0,0.76fr)_minmax(0,1.24fr)] gap-3">
-              <DealsWon data={data} month={month} lastMonth={lastMonth} />
-              <Funnel data={data} />
-            </div>
-          </div>
-          <div className="grid min-h-0 min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1.25fr)_minmax(0,1fr)] gap-3">
-            <FollowUps data={data} />
-            <RecentActivity data={data} />
-          </div>
-        </div>
-      )}
+      {data && <Panels data={data} />}
     </div>
   );
 }

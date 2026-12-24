@@ -59,7 +59,7 @@ scripts/
   agent-screenshot-folder.mjs     the ui-check subagent's hook that keeps its files in .playwright-mcp/
   agent-hooks.mjs                 what those four hooks decide
   read-only-command.mjs           tells whether a shell command only reads
-  setup.test.mjs, test-plan.test.mjs, test-report.test.mjs, agent-hooks.test.mjs, read-only-command.test.mjs
+  setup.test.mjs, start.test.mjs, test-plan.test.mjs, test-report.test.mjs, agent-hooks.test.mjs, read-only-command.test.mjs
 backend/accountable/
   main.py                         app, trusted hosts, JSON-only check, startup, routers and the sign-in they all need
   settings.py                     local mode, the Supabase settings, the team's time zone and today's date
@@ -117,7 +117,7 @@ Versions were checked on 2026-10-31. All of them accept React 19.3, and Tailwind
 | Tables | TanStack Table 9, kept behind `DataTable` |
 | Charts | Recharts 3 |
 | Drag and drop | `@dnd-kit/core` 6 |
-| Dialogs | Radix UI |
+| Dialogs and the user menu | Radix UI |
 | Searchable pickers and the search box | `cmdk` with Radix Popover, because Radix has no combobox |
 | Signing in | `@supabase/supabase-js` in the browser, PyJWT with its `crypto` extra in the backend |
 | Postgres driver | Psycopg 3 |

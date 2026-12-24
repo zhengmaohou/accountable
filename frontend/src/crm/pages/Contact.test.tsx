@@ -18,6 +18,8 @@ const SAM: ContactDetail = {
   organization_name: "Harbor & Pine",
   status: "qualified",
   deals: [{ id: 5, name: "Annual support", stage: "proposal", value: 36000, close_date: "2026-12-18" }],
+  created_at: "2026-10-31T12:00:00Z",
+  added_by: "Dana Brooks",
 };
 
 const BLANK: ContactDetail = {
@@ -38,6 +40,7 @@ const CALL: TimelineEntry = {
   description: "Talked through the renewal",
   follow_up_date: null,
   follow_up_done: false,
+  added_by: "Theo Grant",
   about: { kind: "contact", id: 11, name: "Sam Carter" },
 };
 
@@ -102,6 +105,16 @@ describe("a contact's page", () => {
     const details = panel("Details");
     expect(details.getAllByText("None")).toHaveLength(4);
     expect(details.queryByRole("link")).toBeNull();
+  });
+
+  it("ends its details with who added it and when", async () => {
+    await showSam();
+    expect(screen.getByRole("region", { name: "Details" }).textContent).toMatch(/Added by Dana Brooks, Oct 31, 2026$/);
+  });
+
+  it("says when who added it isn't recorded", async () => {
+    await showSam({ ...SAM, added_by: null });
+    expect(screen.getByRole("region", { name: "Details" }).textContent).toMatch(/Added by: Not recorded$/);
   });
 
   it("lists the deals where they're the main contact, with value and stage", async () => {

@@ -33,7 +33,22 @@ function refuseOtherComputers(): Plugin {
   };
 }
 
-export default defineConfig({
+/**
+ * What the built app is given. Everything here is readable by anyone who can load the page, so
+ * each setting is named, never matched by a prefix. The dev server gets neither, because it has
+ * no use for them. DEV is set here as well because Vite would otherwise go by NODE_ENV, and a
+ * build with that set to development would let people sign in as a made-up teammate.
+ */
+function builtIn() {
+  return {
+    "import.meta.env.DEV": "false",
+    "import.meta.env.SUPABASE_URL": JSON.stringify(process.env.SUPABASE_URL),
+    "import.meta.env.SUPABASE_PUBLISHABLE_KEY": JSON.stringify(process.env.SUPABASE_PUBLISHABLE_KEY),
+  };
+}
+
+export default defineConfig(({ command }) => ({
+  define: command === "build" ? builtIn() : {},
   plugins: [refuseOtherComputers(), react(), tailwindcss()],
   cacheDir,
   server: {
@@ -44,7 +59,7 @@ export default defineConfig({
     // default, pages on other local ports can call /api through it, and it serves
     // the whole repo, database included.
     cors: false,
-    fs: { allow: [".", "../node_modules", cacheDir] },
+    fs: { allow: [".", "../shared", "../node_modules", cacheDir] },
     proxy: { "/api": `http://127.0.0.1:${apiPort}` },
   },
   // Listed up front, or Vite finds them during a first visit and reloads the page.
@@ -55,6 +70,7 @@ export default defineConfig({
       "react-dom/client",
       "react-router",
       "react-router/dom",
+      "@supabase/supabase-js",
       "@tanstack/react-query",
       "@tanstack/react-table",
       "recharts",
@@ -85,4 +101,4 @@ export default defineConfig({
       thresholds: { lines: 80, statements: 80, functions: 80, branches: 80 },
     },
   },
-});
+}));

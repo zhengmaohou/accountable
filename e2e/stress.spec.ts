@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import { expect, test } from "./fixtures";
-import { card, column, fillToLimits } from "./helpers";
+import { card, column, fillToLimits, signInHeader } from "./helpers";
 
 test.beforeAll(fillToLimits);
 
@@ -12,6 +12,9 @@ test.describe.configure({ timeout: 120_000 });
 // GitHub's shared runners are sometimes about half as fast as usual, so CI allows 400ms.
 const DRAG_LIMIT_MS = process.env.CI ? 400 : 250;
 
+// How long typing has to stop for before the search goes out.
+const SEARCH_PAUSE_MS = 150;
+
 function median(readings: number[]) {
   return [...readings].sort((a, b) => a - b)[Math.floor(readings.length / 2)];
 }
@@ -19,15 +22,18 @@ function median(readings: number[]) {
 test("the dashboard's data arrives in under 200ms", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByTestId("revenue-this-month")).toBeVisible();
-  const readings = await page.evaluate(async () => {
+  const readings = await page.evaluate(async (headers) => {
     const times: number[] = [];
     for (let reading = 0; reading < 5; reading += 1) {
       const start = performance.now();
-      await (await fetch("/api/dashboard")).json();
+      const reply = await fetch("/api/dashboard", { headers });
+      await reply.json();
       times.push(performance.now() - start);
+      // A refusal is quick, so it would pass for a fast dashboard.
+      if (!reply.ok) throw new Error(`The dashboard's data gave ${reply.status}.`);
     }
     return times;
-  });
+  }, signInHeader());
   console.log(`Dashboard data: ${median(readings).toFixed(1)}ms`);
   expect(median(readings)).toBeLessThan(200);
 });
@@ -76,6 +82,36 @@ test("a search keystroke updates within 100ms", async ({ page }) => {
   for (const text of ["7", "71", "712", "71", "7"]) readings.push(await keystrokeTime(page, text));
   console.log(`Search keystroke: ${median(readings).toFixed(1)}ms`);
   expect(median(readings)).toBeLessThan(100);
+});
+
+/** How long the top bar's results take to show, from the last thing typed. */
+async function searchTime(page: Page, text: string) {
+  return page.evaluate(async (value) => {
+    const input = document.querySelector<HTMLInputElement>("header input")!;
+    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+    const start = performance.now();
+    setValue.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    await tick(); // Typing closes the last list, so the next one there is the new one.
+    if (document.querySelector("header [role=listbox]")) throw new Error("The last results are still showing.");
+    while (!document.querySelector("header [role=listbox] [role=option]")) {
+      if (performance.now() - start > 5000) throw new Error("No results came.");
+      await tick();
+    }
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    return performance.now() - start;
+  }, text);
+}
+
+test("the top bar's results arrive within 200ms of a pause in typing", async ({ page }) => {
+  await page.goto("/contacts");
+  await expect(page.locator("tbody tr").first()).toBeVisible();
+  const readings: number[] = [];
+  // Every record has an "o" in its name, so each of these has the most to sort.
+  for (const text of ["o", "on", "o", "on", "o"]) readings.push((await searchTime(page, text)) - SEARCH_PAUSE_MS);
+  console.log(`Search results after a pause: ${median(readings).toFixed(1)}ms`);
+  expect(median(readings)).toBeLessThan(200);
 });
 
 test("typing at full speed loses no characters", async ({ page }) => {

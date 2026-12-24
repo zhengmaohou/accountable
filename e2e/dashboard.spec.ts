@@ -8,24 +8,21 @@ import {
   addLinkedDeal,
   addOrganization,
   emptyDatabase,
+  inWords,
   isoDay,
   resetToSampleData,
 } from "./helpers";
 
 const API = "/api";
 
-const MONTH = new Date().toLocaleString("en-US", { month: "long" });
-const LAST_MONTH = (() => {
-  const day = new Date();
-  day.setDate(1);
-  day.setMonth(day.getMonth() - 1);
-  return day.toLocaleString("en-US", { month: "long" });
-})();
-
 /** A day in the month before this one. */
 function dayLastMonth() {
-  return isoDay(-(new Date().getDate() + 3));
+  const dayOfMonth = Number(isoDay().slice(-2));
+  return isoDay(-(dayOfMonth + 3));
 }
+
+const MONTH = inWords(isoDay(), { month: "long" });
+const LAST_MONTH = inWords(dayLastMonth(), { month: "long" });
 
 function dealFor(request: APIRequestContext) {
   return async () => {
@@ -265,9 +262,10 @@ test.describe("with the sample data", () => {
 
   test("both charts cover 12 months with the current one marked so far, and each has a hover tooltip", async ({
     page,
+    request,
   }) => {
     await page.goto("/");
-    const months = await (await page.request.get(`${API}/dashboard`)).json();
+    const months = await (await request.get(`${API}/dashboard`)).json();
     const labels: string[] = months.months.map((month: { label: string }) => month.label);
     expect(labels).toHaveLength(12);
 

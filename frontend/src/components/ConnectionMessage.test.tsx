@@ -20,6 +20,39 @@ afterEach(async () => {
   vi.stubGlobal("fetch", async () => reply(200, {}));
   await api("/meta");
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
+
+describe("when the connection is lost", () => {
+  it.each([
+    ["Accountable itself, with npm run dev", true, "Can't reach Accountable. Check that it's still running."],
+    [
+      "the internet connection, in the built app",
+      false,
+      "Can't reach Accountable. Check your internet connection. If nobody's used it for a while, it can take a minute to start.",
+    ],
+  ])("says to check %s", async (_, local, message) => {
+    // The wording is settled as the app loads, and the built app has a sign-in service of its own.
+    vi.resetModules();
+    vi.stubEnv("DEV", local);
+    vi.doMock("../lib/signIn", () => ({ accessToken: async () => "a-token", refused: vi.fn() }));
+    const fresh = await import("./ConnectionMessage");
+    const client = await import("../lib/api");
+    vi.doUnmock("../lib/signIn");
+    vi.stubGlobal("fetch", async () => {
+      throw new TypeError("Failed to fetch");
+    });
+
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: queryDefaults })}>
+        <fresh.ConnectionMessage />
+      </QueryClientProvider>,
+    );
+    expect(screen.queryByRole("alert")).toBeNull();
+    await act(() => client.api("/meta").catch(() => undefined));
+
+    expect(screen.getByRole("alert").textContent).toBe(message);
+  });
 });
 
 describe("when the connection comes back", () => {

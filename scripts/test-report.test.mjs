@@ -8,7 +8,7 @@ describe("readPytest", () => {
     '<testsuite name="pytest" errors="1" failures="1" skipped="1" tests="5" time="1.2">',
     '<testcase classname="backend.tests.test_rules" name="test_passes" time="0.1" />',
     '<testcase classname="backend.tests.test_rules" name="test_fails[a&gt;b]" time="0.1"><failure message="assert 1 == 2">details</failure></testcase>',
-    '<testcase classname="backend.tests.test_rules" name="test_also_passes" time="0.1" />',
+    '<testcase classname="backend.tests.test_rules" name="test_also_passes" time="1.25" />',
     '<testcase classname="" name="backend.tests.test_broken" time="0.0"><error message="collection failure">details</error></testcase>',
     '<testcase classname="backend.tests.test_rules" name="test_skipped" time="0.0"><skipped message="later" /></testcase>',
     "</testsuite></testsuites>",
@@ -25,6 +25,10 @@ describe("readPytest", () => {
       "backend.tests.test_broken",
     ]);
   });
+
+  it("names the tests that took a second or more", () => {
+    expect(readPytest(xml).slow).toEqual([{ name: "backend.tests.test_rules::test_also_passes", ms: 1250 }]);
+  });
 });
 
 describe("readVitest", () => {
@@ -39,25 +43,31 @@ describe("readVitest", () => {
         name: "/project/frontend/src/a.test.ts",
         status: "failed",
         assertionResults: [
-          { status: "passed", fullName: "a works" },
-          { status: "failed", fullName: "a breaks" },
+          { status: "passed", fullName: "a works", duration: 1000 },
+          { status: "failed", fullName: "a breaks", duration: 999 },
         ],
       },
       {
         name: "/project/frontend/src/b.test.ts",
         status: "passed",
-        assertionResults: [{ status: "passed", fullName: "b works" }],
+        assertionResults: [{ status: "passed", fullName: "b works", duration: 12.5 }],
       },
     ],
   };
 
-  it("counts every outcome and names what failed", () => {
+  it("counts every outcome, and names what failed and what took a second or more", () => {
     expect(readVitest(JSON.stringify(report), root)).toEqual({
       passed: 3,
       failed: 1,
       skipped: 2,
       failures: ["frontend/src/a.test.ts > a breaks"],
+      slow: [{ name: "frontend/src/a.test.ts > a works", ms: 1000 }],
     });
+  });
+
+  it("shortens names on Windows too, where the root has backslashes and the report doesn't", () => {
+    const onWindows = JSON.stringify(report).replaceAll("/project/", "C:/project/");
+    expect(readVitest(onWindows, "C:\\project").failures).toEqual(["frontend/src/a.test.ts > a breaks"]);
   });
 
   it("counts a file that couldn't load, which has no tests of its own to fail", () => {
@@ -170,6 +180,23 @@ describe("summarize", () => {
     const { passed, text } = summarize([{ ...backend, results: { ...backend.results, skipped: 2 } }], 5000);
     expect(passed).toBe(true);
     expect(text).toContain("331 passed, 2 skipped");
+  });
+
+  it("lists slow unit tests, slowest first, without failing the run", () => {
+    const slow = [
+      { name: "test_slow", ms: 1100 },
+      { name: "test_slowest", ms: 2340 },
+    ];
+    const { passed, text } = summarize([{ ...backend, results: { ...backend.results, slow } }, browser], 5000);
+    expect(passed).toBe(true);
+    expect(text).toMatch(
+      /Unit tests that took over a second\n {2}Backend: test_slowest, 2\.3s\n {2}Backend: test_slow, 1\.1s/,
+    );
+    expect(text.trimEnd().split("\n").at(-1)).toBe("All 437 tests passed in 5s.");
+  });
+
+  it("says nothing about speed when every unit test was quick", () => {
+    expect(summarize([backend, browser], 5000).text).not.toContain("over a second");
   });
 
   it("keeps a long list of failures short", () => {

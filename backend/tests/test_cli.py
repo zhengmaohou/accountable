@@ -1,8 +1,12 @@
+import importlib
 import io
+import os
+from datetime import date
 
 import pytest
-from accountable import cli, db
+from accountable import cli, db, people, settings
 from accountable.crm.tables import activities, contacts, deals, organizations, stage_changes
+from accountable.sign_in import SignedIn
 from sqlalchemy import func, select
 
 
@@ -118,3 +122,55 @@ def test_empty_before_the_first_start_leaves_an_empty_database(tmp_path, monkeyp
     assert path.exists()
     assert counts() == EMPTY
     db.dispose()
+
+
+@pytest.fixture
+def aimed_at_supabase(monkeypatch):
+    """A terminal set up for the team's data, with invented settings and local mode off."""
+    monkeypatch.setenv("DATABASE_URL", "postgresql://postgres.invented:invented-password@db.example:5432/postgres")
+    monkeypatch.setenv("SUPABASE_URL", "https://invented.example")
+    monkeypatch.setenv("SUPABASE_PUBLISHABLE_KEY", "sb_publishable_invented")
+    monkeypatch.delenv("ACCOUNTABLE_LOCAL")
+    assert settings.is_local() is False
+
+
+@pytest.mark.parametrize(("command", "deals_after"), [("seed", 80), ("empty", 0)])
+def test_only_the_local_file_changes_whatever_the_settings_say(
+    with_records, aimed_at_supabase, monkeypatch, command, deals_after
+):
+    def no_postgres(*_args, **_kwargs):
+        raise AssertionError("reached for Postgres")
+
+    monkeypatch.setattr(db, "_postgres_engine", no_postgres)
+    db.dispose()
+
+    assert cli.main([command, "--yes"]) == 0
+
+    assert settings.is_local() is True
+    assert db.engine().dialect.name == "sqlite"
+    assert counts()["deals"] == deals_after
+
+
+def test_importing_the_commands_does_not_turn_local_mode_on(aimed_at_supabase):
+    # The app imports them for the sample data, on Render too.
+    importlib.reload(cli)
+    assert "ACCOUNTABLE_LOCAL" not in os.environ
+
+
+@pytest.mark.parametrize("command", ["seed", "empty"])
+def test_people_are_kept(with_records, command):
+    signed_in = SignedIn(id="someone", email="someone@accountable.example", name="Someone Else")
+    with db.writing() as conn:
+        people.remember(conn, signed_in)
+    cli.main([command, "--yes"])
+    with db.reading() as conn:
+        assert "Someone Else" in conn.scalars(select(people.people.c.name)).all()
+
+
+def test_sample_data_is_dated_from_the_teams_today(database, monkeypatch):
+    monkeypatch.setattr(settings, "today", lambda: date(2031, 5, 14))
+    cli.main(["seed", "--yes"])
+    with db.reading() as conn:
+        wins = conn.scalars(select(deals.c.close_date).where(deals.c.stage == "won")).all()
+    assert max(wins) <= date(2031, 5, 14)
+    assert sum(win >= date(2031, 5, 1) for win in wins) >= 2

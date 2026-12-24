@@ -70,10 +70,10 @@ Part of the [Accountable spec](../spec.md). Its index says which file holds each
 
 - The tests run on several workers, chosen from the machine's cores and memory, and `ACCOUNTABLE_TEST_WORKERS` sets the number by hand. Each worker has its own servers, on ports from 5200 and 8800, and its own temporary database, with `reuseExistingServer` off. If they reused a server, they could attach to a running copy of the app and change real data. Tests that stop and restart the app start their own copy, on ports from 5300 and 8900.
 - Every test starts signed in as Dana Brooks, from a saved sign-in, apart from the ones about signing in.
-- Every test fails on any console error it didn't name in advance, and on any request to an address outside the computer. The second check proves the offline requirement. Tests that expect a failed request, such as the 404 behind N4, name the exact message.
+- Every test fails on any console error it didn't name in advance, and on any request to an address outside the computer. Both checks cover every tab the test opens. The second one proves the offline requirement. Tests that expect a failed request, such as the 404 behind N4, name the exact message.
 - Drags use `page.mouse` with several small moves, because dnd-kit needs to see the pointer travel.
 - A stress run fills a test database to the limits in Q1 and checks the timings, taking the median of five readings. It runs last and alone, because timings need a quiet machine.
-- On Windows, tests stop a copy of the app by ending all its processes, because Windows can't send it a signal. The Ctrl+C test is skipped there.
+- On Windows, tests stop a copy of the app by ending all its processes, because Windows can't send it a signal. They wait for the app to exit, and ignore an error from `taskkill` itself, because some of the processes can end first. The Ctrl+C test is skipped there.
 - Tests reach the app at 127.0.0.1, so a slow lookup of the name `localhost` can't stall them, and Chrome runs with `--disable-gpu`, because browsers compiling shaders side by side can hang on macOS.
 - Each run leaves an HTML report, with a screenshot of each failure, in `playwright-report/main` and `playwright-report/speed`.
 

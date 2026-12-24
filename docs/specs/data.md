@@ -29,7 +29,7 @@ Notes:
 - **Migrations:** these run all in one transaction, on either database. On SQLite, foreign keys are off meanwhile. SQLite makes most table changes by rebuilding the table, and dropping the old table with foreign keys on would run its delete rules, blanking links and deleting activities. Steps only SQLite needs, such as the rebuild in `0002_ids_are_never_reused.py`, are skipped on Postgres, which refuses to drop a table that others link to.
 - **Postgres:** the tables, and Alembic's own, live in a schema called `accountable`, for the reason in [Security](security.md#the-teams-data). Connections are checked before they're used, because one left idle can be closed at the other end.
 - **Indexes:** on every foreign key except `created_by` and `updated_by`, because people are never deleted and nothing looks records up by person. Also on `deals (stage, position)`, `activities (occurred_at)`, `activities (follow_up_date)` and `stage_changes (changed_at)`.
-- **Times:** stored in UTC with no time zone, on both databases, so the API always sends times with a `Z`. Otherwise the browser would read a UTC time as local. Times of day show in each person's own time zone. Only [Today](../spec.md#terms) follows the team's.
+- **Times:** stored in UTC with no time zone, on both databases, so the API always sends times with a `Z`. Otherwise the browser would read a UTC time as local. Times show in each person's own time zone, and so does the date in "Added by Dana Brooks, Oct 31, 2026". Only [Today](../spec.md#terms) follows the team's.
 - **Dates:** close dates and follow-up dates are plain dates. In the frontend, always read them with date-fns `parseISO`. `new Date("2026-10-31")` reads as UTC and shows the day before in US time zones.
 
 ## Backend rules

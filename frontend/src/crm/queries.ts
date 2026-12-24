@@ -28,7 +28,10 @@ export type Meta = {
 export type LinkedContact = { id: number; name: string; job_title: string | null; status: Status };
 export type LinkedDeal = { id: number; name: string; stage: Stage; value: number; close_date: string };
 
-export type Organization = {
+/** Who added a record, null if it was before sign-in, and when, as a UTC time. */
+export type Added = { created_at: string; added_by: string | null };
+
+export type Organization = Added & {
   id: number;
   name: string;
   website: string | null;
@@ -43,7 +46,7 @@ export type OrganizationRow = Organization & {
 };
 export type OrganizationDetail = Organization & { contacts: LinkedContact[]; deals: LinkedDeal[] };
 
-export type Contact = {
+export type Contact = Added & {
   id: number;
   name: string;
   email: string | null;
@@ -56,7 +59,7 @@ export type Contact = {
 export type ContactRow = Contact & { last_activity: string | null };
 export type ContactDetail = Contact & { deals: LinkedDeal[] };
 
-export type Deal = {
+export type Deal = Added & {
   id: number;
   name: string;
   organization_id: number | null;
@@ -81,6 +84,8 @@ export type TimelineEntry = {
   description: string;
   follow_up_date: string | null;
   follow_up_done: boolean;
+  /** Null on every stage change, and on an activity from before sign-in. */
+  added_by: string | null;
   about: About;
 };
 export type Timeline = { entries: TimelineEntry[]; total: number };
@@ -118,6 +123,17 @@ export type Dashboard = {
 };
 
 export type RecordKind = "organizations" | "contacts" | "deals";
+
+export type OrganizationMatch = Pick<Organization, "id" | "name">;
+export type ContactMatch = Pick<Contact, "id" | "name" | "organization_name">;
+export type DealMatch = Pick<Deal, "id" | "name" | "organization_name" | "stage">;
+/** The first few matches, and how many there are in all. */
+export type Matches<Match> = { total: number; items: Match[] };
+export type SearchResults = {
+  organizations: Matches<OrganizationMatch>;
+  contacts: Matches<ContactMatch>;
+  deals: Matches<DealMatch>;
+};
 
 export type OrganizationImpact = { contacts: number; deals: number };
 export type ContactImpact = { deals: number; activities: number };
@@ -166,6 +182,16 @@ export function useDashboard() {
   }, [figuresFor, today, refetch]);
 
   return dashboard;
+}
+
+/** Nothing is kept once the text changes, so results are always as fresh as the search. */
+export function useSearch(text: string) {
+  return useQuery({
+    queryKey: ["search", text],
+    queryFn: ({ signal }) => api<SearchResults>(`/search?${new URLSearchParams({ q: text })}`, { signal }),
+    enabled: text !== "",
+    gcTime: 0,
+  });
 }
 
 export function useDeleteImpact<T>(kind: RecordKind, id: number) {
@@ -285,6 +311,12 @@ const MOVE_KEY = ["move-deal"];
  */
 const confirmedDeals = new WeakMap<QueryClient, Deal[]>();
 
+/** For signing out. A move still on its way then has no deals to put back. */
+export function forgetEverything(client: QueryClient) {
+  confirmedDeals.delete(client);
+  client.clear();
+}
+
 /**
  * Moves show at once. One scope means they're sent one at a time and in order,
  * and reads are cancelled first so an older reply can't overwrite the new state.
@@ -344,7 +376,7 @@ export function useMoveDeal() {
       toast.error("Couldn't move that deal, so it's back where it was.");
     },
     onSettled: () => {
-      if (client.isMutating({ mutationKey: MOVE_KEY }) !== 1) return;
+      if (client.isMutating({ mutationKey: MOVE_KEY }) > 1) return; // None at all means someone signed out.
       confirmedDeals.delete(client);
       return client.invalidateQueries();
     },
@@ -411,7 +443,7 @@ export function useTickFollowUp() {
       toast.error("Couldn't save that. Check that Accountable is still running.");
     },
     onSettled: () => {
-      if (client.isMutating({ mutationKey: TICK_KEY }) === 1) return client.invalidateQueries();
+      if (client.isMutating({ mutationKey: TICK_KEY }) <= 1) return client.invalidateQueries();
     },
   });
 }

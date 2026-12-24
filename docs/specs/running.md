@@ -74,8 +74,8 @@ On this computer it listens on 127.0.0.1, on port 8000. On Render it listens on 
 | `SUPABASE_URL` | The Supabase project's address |
 | `SUPABASE_PUBLISHABLE_KEY` | The project's publishable key, which starts `sb_publishable_` |
 
-- `npm start` reads them from `.env` in the project root, with Node's own reader. It's the only command that reads the file. On Render they're entered in Render's dashboard.
-- If one is missing, `npm start` stops and names it. No command ever prints a value.
+- `npm start` reads them from `.env` in the project root, with Node's own reader. It's the only command that reads the file, and it takes them from nowhere else, so one left over in the terminal is ignored. On Render they're entered in Render's dashboard.
+- If one is missing, `npm start` stops and names it. It also stops if `SUPABASE_PUBLISHABLE_KEY` doesn't start `sb_publishable_`, because the build puts that key in the page, where anyone can read a secret one. No command ever prints a value: `npm start` hides any that turns up in the build's or the backend's own output.
 - `DATABASE_URL` works as Supabase gives it, with only the password to fill in. `db.py` picks the driver and requires encryption.
 - The team's time zone, America/New_York, isn't one of these. It's one line in `backend/accountable/settings.py`, and the frontend gets it from the backend.
 

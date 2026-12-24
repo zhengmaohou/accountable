@@ -3,7 +3,8 @@ from datetime import date, datetime, timedelta
 import pytest
 from accountable import db
 from accountable.crm.tables import activities
-from conftest import NOW
+from accountable.sign_in import TEAMMATES
+from conftest import NOW, signed_in_as
 from sqlalchemy import insert
 
 
@@ -131,6 +132,34 @@ def test_a_stage_change_shows_on_all_three_timelines(api, make):
     assert descriptions(api, f"/api/deals/{deal}") == wording
     assert descriptions(api, f"/api/contacts/{contact}") == wording
     assert descriptions(api, f"/api/organizations/{organization}") == wording
+
+
+def test_an_activity_says_who_added_it_and_a_stage_change_doesnt(api, make):
+    theo = signed_in_as(TEAMMATES[1])
+    organization = make.organization()
+    contact = make.contact(organization_id=organization)
+    deal = make.deal(organization_id=organization, main_contact_id=contact)
+    make.activity(deal_id=deal, description="Dana's", occurred_at=NOW - timedelta(days=2))
+    make.activity(deal_id=deal, description="From before sign-in", created_by=None, occurred_at=NOW - timedelta(days=3))
+    api.post("/api/activities", json={"description": "Theo's", "contact_id": contact}, headers=theo)
+    api.post(f"/api/deals/{deal}/move", json={"stage": "qualified"}, headers=theo)
+
+    shown = {
+        "Dana's": "Dana Brooks",
+        "From before sign-in": None,
+        "Theo's": "Theo Grant",
+        "Moved from New to Qualified": None,
+    }
+    recent = api.get("/api/dashboard").json()["recent"]
+    for found in (entries(api, f"/api/contacts/{contact}"), entries(api, f"/api/organizations/{organization}"), recent):
+        assert {entry["description"]: entry["added_by"] for entry in found} == shown
+
+
+def test_editing_an_activity_leaves_who_added_it(api, make):
+    deal = make.deal()
+    activity = make.activity(deal_id=deal)
+    api.patch(f"/api/activities/{activity}", json={"description": "Reworded"}, headers=signed_in_as(TEAMMATES[1]))
+    assert entries(api, f"/api/deals/{deal}")[0]["added_by"] == "Dana Brooks"
 
 
 def test_done_follow_ups_stay_on_the_timeline(api, make):

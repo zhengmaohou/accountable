@@ -4,7 +4,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from accountable import db
+from accountable import db, settings
 from accountable.crm.tables import contacts, organizations
 from sqlalchemy import func, insert, select
 
@@ -96,7 +96,7 @@ def test_the_default_path_does_not_depend_on_the_current_folder(tmp_path, monkey
     first = db.database_path()
     monkeypatch.chdir(tmp_path)
     assert db.database_path() == first
-    assert first == db.ROOT / "data" / "accountable.db"
+    assert first == settings.ROOT / "data" / "accountable.db"
 
 
 def test_the_setting_overrides_the_default_path(tmp_path, monkeypatch):
@@ -123,4 +123,4 @@ def test_writes_go_one_at_a_time(database):
 
 
 def test_the_test_run_never_points_at_real_data():
-    assert not Path(os.environ["ACCOUNTABLE_DB"]).resolve().is_relative_to((db.ROOT / "data").resolve())
+    assert not Path(os.environ["ACCOUNTABLE_DB"]).resolve().is_relative_to((settings.ROOT / "data").resolve())

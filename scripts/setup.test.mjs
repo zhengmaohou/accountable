@@ -1,6 +1,19 @@
-import { describe, expect, it } from "vitest";
+import { createServer } from "node:http";
 
-import { LOCKFILE_MARGIN_MS, afterFailedInstall, commandFor, needsInstall, nodeProblem, uvProblem } from "./setup.mjs";
+import { afterEach, describe, expect, it } from "vitest";
+
+import {
+  LOCKFILE_MARGIN_MS,
+  afterFailedInstall,
+  answers,
+  commandFor,
+  localEnv,
+  needsInstall,
+  nodeProblem,
+  portIsFree,
+  statusOf,
+  uvProblem,
+} from "./setup.mjs";
 
 describe("nodeProblem", () => {
   it("accepts Node 24 and later", () => {
@@ -78,5 +91,51 @@ describe("commandFor", () => {
   it("runs commands directly elsewhere", () => {
     expect(commandFor("npm", ["install"], "darwin")).toEqual(["npm", ["install"]]);
     expect(commandFor("uv", ["sync"], "win32")).toEqual(["uv", ["sync"]]);
+  });
+});
+
+describe("localEnv", () => {
+  it("turns local mode on and leaves the team's settings out", () => {
+    const env = localEnv({
+      PATH: "/bin",
+      DATABASE_URL: "postgresql://invented.example/team",
+      SUPABASE_URL: "https://invented.example",
+      SUPABASE_PUBLISHABLE_KEY: "invented",
+    });
+    expect(env).toEqual({ PATH: "/bin", ACCOUNTABLE_LOCAL: "1" });
+  });
+});
+
+describe("checking on a server", () => {
+  let server;
+
+  function serveStatus(status) {
+    server = createServer((request, response) => response.writeHead(status).end());
+    return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(server.address().port)));
+  }
+
+  function close() {
+    server.closeAllConnections();
+    return new Promise((resolve) => server.close(resolve));
+  }
+
+  afterEach(close);
+
+  it.each([
+    [200, true],
+    [401, true],
+    [404, false],
+    [500, false],
+  ])("a reply of %i counts as an answer: %s", async (status, counts) => {
+    const port = await serveStatus(status);
+    expect(await answers(`http://127.0.0.1:${port}/`)).toBe(counts);
+  });
+
+  it("finds nothing there, and the port free, once a server has gone", async () => {
+    const port = await serveStatus(200);
+    expect(await portIsFree(port, "127.0.0.1")).toBe(false);
+    await close();
+    expect(await statusOf(`http://127.0.0.1:${port}/`)).toBeNull();
+    expect(await portIsFree(port, "127.0.0.1")).toBe(true);
   });
 });

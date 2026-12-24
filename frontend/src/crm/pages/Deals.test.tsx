@@ -22,6 +22,8 @@ function deal(id: number, name: string, extra: Partial<Deal>): Deal {
     expected_revenue: 50,
     close_date: "2999-01-01",
     position: 0,
+    created_at: "2026-10-01T14:00:00Z",
+    added_by: "Dana Brooks",
     ...extra,
   };
 }

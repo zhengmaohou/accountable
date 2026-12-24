@@ -17,6 +17,8 @@ function organization(id: number, name: string, extra: Partial<OrganizationRow> 
     open_deal_count: 0,
     open_value: 0,
     last_activity: null,
+    created_at: "2026-10-01T14:00:00Z",
+    added_by: "Dana Brooks",
     ...extra,
   };
 }

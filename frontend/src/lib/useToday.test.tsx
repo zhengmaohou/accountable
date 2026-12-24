@@ -1,16 +1,24 @@
 import { act, renderHook } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { setTeamTimeZone } from "./dates";
 import { useToday } from "./useToday";
 
-const BEFORE_MIDNIGHT = new Date(2026, 9, 31, 23, 58);
-const NEXT_MORNING = new Date(2026, 10, 1, 8, 0);
+// New York's midnight, whatever the browser's zone.
+const BEFORE_MIDNIGHT = new Date("2026-10-31T23:58:00-04:00");
+const NEXT_MORNING = new Date("2026-11-01T08:00:00-05:00");
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllEnvs();
 });
 
-describe("useToday", () => {
+describe.each(["Asia/Tokyo", "America/Los_Angeles"])("useToday, with the browser in %s", (zone) => {
+  beforeEach(() => {
+    vi.stubEnv("TZ", zone);
+    setTeamTimeZone("America/New_York");
+  });
+
   it("starts on today", () => {
     vi.useFakeTimers({ now: BEFORE_MIDNIGHT });
     const { result } = renderHook(() => useToday());
@@ -68,7 +76,7 @@ describe("useToday", () => {
   });
 
   it("doesn't redraw anything during the day", () => {
-    vi.useFakeTimers({ now: new Date(2026, 9, 31, 9, 0) });
+    vi.useFakeTimers({ now: new Date("2026-10-31T09:00:00-04:00") });
     let renders = 0;
     renderHook(() => {
       renders += 1;

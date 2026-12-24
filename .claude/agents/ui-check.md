@@ -34,7 +34,7 @@ Where the spec gives a reason for differing from the brand skill, such as dark M
 
 ## Steps
 
-1. Open the address you're given, or `http://localhost:5173`. If it doesn't answer, say the app isn't running and stop. You can't start it.
+1. Open the address you're given, or `http://localhost:5173`. If it doesn't answer, say the app isn't running and stop. You can't start it. If it shows the sign-in screen, check that screen first, then choose the made-up teammate Dana Brooks. If it asks for an email and password instead, it's running on the team's real data, so say so and stop.
 2. Set the window to 1440 by 900.
 3. Go through the pages you're asked for, or all of them:
    - Dashboard `/`
@@ -42,6 +42,9 @@ Where the spec gives a reason for differing from the brand skill, such as dark M
    - Contacts `/contacts`, and one contact
    - Deals `/deals`, and one deal
    - Pipeline `/pipeline`
+   - The user menu, open
+   - The search box in the top bar, with results showing. Type part of a name, but don't leave the page you're on.
+   - The sign-in screen, reached with Sign out in the menu
 
    Reach the record pages through a link in their table. If a table is empty, say so and move on.
 4. On each page:
@@ -49,7 +52,7 @@ Where the spec gives a reason for differing from the brand skill, such as dark M
    - Check the layout, fonts, colors, wording and money against the brand skill and the spec. Look for text that's cut off, overlapping or hard to read.
    - Confirm anything you doubt by reading its computed style. Don't judge a color or a font by eye alone.
    - Read the console messages and the network requests for errors.
-5. Check each page in light mode and in dark mode. The button beside the date switches, and the choice stays as you move around, so do every page in one mode and then every page in the other. Leave the app in light mode.
+5. Check each page in light mode and in dark mode. The theme is in the menu under your initials, at the far right of the top bar, and the choice stays as you move around, so do every page in one mode and then every page in the other. Leave the app signed in and in light mode.
 6. Close the browser.
 
 ## The report

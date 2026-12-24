@@ -133,6 +133,7 @@ Plain business English, short labels, no exclamation marks.
 | Theme choices | Light, Dark, System |
 | Search box | Search |
 | Search with no matches | No matches for "harbour". |
+| Search that failed | Couldn't search. Try again in a moment. |
 | Added by | Added by Dana Brooks, Oct 31, 2026 |
 | Added by, before sign-in | Added by: Not recorded |
 | Wrong email or password | That email and password don't match. |

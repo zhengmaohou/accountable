@@ -4,7 +4,7 @@
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 
-import { ROOT, runSync, start } from "./setup.mjs";
+import { ROOT, answers, localEnv, runSync, start } from "./setup.mjs";
 import { READY, stackFor } from "./test-plan.mjs";
 
 const WAIT_MS = 60_000;
@@ -28,7 +28,7 @@ for (let index = 0; index < workers; index += 1) {
   const stack = stackFor(index, process.env.ACCOUNTABLE_DB);
   mkdirSync(path.dirname(stack.database), { recursive: true });
   const env = {
-    ...process.env,
+    ...localEnv(),
     ACCOUNTABLE_DB: stack.database,
     ACCOUNTABLE_WEB_PORT: String(stack.webPort),
     ACCOUNTABLE_API_PORT: String(stack.apiPort),
@@ -59,17 +59,9 @@ for (const { child, url } of servers) {
   child.on("exit", () => stopEverything(`The test server for ${url} stopped. Is something else using that port?`));
 }
 
-async function isUp(url) {
-  try {
-    return (await fetch(url)).ok;
-  } catch {
-    return false;
-  }
-}
-
 async function waitFor(url) {
   const deadline = Date.now() + WAIT_MS;
-  while (!(await isUp(url))) {
+  while (!(await answers(url))) {
     if (Date.now() > deadline) stopEverything(`The test server for ${url} didn't start in time.`);
     await new Promise((resolve) => setTimeout(resolve, 25));
   }

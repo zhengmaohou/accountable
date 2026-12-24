@@ -12,11 +12,15 @@ down_revision = None
 branch_labels = None
 depends_on = None
 
+# Postgres's ordinary whole number stops at about 2.1 billion. SQLite's doesn't,
+# and it only numbers new rows by itself when the id is a plain INTEGER.
+BIG_NUMBER = sa.BigInteger().with_variant(sa.Integer(), "sqlite")
+
 
 def upgrade() -> None:
     op.create_table(
         "organizations",
-        sa.Column("id", sa.Integer(), nullable=False),
+        sa.Column("id", BIG_NUMBER, nullable=False),
         sa.Column("name", sa.Text(), nullable=False),
         sa.Column("website", sa.Text(), nullable=True),
         sa.Column("industry", sa.Text(), nullable=True),
@@ -27,12 +31,12 @@ def upgrade() -> None:
     )
     op.create_table(
         "contacts",
-        sa.Column("id", sa.Integer(), nullable=False),
+        sa.Column("id", BIG_NUMBER, nullable=False),
         sa.Column("name", sa.Text(), nullable=False),
         sa.Column("email", sa.Text(), nullable=True),
         sa.Column("phone", sa.Text(), nullable=True),
         sa.Column("job_title", sa.Text(), nullable=True),
-        sa.Column("organization_id", sa.Integer(), nullable=True),
+        sa.Column("organization_id", BIG_NUMBER, nullable=True),
         sa.Column("status", sa.Text(), nullable=False),
         sa.Column("created_at", sa.DateTime(), nullable=False),
         sa.Column("updated_at", sa.DateTime(), nullable=False),
@@ -49,12 +53,12 @@ def upgrade() -> None:
 
     op.create_table(
         "deals",
-        sa.Column("id", sa.Integer(), nullable=False),
+        sa.Column("id", BIG_NUMBER, nullable=False),
         sa.Column("name", sa.Text(), nullable=False),
-        sa.Column("organization_id", sa.Integer(), nullable=True),
-        sa.Column("main_contact_id", sa.Integer(), nullable=True),
+        sa.Column("organization_id", BIG_NUMBER, nullable=True),
+        sa.Column("main_contact_id", BIG_NUMBER, nullable=True),
         sa.Column("stage", sa.Text(), nullable=False),
-        sa.Column("value", sa.Integer(), nullable=False),
+        sa.Column("value", BIG_NUMBER, nullable=False),
         sa.Column("probability", sa.Integer(), nullable=False),
         sa.Column("close_date", sa.Date(), nullable=False),
         sa.Column("position", sa.Integer(), nullable=False),
@@ -78,10 +82,10 @@ def upgrade() -> None:
 
     op.create_table(
         "activities",
-        sa.Column("id", sa.Integer(), nullable=False),
+        sa.Column("id", BIG_NUMBER, nullable=False),
         sa.Column("type", sa.Text(), nullable=False),
-        sa.Column("contact_id", sa.Integer(), nullable=True),
-        sa.Column("deal_id", sa.Integer(), nullable=True),
+        sa.Column("contact_id", BIG_NUMBER, nullable=True),
+        sa.Column("deal_id", BIG_NUMBER, nullable=True),
         sa.Column("description", sa.Text(), nullable=False),
         sa.Column("occurred_at", sa.DateTime(), nullable=False),
         sa.Column("follow_up_date", sa.Date(), nullable=True),
@@ -107,8 +111,8 @@ def upgrade() -> None:
 
     op.create_table(
         "stage_changes",
-        sa.Column("id", sa.Integer(), nullable=False),
-        sa.Column("deal_id", sa.Integer(), nullable=False),
+        sa.Column("id", BIG_NUMBER, nullable=False),
+        sa.Column("deal_id", BIG_NUMBER, nullable=False),
         sa.Column("from_stage", sa.Text(), nullable=False),
         sa.Column("to_stage", sa.Text(), nullable=False),
         sa.Column("changed_at", sa.DateTime(), nullable=False),

@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { mockApi, renderApp, user } from "../test-utils";
@@ -14,6 +14,7 @@ function activity(id: number, extra: Partial<TimelineEntry> = {}): TimelineEntry
     description: `Activity ${id}`,
     follow_up_date: null,
     follow_up_done: false,
+    added_by: "Dana Brooks",
     about: { kind: "deal", id: 7, name: "Annual support" },
     ...extra,
   };
@@ -27,6 +28,7 @@ const STAGE_CHANGE: TimelineEntry = {
   description: "Moved from Proposal to Negotiation",
   follow_up_date: null,
   follow_up_done: false,
+  added_by: null,
   about: { kind: "deal", id: 7, name: "Annual support" },
 };
 
@@ -55,6 +57,11 @@ function show(routes: Record<string, unknown>) {
 
 const FIRST_PAGE = "GET /deals/7/timeline?limit=50&offset=0";
 
+/** Found by its text, because finding it by role checks every button and link on a long timeline. */
+function showMoreButton() {
+  return screen.getByText("Show more", { selector: "button" });
+}
+
 async function entryNamed(text: string) {
   const description = await screen.findByText(text);
   return description.closest("li")!;
@@ -73,6 +80,21 @@ describe("an entry", () => {
     show({ [FIRST_PAGE]: reply([activity(1, { about: { kind: "contact", id: 4, name: "Sam Carter" } })]) });
     const entry = within(await entryNamed("Activity 1"));
     expect(entry.getByRole("link", { name: "Sam Carter" }).getAttribute("href")).toBe("/contacts/4");
+  });
+
+  it("shows who added an activity", async () => {
+    show({ [FIRST_PAGE]: reply([activity(1)]) });
+    expect(within(await entryNamed("Activity 1")).getByText("Added by Dana Brooks")).toBeTruthy();
+  });
+
+  it("says when who added an activity isn't recorded", async () => {
+    show({ [FIRST_PAGE]: reply([activity(1, { added_by: null })]) });
+    expect(within(await entryNamed("Activity 1")).getByText("Added by: Not recorded")).toBeTruthy();
+  });
+
+  it("doesn't say who moved the deal on a stage change", async () => {
+    show({ [FIRST_PAGE]: reply([STAGE_CHANGE]) });
+    expect(within(await entryNamed("Moved from Proposal to Negotiation")).queryByText(/Added by/)).toBeNull();
   });
 
   it("shows any follow-up", async () => {
@@ -124,33 +146,33 @@ describe("the timeline", () => {
 
   it("shows more after 50 entries", async () => {
     const calls = show({
-      [FIRST_PAGE]: reply(entriesFrom(1, 50), 55),
-      "GET /deals/7/timeline?limit=50&offset=50": reply(entriesFrom(51, 5), 55),
+      [FIRST_PAGE]: reply(stageChangesFrom(1, 50), 55),
+      "GET /deals/7/timeline?limit=50&offset=50": reply(stageChangesFrom(51, 5), 55),
     });
-    await entryNamed("Activity 50");
-    await user().click(screen.getByRole("button", { name: "Show more" }));
+    await entryNamed("Moved 50");
+    await user().click(showMoreButton());
 
-    await entryNamed("Activity 55");
+    await entryNamed("Moved 55");
     expect(screen.getAllByTestId("timeline-entry")).toHaveLength(55);
-    expect(screen.queryByRole("button", { name: "Show more" })).toBeNull();
+    expect(screen.queryByText("Show more", { selector: "button" })).toBeNull();
     expect(calls.map((call) => call.path)).toContain("/deals/7/timeline?limit=50&offset=50");
   });
 
   it("only ever asks for one page at a time, so it stays within what the API allows", async () => {
     const calls = show({
-      [FIRST_PAGE]: reply(entriesFrom(1, 50), 75),
-      "GET /deals/7/timeline?limit=50&offset=50": reply(entriesFrom(51, 25), 75),
+      [FIRST_PAGE]: reply(stageChangesFrom(1, 50), 75),
+      "GET /deals/7/timeline?limit=50&offset=50": reply(stageChangesFrom(51, 25), 75),
     });
-    await entryNamed("Activity 50");
-    await user().click(screen.getByRole("button", { name: "Show more" }));
-    await entryNamed("Activity 75");
+    await entryNamed("Moved 50");
+    await user().click(showMoreButton());
+    await entryNamed("Moved 75");
     const limits = calls.map((call) => Number(new URLSearchParams(call.path.split("?")[1]).get("limit")));
     expect(Math.max(...limits)).toBe(50);
   });
 
-  it("can be read to the end however long it is", async () => {
-    // One more than the most the API gives in a reply.
-    const total = 501;
+  // Drawing hundreds of entries is slow here, so queries.test.tsx reads a timeline longer than one reply can hold.
+  it("can be read to the end, page after page", async () => {
+    const total = 151;
     const routes: Record<string, TimelineReply> = {};
     for (let offset = 0; offset < total; offset += 50) {
       routes[`GET /deals/7/timeline?limit=50&offset=${offset}`] = reply(
@@ -160,11 +182,8 @@ describe("the timeline", () => {
     }
     show(routes);
     await entryNamed("Moved 50");
-    // Found once, because finding it by role among hundreds of entries takes a tenth of a second each time.
-    // Pressed with fireEvent, because userEvent's fuller click, ten times over, would take longer than the rest.
-    const showMore = screen.getByRole("button", { name: "Show more" });
     for (let shown = 50; shown < total; shown += 50) {
-      fireEvent.click(showMore);
+      await user().click(showMoreButton());
       await waitFor(() => expect(screen.getAllByTestId("timeline-entry").length).toBeGreaterThan(shown));
     }
     expect(screen.getAllByTestId("timeline-entry")).toHaveLength(total);
@@ -174,19 +193,21 @@ describe("the timeline", () => {
   it("keeps what's showing if Show more fails, and can try again", async () => {
     let broken = true;
     show({
-      [FIRST_PAGE]: reply(entriesFrom(1, 50), 55),
+      [FIRST_PAGE]: reply(stageChangesFrom(1, 50), 55),
       "GET /deals/7/timeline?limit=50&offset=50": () =>
-        broken ? { status: 500, body: { detail: "Something went wrong." } } : { body: reply(entriesFrom(51, 5), 55) },
+        broken
+          ? { status: 500, body: { detail: "Something went wrong." } }
+          : { body: reply(stageChangesFrom(51, 5), 55) },
     });
-    await entryNamed("Activity 50");
-    await user().click(screen.getByRole("button", { name: "Show more" }));
+    await entryNamed("Moved 50");
+    await user().click(showMoreButton());
 
     expect(await screen.findByText("Couldn't load more.")).toBeTruthy();
     expect(screen.getAllByTestId("timeline-entry")).toHaveLength(50);
 
     broken = false;
-    await user().click(screen.getByRole("button", { name: "Show more" }));
-    await entryNamed("Activity 55");
+    await user().click(showMoreButton());
+    await entryNamed("Moved 55");
     expect(screen.queryByText("Couldn't load more.")).toBeNull();
   });
 
@@ -249,7 +270,7 @@ describe("the timeline", () => {
       "PATCH /activities/51": later,
     });
     await entryNamed("Activity 50");
-    await user().click(screen.getByRole("button", { name: "Show more" }));
+    await user().click(showMoreButton());
     const entry = within(await entryNamed("Activity 51"));
     await user().click(entry.getByRole("checkbox"));
     await waitFor(() => expect(calls.some((call) => call.method === "PATCH")).toBe(true));
@@ -306,7 +327,7 @@ describe("a change made in another window while a timeline is open", () => {
     await screen.findByText("Activity 1");
 
     added = true;
-    await user().click(screen.getByRole("button", { name: "Show more" }));
+    await user().click(showMoreButton());
 
     await screen.findByText("Activity 0");
     await screen.findByText("Activity 60");
@@ -325,7 +346,7 @@ describe("a change made in another window while a timeline is open", () => {
     await screen.findByText("Activity 1");
 
     removed = true;
-    await user().click(screen.getByRole("button", { name: "Show more" }));
+    await user().click(showMoreButton());
 
     await waitFor(() => expect(screen.queryByText("Activity 1")).toBeNull());
     expect(screen.getByText("Activity 51")).toBeTruthy();
@@ -339,12 +360,12 @@ describe("a timeline left open past midnight", () => {
   });
 
   it("marks a follow-up overdue once the day it was due has ended", async () => {
-    vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 9, 31, 23, 59) });
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-10-31T23:59:00-04:00") });
     show({ [FIRST_PAGE]: reply([activity(1, { follow_up_date: "2026-10-31" })]) });
     await screen.findByText("Activity 1");
     expect(screen.queryByText("Overdue")).toBeNull();
 
-    vi.setSystemTime(new Date(2026, 10, 1, 0, 1));
+    vi.setSystemTime(new Date("2026-11-01T00:01:00-04:00"));
     act(() => {
       window.dispatchEvent(new Event("focus"));
     });

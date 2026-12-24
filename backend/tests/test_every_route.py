@@ -7,6 +7,7 @@ from accountable import db
 from accountable.crm import schemas
 from accountable.crm.routers import dashboard
 from accountable.main import app
+from conftest import DANA, signed_in_as
 from fastapi.testclient import TestClient
 
 LOCAL = "http://localhost"
@@ -29,13 +30,40 @@ def with_id(path: str, value: object) -> str:
 
 @pytest.fixture
 def client(api) -> TestClient:
-    """Answers the way the real server does, so a crash shows up as a 500 reply."""
-    return TestClient(app, base_url=LOCAL, raise_server_exceptions=False)
+    """Signed in. Answers the way the real server does, so a crash shows up as a 500 reply."""
+    return TestClient(app, base_url=LOCAL, headers=signed_in_as(DANA), raise_server_exceptions=False)
+
+
+@pytest.fixture
+def no_database(monkeypatch) -> None:
+    """Any read or write is a crash, so a refusal that comes back proves there wasn't one."""
+
+    def fail():
+        raise RuntimeError("a signed-out request reached the database")
+
+    monkeypatch.setattr(db, "reading", fail)
+    monkeypatch.setattr(db, "writing", fail)
 
 
 def test_the_routes_were_found():
     assert ("POST", "/api/deals/{deal_id}/move") in ROUTES
+    assert ("GET", "/api/me") in ROUTES
     assert len(RECORD_ROUTES) > 15
+
+
+@pytest.mark.parametrize("method, path", ROUTES)
+@pytest.mark.parametrize("authorization", [None, "Bearer", "Bearer someone-else", f"Basic {DANA.id}"])
+def test_every_route_refuses_without_a_sign_in(signed_out_api, no_database, method, path, authorization):
+    headers = {"Authorization": authorization} if authorization else {}
+    target = with_id(path, 1) if "{" in path else path
+    reply = signed_out_api.request(method, target, json={}, headers=headers)
+    assert reply.status_code == 401
+    assert reply.json() == {"detail": "Sign in to use Accountable."}
+
+
+@pytest.mark.parametrize("method, path", RECORD_ROUTES)
+def test_a_missing_sign_in_is_refused_before_anything_else_is_checked(signed_out_api, no_database, method, path):
+    assert signed_out_api.request(method, with_id(path, "abc"), json={"stage": "nonsense"}).status_code == 401
 
 
 @pytest.mark.parametrize("method, path", RECORD_ROUTES)
@@ -84,7 +112,7 @@ def test_no_route_agrees_to_a_cross_origin_request(client, method, path):
 @pytest.mark.parametrize("method, path", ROUTES)
 def test_a_wrong_host_is_refused_everywhere(api, method, path):
     target = with_id(path, 1) if "{" in path else path
-    reply = TestClient(app, base_url="http://evil.example").request(
+    reply = TestClient(app, base_url="http://evil.example", headers=signed_in_as(DANA)).request(
         method, target, json={}, headers={"content-type": "application/json"}
     )
     assert reply.status_code == 400

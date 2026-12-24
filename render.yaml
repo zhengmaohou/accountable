@@ -1,0 +1,27 @@
+# The team's copy of Accountable on Render: one free web service, for the pages and the API.
+# docs/STATUS.md says how to set it up.
+
+services:
+  - type: web
+    name: accountable
+    # Render's native runtimes all include Node, and uv comes with a uv.lock.
+    runtime: python
+    plan: free
+    # Oregon, because the Supabase project is in us-west-2, which is there too.
+    # Render can't change the region after the service is created.
+    region: oregon
+    buildCommand: node scripts/start.mjs build
+    startCommand: node scripts/start.mjs serve
+    healthCheckPath: /
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.16
+      - key: NODE_VERSION
+        value: 26.15.1
+      # Render asks for these three when the service is created. Never write their values here.
+      - key: DATABASE_URL
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_PUBLISHABLE_KEY
+        sync: false
