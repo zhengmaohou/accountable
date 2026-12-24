@@ -73,6 +73,7 @@ Part of the [Accountable spec](../spec.md). Its index says which file holds each
 - Every test fails on any console error it didn't name in advance, and on any request to an address outside the computer. Both checks cover every tab the test opens. The second one proves the offline requirement. Tests that expect a failed request, such as the 404 behind N4, name the exact message.
 - Drags use `page.mouse` with several small moves, because dnd-kit needs to see the pointer travel.
 - The board shows a move before it's saved, so a test that reloads, leaves the page or reads the server after a move first waits for the server to have it.
+- Tests fill and empty their database by running Python. If that fails, the error gives the exit code and everything it printed, including where Python was if it crashed.
 - A stress run fills a test database to the limits in Q1 and checks the timings, taking the median of five readings. It runs last and alone, because timings need a quiet machine.
 - On Windows, tests stop a copy of the app by ending all its processes, because Windows can't send it a signal. They wait for the app to exit, and ignore an error from `taskkill` itself, because some of the processes can end first. The Ctrl+C test is skipped there.
 - Tests reach the app at 127.0.0.1, so a slow lookup of the name `localhost` can't stall them, and Chrome runs with `--disable-gpu`, because browsers compiling shaders side by side can hang on macOS.

@@ -52,12 +52,20 @@ export async function signOut(page: Page) {
   await expect(page.getByRole("heading", { level: 1, name: "Sign in" })).toBeVisible();
 }
 
-function database(command: "seed" | "empty") {
-  execFileSync("uv", ["run", "--no-sync", "python", "-m", "accountable.cli", command, "--yes"], {
+/** Now and then one of these has died without a word, so a failure says all it can about how it ended. */
+function runPython(...args: string[]) {
+  const { status, signal, error, stdout, stderr } = spawnSync("uv", ["run", "--no-sync", "python", ...args], {
     cwd: ROOT,
-    env: stackEnv,
-    stdio: "pipe",
+    env: { ...stackEnv, PYTHONFAULTHANDLER: "1" }, // Python then says where it was if it crashes.
+    encoding: "utf8",
   });
+  if (status === 0) return;
+  const ending = error?.message ?? signal ?? `exit code ${status}`;
+  throw new Error(`python ${args.join(" ")} failed with ${ending}. Its output:\n${stdout}${stderr}`);
+}
+
+function database(command: "seed" | "empty") {
+  runPython("-m", "accountable.cli", command, "--yes");
 }
 
 /** Puts the test database back to the sample data. */
@@ -335,11 +343,7 @@ export async function holdDatabaseWrites() {
 }
 
 export function fillToLimits() {
-  execFileSync("uv", ["run", "--no-sync", "python", "backend/tests/limits_data.py"], {
-    cwd: ROOT,
-    env: stackEnv,
-    stdio: "pipe",
-  });
+  runPython("backend/tests/limits_data.py");
 }
 
 /** Picks up a card and holds it over a spot, leaving the mouse button down. */
