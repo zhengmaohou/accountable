@@ -164,6 +164,17 @@ export async function cardOrder(page: Page, stage: string) {
     .evaluateAll((cards) => cards.map((item) => item.getAttribute("data-deal")));
 }
 
+/** Waits for the server to have a column in this order, because the board shows a move before it's saved. */
+export async function waitForSavedOrder(request: APIRequestContext, stage: string, names: (string | null)[]) {
+  type SavedDeal = { name: string; stage: string; position: number };
+  const savedOrder = async () => {
+    const deals: SavedDeal[] = await (await request.get(`${API}/deals`)).json();
+    const inColumn = deals.filter((deal) => deal.stage === stage).sort((a, b) => a.position - b.position);
+    return inColumn.map((deal) => deal.name);
+  };
+  await expect.poll(savedOrder).toEqual(names);
+}
+
 type Spot = { x: number; y: number };
 
 /** Drags with several small moves, because dnd-kit needs to see the pointer travel. */

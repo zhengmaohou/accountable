@@ -16,6 +16,7 @@ import {
   holdOver,
   isoDay,
   pressKeys,
+  waitForSavedOrder,
 } from "./helpers";
 
 test.beforeEach(emptyDatabase);
@@ -63,6 +64,7 @@ test("dragging to another column changes the stage and probability, and the Deal
   await expect(column(page, "negotiation").locator('[data-deal="Moving deal"]')).toContainText("70%");
   await expect(column(page, "new").locator("[data-deal]")).toHaveCount(0);
 
+  await waitForSavedOrder(request, "negotiation", ["Moving deal"]);
   await page.goto("/deals?q=moving");
   const row = page.getByRole("row", { name: /Moving deal/ });
   await expect(row).toContainText("Negotiation");
@@ -89,7 +91,7 @@ test("a card dropped at the top, middle or bottom of a column stays there after 
   await dropAtEnd(page, "Bottom", "proposal");
   await expect.poll(() => cardOrder(page, "proposal")).toEqual(["Top", "A", "Middle", "B", "C", "Bottom"]);
 
-  await page.waitForLoadState("networkidle");
+  await waitForSavedOrder(request, "proposal", ["Top", "A", "Middle", "B", "C", "Bottom"]);
   await page.reload();
   await expect(card(page, "A")).toBeVisible();
   expect(await cardOrder(page, "proposal")).toEqual(["Top", "A", "Middle", "B", "C", "Bottom"]);
@@ -106,7 +108,7 @@ test("a card moved higher or lower in its own column stays there, with no entry"
   await dropAtEnd(page, "A", "proposal");
   await expect.poll(() => cardOrder(page, "proposal")).toEqual(["C", "B", "A"]);
 
-  await page.waitForLoadState("networkidle");
+  await waitForSavedOrder(request, "proposal", ["C", "B", "A"]);
   await page.reload();
   await expect(card(page, "A")).toBeVisible();
   expect(await cardOrder(page, "proposal")).toEqual(["C", "B", "A"]);
@@ -614,7 +616,7 @@ test("a deal dragged back from Won follows the rules, and its contact stays a cu
   await dropAtEnd(page, "Reopened", "qualified");
   await expect(column(page, "qualified").locator('[data-deal="Reopened"]')).toContainText("20%");
 
-  await page.waitForLoadState("networkidle");
+  await waitForSavedOrder(request, "qualified", ["Reopened"]);
   const saved = await (await request.get(`${API}/deals/${deal.id}`)).json();
   expect(saved.stage).toBe("qualified");
   expect(saved.close_date).toBe(isoDay(0));
@@ -666,7 +668,7 @@ test("with the keyboard, Space picks up, arrows move within and across columns, 
   await pressKeys(page, "Space", "ArrowRight", "Space");
   await expect(column(page, "proposal").locator('[data-deal="Keyed"]')).toContainText("40%");
 
-  await page.waitForLoadState("networkidle");
+  await waitForSavedOrder(request, "proposal", await cardOrder(page, "proposal"));
   await page.reload();
   await expect(column(page, "proposal").locator('[data-deal="Keyed"]')).toBeVisible();
 });

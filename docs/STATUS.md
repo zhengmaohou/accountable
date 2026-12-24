@@ -18,6 +18,8 @@ The build changed or added to the spec in these places:
 
 On Windows, an end-to-end test that restarts the app failed now and then, because `taskkill` gives an error when a process ends by itself just before it gets there. The tests now go by whether the app has stopped.
 
+A Pipeline test also failed now and then, because it could reload the page before the last move was saved. The five tests with that gap now wait for the server to have the move.
+
 The `reviewer` agent went over the whole branch and found one important problem and five smaller ones. Fixed, each with a test:
 
 - **Search:** the list could open after you'd left the box, if the results came late.
@@ -29,7 +31,7 @@ The `ui-check` agent then went over every page, in light and dark mode, and foun
 
 Supabase's own check of the live database, on December 23, 2026, found row-level security off on all seven of Accountable's tables. Its public roles had no access to them, so nothing was exposed. `0004_row_level_security.py` turns it on as a second barrier (`security.md`). It hasn't run on the live database yet: the next `npm start` or deploy runs it. After that, check it in the by-hand check.
 
-The sixth finding from the review is the owner's to decide: `.vscode/settings.json` isn't in git yet, and `.gitignore` allows it, so `git add -A` would commit it.
+The sixth finding from the review was `.vscode/settings.json`, one person's editor settings, which had been committed on this branch. Fixed: it's out of git, and `.gitignore` no longer makes an exception for it.
 
 ## Spec split by area
 
@@ -222,7 +224,7 @@ A third review of the `mvp` branch against `main` using `docs/REVIEW.md` found t
 ### Nits
 
 1. **Clear search also clears the filter:** with a status or stage filter on, it drops the filter as well as the search, though T7 only mentions the search. A test asserts this for the won list, so it's deliberate, but the spec doesn't say so. Fixed: T7 now says so.
-2. **SQLite handling outside `db.py`:** `crm/timeline.py` works around SQLite returning union columns as text, and the plan keeps SQLite-specific code in `db.py`. It's harmless today. Still open.
+2. **SQLite handling outside `db.py`:** `crm/timeline.py` works around SQLite returning union columns as text, and the plan keeps SQLite-specific code in `db.py`. It was harmless. Fixed on `multi-user`: the query now gives those columns their types, so the workaround is gone.
 
 `npm test` now runs 1,368 tests.
 
