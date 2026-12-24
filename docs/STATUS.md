@@ -6,7 +6,7 @@ The `multi-user` branch follows `docs/changes/multi-user/plan.md`, in three phas
 
 - **Phase 1, sign-in and the database:** done, and `npm run check` passes with 2,271 tests. Everyone signs in, each record says who added it, and the same code runs on SQLite and Postgres. The owner went through the plan's by-hand check with `npm start` against Supabase on December 23, 2026, and it all worked.
 - **Phase 2, search:** done, and `npm run check` passes with 2,348 tests. The box in the top bar finds organizations, contacts and deals by name from every screen. At the Q1 limits its results arrive about 50ms after a pause in typing, against a limit of 200ms. It has only run on SQLite so far. Searching against Supabase is part of the by-hand check after phase 3.
-- **Phase 3, the user menu:** built and reviewed, and `npm run check` passes with 2,380 tests. The menu under your initials holds your name and email, the theme and Sign out, and replaces the moon button. System follows the device. Still to do, with the owner: the plan's by-hand check with `npm start`, now with searching and signing out, then the deploy to Render and the same check there.
+- **Phase 3, the user menu:** built and reviewed, and `npm run check` passes with 2,388 tests. The menu under your initials holds your name and email, the theme and Sign out, and replaces the moon button. System follows the device. Still to do, with the owner: the plan's by-hand check with `npm start`, now with searching and signing out, then the deploy to Render and the same check there.
 
 The build changed or added to the spec in these places:
 
@@ -25,7 +25,11 @@ The `reviewer` agent went over the whole branch and found one important problem 
 - **Settings:** the build now refuses a key that isn't the publishable one.
 - **Postgres:** the test that writes each query out for Postgres now covers every route.
 
-The sixth is the owner's to decide: `.vscode/settings.json` isn't in git yet, and `.gitignore` allows it, so `git add -A` would commit it.
+The `ui-check` agent then went over every page, in light and dark mode, and found one minor problem, which was there before this branch: long email addresses in the Contacts table were cut off with no way to read the rest. Cut-off text in every table now shows in full in a tooltip (`records.md`, T11).
+
+Supabase's own check of the live database, on December 23, 2026, found row-level security off on all seven of Accountable's tables. Its public roles had no access to them, so nothing was exposed. `0004_row_level_security.py` turns it on as a second barrier (`security.md`). It hasn't run on the live database yet: the next `npm start` or deploy runs it. After that, check it in the by-hand check.
+
+The sixth finding from the review is the owner's to decide: `.vscode/settings.json` isn't in git yet, and `.gitignore` allows it, so `git add -A` would commit it.
 
 ## Spec split by area
 

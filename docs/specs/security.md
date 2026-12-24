@@ -23,6 +23,7 @@ On Render, anyone can reach Accountable's address, so signing in is what protect
 
 - Only the backend connects to the database. `DATABASE_URL` holds its password, so it stays in `.env` and in Render's settings, and never reaches the browser, a log or an error message. The connection is always encrypted.
 - Supabase can also serve tables over the web by itself, through its Data API, to anyone with the publishable key. Accountable doesn't use that. Its tables live in a schema of their own, `accountable`, which the Data API doesn't cover unless someone adds it, and setup turns the Data API off as well.
+- Every table on Supabase, Alembic's own included, has row-level security on and no policies. Supabase's public roles have no access to the tables anyway. If someone gave them some by mistake, they would still see no rows and couldn't add any. The backend isn't held back, because it connects as the role that owns the tables. A new table needs its own migration step for this, and a test fails without it.
 - `.gitignore` keeps `.env` and the local database file out of git, and `render.yaml` names the settings without their values.
 
 ## Requests

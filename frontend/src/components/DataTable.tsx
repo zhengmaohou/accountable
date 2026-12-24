@@ -359,6 +359,7 @@ export function DataTable<T extends RowData>({
                     return (
                       <td
                         key={cell.id}
+                        title={typeof shown === "string" ? shown : undefined}
                         className={`truncate px-2.5 first:rounded-l-[10px] ${column.numeric ? "num text-right text-[13px]" : ""}`}
                       >
                         {index === 0 ? (

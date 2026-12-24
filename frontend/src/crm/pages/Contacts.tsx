@@ -44,7 +44,11 @@ export function Contacts() {
         value: (row) => row.phone,
         searchable: true,
         width: "w-[150px]",
-        cell: (row) => <span className="num text-[13px]">{row.phone}</span>,
+        cell: (row) => (
+          <span title={row.phone ?? undefined} className="num text-[13px]">
+            {row.phone}
+          </span>
+        ),
       },
       {
         id: "status",

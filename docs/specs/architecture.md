@@ -98,7 +98,7 @@ Accountable will grow from a sales CRM into a Business OS, including ERP, so the
 
 - **`crm/` holds everything specific to the sales CRM, on both sides.** A later business area gets a folder beside it with its own tables, routers and pages.
 - **The top level holds only what every area needs.** Signing in, people and the settings are there for that reason. `crm/` can import them and `db.py`, but none of them imports `crm/`, so `main.py` passes `db.py` the function that fills a new database, and `App.tsx` passes the top bar its search box. Only `main.py`, `cli.py` and the migrations name `crm/`.
-- **One database setup.** All tables share one `metadata` and one migration history, and code for only one kind of database stays in `db.py` or a migration. There's no raw SQL, check constraints included.
+- **One database setup.** All tables share one `metadata` and one migration history, and code for only one kind of database stays in `db.py` or a migration. There's no raw SQL, check constraints included. The one exception is `0004_row_level_security.py`, because neither Alembic nor SQLAlchemy has an operation for row-level security.
 - **A router file holds its routes and their queries.** The dashboard's figures and funnel live in its router. A module outside `routers/` exists only because several files use it.
 - **`components/` and `lib/` hold only what any area could use.** Anything that knows about deals or contacts goes in `crm/`.
 - **Only `lib/api.ts` talks to the backend, and only `lib/signIn.ts` talks to Supabase,** so every reply gets the same error handling and every request carries the sign-in.

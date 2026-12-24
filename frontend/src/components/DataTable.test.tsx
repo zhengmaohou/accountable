@@ -395,6 +395,15 @@ describe("changes that land before the table has redrawn", () => {
   });
 });
 
+describe("text that doesn't fit", () => {
+  const LONG = "Llanfairpwllgwyngyllgogerychwyrndrobwllllantysiliogogogoch";
+
+  it.each(["name", "city"])("shows in full in a tooltip on a %s", (column) => {
+    show([{ ...ROWS[0], [column]: LONG }]);
+    expect(screen.getByTitle(LONG).textContent).toBe(LONG);
+  });
+});
+
 describe("empty and loading", () => {
   it("invites the first record", async () => {
     const { onAdd } = show([]);

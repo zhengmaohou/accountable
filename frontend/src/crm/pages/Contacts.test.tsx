@@ -91,6 +91,12 @@ describe("the contacts table", () => {
     expect(sam.getByText("Oct 30, 2026")).toBeTruthy();
   });
 
+  it("shows a long phone number in full in a tooltip, in case it's cut off", async () => {
+    const phone = "(212) 555-0101 extension 4321";
+    await showContacts([contact(14, "Cy Dunn", { phone })]);
+    expect((await screen.findByTitle(phone)).textContent).toBe(phone);
+  });
+
   it("shows None for a contact with no organization", async () => {
     await showContacts();
     expect((await rowOf("Ana Lima")).getByText("None")).toBeTruthy();

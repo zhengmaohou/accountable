@@ -89,6 +89,12 @@ def test_ids_links_and_values_are_64_bit(migrations):
     assert found["deals"]["value"] == "BIGINT"
 
 
+def test_every_table_has_row_level_security_on(migrations):
+    """A new table needs its own migration step, or this fails."""
+    secured = re.findall(r"ALTER TABLE (\w+) ENABLE ROW LEVEL SECURITY", migrations)
+    assert sorted(secured) == sorted([*db.metadata.tables, "alembic_version"])
+
+
 def test_the_tables_as_declared_match_what_the_migrations_build(migrations):
     for name, table in db.metadata.tables.items():
         declared = str(CreateTable(table).compile(dialect=psycopg_dialect()))

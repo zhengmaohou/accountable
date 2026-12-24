@@ -91,6 +91,12 @@ describe("the organizations table", () => {
     expect(website.getAttribute("target")).toBe("_blank");
   });
 
+  it("shows the website's full address in a tooltip, in case it's cut off", async () => {
+    await showOrganizations();
+    const harbor = await rowOf("Harbor & Pine");
+    expect(harbor.getByRole("link", { name: "harbor.example" }).title).toBe("https://harbor.example");
+  });
+
   it("opens the website, not the organization, when the website is clicked", async () => {
     await showOrganizations();
     const harbor = await rowOf("Harbor & Pine");

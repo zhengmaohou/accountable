@@ -14,6 +14,7 @@ Part of the [Accountable spec](../spec.md). Its index says which file holds each
 - **T8.** A late deal shows a Late chip beside its close date in the Deals table.
 - **T9.** Last activity is the date of the newest entry on that record's timeline.
 - **T10.** The dashboard's won figures link to Deals showing Won deals only. Deals has no stage filter of its own, so this view only shows after following those links, with a button to show every stage.
+- **T11.** Text that doesn't fit its column is cut off with an ellipsis, with the full text in the browser's own tooltip, as on the pipeline's cards. A website's tooltip is its full address.
 
 | Table | Columns | Default sort |
 |---|---|---|

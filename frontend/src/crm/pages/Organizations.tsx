@@ -26,6 +26,7 @@ export function Organizations() {
           row.website && (
             <a
               href={row.website}
+              title={row.website}
               target="_blank"
               rel="noreferrer"
               className="link"

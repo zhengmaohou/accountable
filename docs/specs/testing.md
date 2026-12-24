@@ -26,7 +26,7 @@ Part of the [Accountable spec](../spec.md). Its index says which file holds each
 - All three timelines, with no duplicates
 - Sample data meets every line of M3, including when seeded on the 1st of a month
 - An emptied database stays empty after a restart
-- Migrations build the same tables as `tables.py`
+- Migrations build the same tables as `tables.py`, and turn on row-level security for every one on Postgres
 - Every route the app has gets the security and bad-input checks, taken from the app's own list of routes, and refuses a request with no sign-in
 - Tokens: a good one, and ones that are out of date, altered, signed with another key or a weaker method, anonymous, or from another project
 - Local mode ignores the Supabase settings and won't start on Render, and outside it the made-up teammates are refused and a missing setting stops the start
@@ -86,6 +86,7 @@ Part of the [Accountable spec](../spec.md). Its index says which file holds each
 | The team's time zone | Today | `backend/tests/test_time_zone.py`, `frontend/src/lib/dates.test.ts` |
 | The built app | C8 | `backend/tests/test_pages.py`, then by hand, below |
 | Tables, forms, delete, reset, empty | T1 to T9, F1 to F9, D1 to D3, C3 to C6 | `e2e/records.spec.ts`, `e2e/data.spec.ts` |
+| Tooltips on cut-off table text | T11 | `frontend/src/components/DataTable.test.tsx`, `frontend/src/crm/pages/Contacts.test.tsx`, `frontend/src/crm/pages/Organizations.test.tsx` |
 | Filter and record pages | T6, R1 to R5 | `e2e/records.spec.ts` |
 | Pipeline | P1 to P9, S1 to S6 | `e2e/pipeline.spec.ts` |
 | Activities and timelines | A1 to A5, S2, H6 | `e2e/activities.spec.ts` |
@@ -95,7 +96,7 @@ Part of the [Accountable spec](../spec.md). Its index says which file holds each
 | Look and brand | Visual design, L5 | By hand, against the design reference and the dark mode screenshots |
 | Layout, console, keyboard, Chrome | N3, Q2, Q3, Q4 | `e2e/quality.spec.ts` |
 | Speed at the limits | Q1 | `e2e/stress.spec.ts` |
-| Keeping data safe | Security | `e2e/security.spec.ts`, `backend/tests/test_every_route.py`, `backend/tests/test_security.py` |
+| Keeping data safe | Security | `e2e/security.spec.ts`, `backend/tests/test_every_route.py`, `backend/tests/test_security.py`, `backend/tests/test_postgres.py` |
 | When things go wrong | N4, N6, F10, F11, D1, P4 | `e2e/failures.spec.ts`, `frontend/src/crm/forms/forms.test.tsx`, `frontend/src/crm/queries.test.tsx` |
 | Layout rules | Layout rules | `backend/tests/test_layout.py`, `frontend/src/layout.test.ts` |
 

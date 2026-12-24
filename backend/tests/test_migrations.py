@@ -164,7 +164,7 @@ def newest_ids() -> dict[str, int]:
     return {name: rows[-1]["id"] for name, rows in everything().items()}
 
 
-@pytest.fixture(params=["0001", "0002"])
+@pytest.fixture(params=["0001", "0002", "0003"])
 def older_database(request, tmp_path, monkeypatch):
     """A database from an earlier version, with every kind of link in it."""
     path = tmp_path / "older.db"
