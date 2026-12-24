@@ -122,6 +122,8 @@ test("the theme can be changed on every screen", async ({ page, request, expectC
 
 test("switching keeps what's on screen", async ({ page }) => {
   await page.goto("/organizations");
+  // The rows load after the page does, and it's too short to scroll without them.
+  await expect(page.locator("tbody tr").first()).toBeVisible();
   await page.getByRole("searchbox", { name: "Search organizations" }).fill("e");
   await expect(page).toHaveURL(/q=e/);
   const address = page.url();

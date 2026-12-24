@@ -20,6 +20,8 @@ On Windows, an end-to-end test that restarts the app failed now and then, becaus
 
 A Pipeline test also failed now and then, because it could reload the page before the last move was saved. The five tests with that gap now wait for the server to have the move.
 
+One in `e2e/mode.spec.ts`, "switching keeps what's on screen", failed now and then on a busy computer, because it could scroll before the rows had loaded, when the page was too short to move. It now waits for the rows. Delaying them by a second made the old version fail the same way.
+
 The `reviewer` agent went over the whole branch and found one important problem and five smaller ones. Fixed, each with a test:
 
 - **Search:** the list could open after you'd left the box, if the results came late.
@@ -122,7 +124,7 @@ It was first run on `dark-mode`, before that branch's review fixes, using the re
 
 The second run was on `multi-user`, after its review fixes. Going back through every session showed that some mistakes had been met as new each time, because they were only mentioned in a reply. What it changed:
 
-- **Tests that fail, then pass:** `AGENTS.md` now says to find the cause, or write the failure down in `docs/IMPROVE.md`, which has a new list for them. The command that resets the test database has died without a message four times since `dark-mode`, and nobody had noted it. The cause still isn't known, but its error now says how it ended.
+- **Tests that fail, then pass:** `AGENTS.md` now says to find the cause, or write the failure down in `docs/IMPROVE.md`, which has a new list for them. The command that resets the test database has died without a message four times since `dark-mode`, and nobody had noted it. Its error now says how it ended, which led to the likely cause: Windows' system-information service, which the command no longer asks. `docs/IMPROVE.md` has the details.
 - **STATUS.md out of date:** it still called three things open that were settled. `AGENTS.md` now says to correct what a piece of work settles.
 - **Commands the hooks stop:** agents kept writing docs that mention `.env` with shell commands, which the hook stops, and the reviewer kept trying commands its hook doesn't allow. `AGENTS.md` and the reviewer's instructions now say what to use instead.
 - **Tests left out of reviews:** both reviews of this branch left some or all of the tests unread. `docs/REVIEW.md` now asks for them.

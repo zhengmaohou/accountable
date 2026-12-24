@@ -52,20 +52,30 @@ export async function signOut(page: Page) {
   await expect(page.getByRole("heading", { level: 1, name: "Sign in" })).toBeVisible();
 }
 
-/** Now and then one of these has died without a word, so a failure says all it can about how it ended. */
-function runPython(...args: string[]) {
-  const { status, signal, error, stdout, stderr } = spawnSync("uv", ["run", "--no-sync", "python", ...args], {
+// SQLAlchemy asks for the processor as it loads. On Windows, Python gets that from a
+// system service that has crashed it on a busy computer, so this answers instead.
+const RUN_MODULE = `
+import os, platform, runpy, sys
+if sys.platform == "win32":
+    platform.machine = lambda: os.environ["PROCESSOR_ARCHITECTURE"]
+runpy.run_module(sys.argv.pop(1), run_name="__main__", alter_sys=True)
+`;
+
+/** A failure here can come without a word, so the error says all it can about how it ended. */
+function runPython(module: string, ...args: string[]) {
+  const command = ["run", "--no-sync", "python", "-c", RUN_MODULE, module, ...args];
+  const { status, signal, error, stdout, stderr } = spawnSync("uv", command, {
     cwd: ROOT,
     env: { ...stackEnv, PYTHONFAULTHANDLER: "1" }, // Python then says where it was if it crashes.
     encoding: "utf8",
   });
   if (status === 0) return;
   const ending = error?.message ?? signal ?? `exit code ${status}`;
-  throw new Error(`python ${args.join(" ")} failed with ${ending}. Its output:\n${stdout}${stderr}`);
+  throw new Error(`python -m ${[module, ...args].join(" ")} failed with ${ending}. Its output:\n${stdout}${stderr}`);
 }
 
 function database(command: "seed" | "empty") {
-  runPython("-m", "accountable.cli", command, "--yes");
+  runPython("accountable.cli", command, "--yes");
 }
 
 /** Puts the test database back to the sample data. */
@@ -343,7 +353,7 @@ export async function holdDatabaseWrites() {
 }
 
 export function fillToLimits() {
-  runPython("backend/tests/limits_data.py");
+  runPython("backend.tests.limits_data");
 }
 
 /** Picks up a card and holds it over a spot, leaving the mouse button down. */

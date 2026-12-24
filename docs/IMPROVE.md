@@ -18,10 +18,15 @@ Run this at Deploy, after the review fixes and before the merge. It changes only
 
 Tests that failed and then passed, with no cause found. Add the date and the error each time one comes back, and take it out once it's fixed.
 
-- **The test database's reset dies without a message:** `python -m accountable.cli`, run by `e2e/helpers.ts` with `seed` or `empty`, fails before the test opens a page, so it can fail any end-to-end test. Seen on Windows only: twice on December 22, 2026, then on December 23 and 24.
+- **The test database's reset dies without a message:** `python -m accountable.cli`, run by `e2e/helpers.ts` with `seed` or `empty`, fails before the test opens a page, so it can fail any end-to-end test. Seen on Windows only: twice on December 22, 2026, then on December 23 and three times on December 24.
   - Ruled out: a Python exception, such as a locked database, because that would print a traceback. Running the command on its own 502, 90 and 156 times never failed, so it seems to need the load of the full run.
-  - Best lead: Windows logged python.exe crashing in ntdll.dll (0xc0000005) at 6:49 PM on December 22, during the first failed run. It logged nothing for the one on December 24.
-  - Next time: the error now gives the exit code, and Python's own account of a crash. Start from those.
+  - Where it dies: in `platform.machine()`, which SQLAlchemy calls as it's imported, before any of our code runs. On Windows, Python 3.12 answers that by asking WMI, the Windows service that describes the computer. The two latest crashes both point there. One ended with 3221226505 (0xc0000409), and Windows logged it in `fastprox.dll`, which is part of WMI. The other ended with 3221225477 (0xc0000005), and Python's own report showed it in `platform.machine()`, in the fallback it uses when WMI doesn't answer.
+  - Likely cause: a WMI call that's too slow when the computer is busy. Python fixed one crash of this kind (python/cpython issue 125315), but we're on 3.12.16 and still see it. Not proven, because it hasn't been made to happen on purpose.
+  - Tried on December 24, 2026: `runPython` in `e2e/helpers.ts` now answers `platform.machine()` itself on Windows, so a reset no longer asks WMI at all. It asked twice before. The crash couldn't be made to happen on purpose, in 2,875 runs under load, so only time will show that it's gone. Take this entry out if it stays away.
+  - If it comes back: the error still gives the exit code and Python's own report. The app and the test servers still ask WMI as they start on Windows, and could crash the same way.
+- **The start script didn't stop for a taken port:** `start.spec.ts`, "a taken port stops the start with a plain message", ran past its 120 seconds on December 24, 2026. That run's end-to-end tests took 285 seconds, not the usual 160 or so, so the computer was busier than usual.
+  - Ruled out: the crash above, because `scripts/dev.mjs` checks the port before it starts Python.
+  - Next time: the test doesn't say how far the script got. Before the port check it runs `uv sync`, so have the failure print the script's output first.
 
 ## Seen once
 
