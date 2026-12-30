@@ -451,8 +451,8 @@ Done on the `prepare` branch, first, before the shared code for quotes, invoices
 
 Left as they are, each for a reason:
 
-- **Two runs' end-to-end tests at the same moment** each see the same free memory, so together they can still run short. The owner's Day 2 build ran them one run at a time. This branch keeps the course's way, which shares the workers out, because the next Prepare step, where test runs take turns, changes it again.
-- **The unit tests that start a Node process** have the usual 5 seconds here, where the owner's Day 2 build gave them 30 for a busy computer. None failed, so nothing was loosened. The same step will show whether they need it.
+- **Two runs' end-to-end tests at the same moment** each see the same free memory, so together they can still run short. The owner's Day 2 build ran them one run at a time. This branch keeps the course's way, which shares the workers out, because the next Prepare step, where test runs take turns, changes it again. It did: on Windows one run's end-to-end tests now go at a time, in [Prepare: test runs take turns](#prepare-test-runs-take-turns).
+- **The unit tests that start a Node process** have the usual 5 seconds here, where the owner's Day 2 build gave them 30 for a busy computer. None failed, so nothing was loosened. The same step will show whether they need it. It showed they do, and they have 30 now.
 - **Unit tests at a second or more.** Alone, `npm run check:quick` lists 11 on this computer, the slowest at 2.2 seconds, all from before this change. Each of the three intents says every unit test, old and new, runs in under a second on this computer, so each developer's agent would meet the same list. The owner settled it in the next step: [Prepare: shared code for quotes, invoices and bills](#prepare-shared-code-for-quotes-invoices-and-bills) quickens them once.
 
 Each fix was seen to be needed first. Before any change, `npm run check:quick` failed Prettier, ESLint, the secrets check and the three unit tests, and the three end-to-end files failed six tests, passed 25 and left ten servers running on ports from 20019, which were stopped by their process IDs. The new end-to-end test got a 200 where it expects a 400, after 1.8 seconds, before the Vite server refused such paths. The new tests of the workers got 13 where they expect 6, before the workers fitted the memory.
@@ -506,6 +506,39 @@ For the three developers:
 - **`0006` adds `number_counters`, with no rows,** to any database the app next starts on, the local copy's and the team's included.
 
 `npm run check` passes on this Windows computer: 3,839 tests in 5m 34s, of which 2,376 backend, 1,179 frontend, 275 end-to-end and 9 speed, with nothing left running. Its list of unit tests at a second or more had five, all of the four known kinds.
+
+## Prepare: test runs take turns
+
+Done on the `prepare` branch, so that three or four agents, each in its own worktree, can each run `npm run check` or `npm run check:quick` when they finish a piece of work. Until now every run started its checks straight away, waiting only for another run's speed tests. As with the shared code above, the start was the course's own commit for this step, `0c84867` on `week2day3-intents`, applied to this branch and merged by hand where the Windows fixes had changed the same lines. Two things were added for this Windows computer, and it was proved here, in three worktrees.
+
+From the course's commit:
+
+- **Two turns:** a run waits for a turn before its checks and holds it through its end-to-end tests, by listening on the turn's port, 24113 or 24114. They come after every worker's ports, so no port from before moved. `TURNS` in `scripts/test-plan.mjs` is 2.
+- **A queue:** each waiting run says on its slot's port when it started waiting, and tries for a turn only when fewer runs are ahead of it than turns are free. So runs go first come, first served, whatever their slots, and the port settles two tries at the same moment.
+- **Speed tests first:** a run that has finished its end-to-end tests says so on its slot's port, then gives back its turn. Waiting runs don't take it until every run at that stage has had its speed tests, so the speed tests still run with no other run busy.
+- **Saying so:** a waiting run prints why, such as "Waiting for a turn. 2 test runs at a time can go on this computer, and this one is next.", once the reason has lasted two looks, and how long it waited once its turn comes.
+- **The Stop hook** has 30 minutes rather than Claude Code's default of 10, in `.claude/settings.json`, because its `npm run check:quick` can wait behind two runs of `npm run check`.
+- **`AGENTS.md`** says to let a waiting run wait, and to start `npm run check` in the background or with the longest timeout a shell tool allows.
+
+Added for Windows:
+
+- **One run's end-to-end tests at a time.** The course's two runs do their end-to-end tests side by side, on half the workers each. On Windows the workers are fitted to the memory still free to promise, and two runs reaching that point at the same moment would each count on the same memory. That was seen on this computer on the owner's Day 2 build, where two runs' end-to-end tests together left under half a gigabyte and tests failed. It wasn't tried again here. So on Windows a run takes the end-to-end tests' turn first, by listening on port 24115, and the other prints "Waiting for the end-to-end tests of another test run on this computer." A run waiting for it stays busy, so another run's speed tests wait for it. A Mac and Linux don't take this turn, so nothing changes there.
+- **30 seconds for the five unit tests that start a Node process,** in `scripts/agent-hooks.test.mjs`. In the first trial below, the two runs that started together each failed the same two of them, timed out at the usual 5 seconds after 5.1 to 7.9. The owner's Day 2 build had given them 30 for this reason, and the Windows fixes above left that out until one failed.
+
+Proved by starting `npm run check` in three new worktrees in `.claude/worktrees/` at the same moment, on this computer, with 22 cores and 32GB. Each line of their output was stamped with its time, and a script looked every two seconds or so, 411 times, at what each run said on its slot's port, which turns were held and how much memory Windows could still promise. It never saw more than two runs busy or more than two turns held. All three passed every test, 3,849 each:
+
+- **The first two** took the turns at once and did their checks side by side. One reached its end-to-end tests at 2m 49s and ran them on 6 workers, sharing the computer with the other's checks. The other waited for them, then ran its own on 9 workers, "not 13, to fit the memory that's free". They passed in 9m 37s and 10m 12s, and their speed tests went one after the other, each once no other run was busy.
+- **The third** printed "Waiting for a turn. 2 test runs at a time can go on this computer, and this one is next.", then "Waiting for the speed tests of another test run on this computer." once the first two reached theirs. It got a turn after 10m 12s, had 9 workers to itself, and passed in 16m 32s, of which 6m 20s was its own work.
+- **The speed figures** were steady: the dashboard's data in 22 to 26ms, the top bar's search in 201 to 210ms, and the worst task in each drag at a median of 94 to 147ms, against a limit of 250. A run alone, before this change, gave 100.
+- **Memory** free to promise never fell below 8.4GB. Nothing was left running, no folder was left behind, and the worktrees were removed after.
+
+The first trial, before the 30 seconds, took turns the same way, and its third run passed after waiting 11m 09s. Its first two runs failed only those two unit tests.
+
+The tests for the end-to-end tests' turn were seen to fail first, with no such turn, and three of the four again with the turn broken so that a run goes ahead without waiting, on a copy of `test-runs.mjs` put back after. Several of the turn tests rely on timing, so the file was run 10 times here and passed each time. The course's own tests were run and pass, but weren't each broken again here.
+
+Not tried: four runs at once, though the queue is the same for any number, and a Mac or Linux, where this change is the course's own.
+
+`npm run check` passes in the main checkout: 3,849 tests in 6m 01s, of which 2,376 backend, 1,189 frontend, 275 end-to-end and 9 speed, with four unit tests at a second or more, three of the known kinds and one timeline test that isn't on the list in a quiet run.
 
 ## Running Accountable
 
@@ -648,7 +681,7 @@ Accountable was built on a Mac. It's built to work the same on Windows and Linux
 
 The end-to-end tests run side by side, using a number of workers chosen from your computer's cores and memory, so a smaller computer runs fewer at once and takes longer. On Windows the number also fits the memory that's free when they start, and the line above the tests says when that's fewer. To set the number yourself, for example while the computer is busy, run `ACCOUNTABLE_TEST_WORKERS=2 npm test`. The speed tests always run last and alone, so their timings are fair.
 
-You can run the tests in several worktrees at once, with nothing to set. Each run uses ports no other run is using, the runs share the workers between them, and each run's speed tests wait until the others have finished their checks and end-to-end tests, printing a line while they wait. So two runs together take longer than one, but both get a fair result.
+You can run the tests in several worktrees at once, with nothing to set. Each run uses ports no other run is using. No more than two go at once: the rest wait for a turn, in the order they started waiting, printing a line that says so and how many runs are ahead. The two going share the workers, and each run's speed tests wait until the others have finished their checks and end-to-end tests. On Windows, one run's end-to-end tests go at a time, and the other prints a line while it waits for them. So runs together take longer than one alone, but each gets a fair result.
 
 To run some of the end-to-end tests on their own, such as one file, use `npm run e2e -- e2e/settings.spec.ts`. Playwright's own options work after the file, such as `-g "a save"` to pick tests by name.
 

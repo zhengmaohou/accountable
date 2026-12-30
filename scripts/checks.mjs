@@ -8,6 +8,10 @@
 // 3. The speed tests, alone, because their timings need a quiet machine. They wait
 //    until no other run on this computer is busy, and other runs wait for them.
 //
+// No more than two runs on this computer go at once, and the rest wait their turn before
+// stage 1, because more overload it. On Windows, one run's stage 2 goes at a time as well,
+// because its workers are fitted to the memory that's free.
+//
 // The database path and the slot, which says which ports this run's servers use, are
 // chosen here, once, because Playwright reads its config again in every worker: a path
 // made there would differ between the servers and the resets.
@@ -18,8 +22,8 @@ import { availableParallelism, freemem, tmpdir, totalmem } from "node:os";
 import path from "node:path";
 
 import { ROOT, localEnv, runSync, setup, start, stop } from "./setup.mjs";
-import { chooseWorkers, workerPorts } from "./test-plan.mjs";
-import { readPlaywright, readPytest, readVitest, summarize } from "./test-report.mjs";
+import { TURNS, chooseWorkers, workerPorts } from "./test-plan.mjs";
+import { duration, readPlaywright, readPytest, readVitest, summarize } from "./test-report.mjs";
 import { joinTestRuns } from "./test-runs.mjs";
 
 const node = process.execPath;
@@ -139,13 +143,14 @@ function run(layer, env, failuresOnly) {
   });
 }
 
-/**
- * The memory Windows can still promise to programs, in GB. It keeps count, and once nothing
- * is left a new program can't start, whatever memory is lying unused. A Mac and Linux don't
- * refuse a program on that count, so they have no figure here.
- */
+// Windows keeps count of the memory it has promised to programs, and once nothing is left a
+// new program can't start, whatever memory is lying unused. A Mac and Linux don't refuse a
+// program on that count.
+const FITS_WORKERS_TO_MEMORY = process.platform === "win32";
+
+/** The memory Windows can still promise to programs, in GB. Other systems have no figure here. */
 function freeMemoryGb() {
-  if (process.platform !== "win32") return undefined;
+  if (!FITS_WORKERS_TO_MEMORY) return undefined;
   const asked = runSync(
     "powershell.exe",
     ["-NoProfile", "-NonInteractive", "-Command", "(Get-CimInstance Win32_OperatingSystem).FreeVirtualMemory"],
@@ -175,8 +180,21 @@ function plural(count, word) {
   return `${count} ${word}${count === 1 ? "" : "s"}`;
 }
 
+/**
+ * Where the workers are fitted to the memory that's free, one run's end-to-end tests go at a
+ * time. Two runs starting them at the same moment would each count on the same free memory,
+ * and run the computer out of it together. Resolves with a function that hands the turn back.
+ */
+async function takeEndToEndTurn(thisRun) {
+  if (!FITS_WORKERS_TO_MEMORY) return async () => {};
+  return thisRun
+    .takeEndToEndTurn(() => console.log("\nWaiting for the end-to-end tests of another test run on this computer.\n"))
+    .catch((error) => stop(error.message));
+}
+
 /** The end-to-end tests, sharing the machine with any other busy runs. Playwright's own args, such as a file or -g, pick which. */
 async function runEndToEnd(thisRun, env, report, text, args = []) {
+  const handBackTurn = await takeEndToEndTurn(thisRun);
   const otherRuns = await thisRun.otherBusyRuns();
   const mostWorkers = chooseBrowserWorkers(otherRuns);
   // Asked now, as they start, because what's free changes with everything else the computer is doing.
@@ -186,7 +204,7 @@ async function runEndToEnd(thisRun, env, report, text, args = []) {
   console.log(`\nEnd-to-end tests, on ${plural(workers, "worker")}${fewer}${sharing}\n`);
   const layer = browserLayer("End-to-end", "main", workers, report, text);
   const endToEnd = await run({ ...layer, args: [...layer.args, ...args] }, env);
-  thisRun.stopBusy();
+  await handBackTurn();
   return endToEnd;
 }
 
@@ -205,9 +223,31 @@ async function runBrowserTests(thisRun, env, report, text) {
   return [endToEnd, speed];
 }
 
+function whyWaiting({ waitingFor, ahead }) {
+  if (waitingFor === "speed tests") return "Waiting for the speed tests of another test run on this computer.";
+  const place =
+    ahead === 0
+      ? "this one is next"
+      : `${plural(ahead, "other test run")} ${ahead === 1 ? "is" : "are"} ahead of this one`;
+  return `Waiting for a turn. ${TURNS} test runs at a time can go on this computer, and ${place}.`;
+}
+
+/** Waits for this run's turn, saying why each time the reason changes, and how long it waited once it has the turn. */
+async function waitForTurn(thisRun) {
+  const began = performance.now();
+  let waited = false;
+  await thisRun
+    .takeTurn((reason) => {
+      waited = true;
+      console.log(`\n${whyWaiting(reason)}`);
+    })
+    .catch((error) => stop(error.message));
+  if (waited) console.log(`\nGot a turn after waiting ${duration(performance.now() - began)}.\n`);
+}
+
 /**
  * Takes a slot, makes the temporary folder and the environment every layer runs in, and
- * waits its turn to get busy. mostWorkers is the most this run could have, and their ports
+ * waits for a turn. mostWorkers is the most this run could have, and their ports
  * have to be free in the slot it takes.
  */
 async function startRun(mostWorkers) {
@@ -230,7 +270,7 @@ async function startRun(mostWorkers) {
     ACCOUNTABLE_VITE_CACHE: path.join(ROOT, "node_modules", ".vite-test"),
   };
 
-  await thisRun.startBusy(() => console.log("\nWaiting for the speed tests of another test run on this computer.\n"));
+  await waitForTurn(thisRun);
   return { startedAt, thisRun, folder, report, text, env };
 }
 
