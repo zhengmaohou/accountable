@@ -76,9 +76,17 @@ describe("the dashboard's Money section", () => {
     expect(overdue.getAttribute("href")).toBe("/invoices?status=overdue");
   });
 
-  it("says 1 invoice for one, and leaves the overdue line out when nothing is overdue", async () => {
+  it("says 1 invoice for one", async () => {
     await show({ ...MONEY, overdue_cents: 30000, overdue_count: 1 });
     expect(await panel("Customers owe").findByRole("link", { name: "$300.00 overdue on 1 invoice" })).toBeTruthy();
+  });
+
+  it("leaves the overdue line out when money is owed and none of it is overdue", async () => {
+    await show({ ...MONEY, overdue_cents: 0, overdue_count: 0 });
+    const owes = panel("Customers owe");
+    expect(await owes.findByRole("link", { name: "$18,742.50" })).toBeTruthy();
+    expect(owes.getAllByRole("link")).toHaveLength(1);
+    expect(owes.queryByText(/overdue on/)).toBeNull();
   });
 
   it("shows how late the money is, in five blocks that always show, in order, each with its amount and count", async () => {

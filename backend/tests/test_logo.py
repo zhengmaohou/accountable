@@ -109,6 +109,8 @@ def sent_back(api) -> Image.Image:
 
 
 RED, WHITE = (200, 30, 30), (255, 255, 255)
+CAMERA_MAKER = 0x010F
+"""An EXIF tag for who made the camera, standing for everything else a photo says about itself."""
 TURN_A_QUARTER = 6
 """The EXIF orientation that says: show this turned a quarter of the way round, clockwise."""
 
@@ -120,6 +122,7 @@ def lying_on_its_side(kind: str) -> bytes:
     stored.paste(RED, (0, 0, 100, 100))
     exif = Image.Exif()
     exif[logo.ORIENTATION] = TURN_A_QUARTER
+    exif[CAMERA_MAKER] = "A phone that says where it was"
     file = io.BytesIO()
     stored.save(file, format=kind, exif=exif, quality=95)
     return file.getvalue()
@@ -140,11 +143,28 @@ def test_a_picture_its_exif_data_turns_is_saved_upright_so_a_pdf_draws_it_as_a_b
 
     kept = sent_back(named)
     assert (kept.format, kept.size) == (kind, (100, 200))
-    assert kept.getexif().get(logo.ORIENTATION, 1) == 1
+    # None of its EXIF data is kept: not the turn, which is now in the picture, nor what else a photo carries.
+    assert dict(kept.getexif()) == {}
     assert is_colored(kept, (50, 50), RED) and is_colored(kept, (50, 150), WHITE)
     # The fingerprint is of what's kept, which is what every page and PDF then reads.
     assert saved == {"type": type_, "fingerprint": fingerprint(stored()["logo"])}
     assert stored()["logo"] != sent
+
+
+def test_a_picture_whose_exif_data_cant_be_read_is_kept_as_sent(named):
+    # Its EXIF chunk is junk, which says nothing about how it's shown. Such a file has always been accepted.
+    damaged = PNG[:33] + chunk(b"eXIf", b"junkjunk") + PNG[33:]
+    assert save_logo(named, damaged)["logo"] == {"type": "image/png", "fingerprint": fingerprint(damaged)}
+    assert stored()["logo"] == damaged
+
+
+def test_a_picture_that_cant_be_written_again_upright_is_refused_with_the_usual_message(named, monkeypatch):
+    def fails(_picture):
+        raise SyntaxError("not a TIFF file")
+
+    monkeypatch.setattr(logo.ImageOps, "exif_transpose", fails)
+    assert refusal(named, {"data": as_text(lying_on_its_side("JPEG"))}) == {"logo": NOT_A_PICTURE}
+    assert stored() == NO_LOGO
 
 
 def test_a_picture_its_exif_data_leaves_alone_is_kept_as_sent(named):

@@ -557,14 +557,24 @@ def test_issuing_needs_a_saved_company_name(api, billing):
 def test_a_failed_issue_gives_its_number_back_and_leaves_a_draft(api, billing, monkeypatch):
     draft = add_draft(api, billing)
 
+    taken: list[str] = []
+    take_number = rules.documents.take_number
+
+    def takes_and_notes(conn, kind):
+        taken.append(take_number(conn, kind))
+        return taken[-1]
+
     def fails(*_args, **_kwargs):
         raise RuntimeError("The invoice couldn't be saved")
 
+    # The save fails after the number is taken, which is the moment that could lose one.
     with monkeypatch.context() as patch:
-        patch.setattr(rules.tax, "totals", fails)
+        patch.setattr(rules.documents, "take_number", takes_and_notes)
+        patch.setattr(rules, "_alter", fails)
         with pytest.raises(RuntimeError):
             step(api, draft["id"], "issue")
 
+    assert taken == ["INV-0001"]
     assert stored(draft["id"])["status"] == "draft"
     assert issue(api, draft["id"])["number"] == "INV-0001"
 

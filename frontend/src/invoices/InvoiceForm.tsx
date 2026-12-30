@@ -49,7 +49,7 @@ type Props = {
 };
 
 /** What a new draft's first save hands to the draft's own address, where the page opens again. */
-type Carried = { issue?: boolean; typed?: Partial<DraftForm> } | null;
+type Carried = { issue?: boolean; typed?: DraftForm } | null;
 
 /**
  * A draft's page: its form on the left, and beside it the paper as it would be if issued today,
@@ -75,34 +75,50 @@ export function InvoiceForm({ invoice, dealId, readAgain }: Props) {
   // A new draft is saved before it's issued, which moves it to its own address. That address asks.
   const [asking, setAsking] = useState<"issue" | "delete" | null>(carried?.issue ? "issue" : null);
 
+  // While a save is on its way the form is left alone: its reply is handled below, once what was typed meanwhile is known.
+  const [sending, setSending] = useState(false);
+
   // A teammate's newer save fills the form only if nothing has been typed since it was filled, as the settings' form does.
   useEffect(() => {
-    if (invoice && !isDirty) reset(fromInvoice(invoice));
-  }, [invoice, isDirty, reset]);
+    if (invoice && !isDirty && !sending) reset(fromInvoice(invoice));
+  }, [invoice, isDirty, sending, reset]);
 
   // What the address carried is used once, then dropped, so a refresh of the page doesn't ask or fill again.
   useEffect(() => {
     if (!carried) return;
-    if (carried.typed) keepTyped(setValue, carried.typed);
+    // What was typed goes in as typed and not yet saved. The form's own reset fills a list's rows with it.
+    if (carried.typed) reset(carried.typed, { keepDefaultValues: true });
     void navigate(location.pathname + location.search, { replace: true, state: null });
-  }, [carried, location.pathname, location.search, navigate, setValue]);
+  }, [carried, location.pathname, location.search, navigate, reset]);
 
   /**
    * Saves what's typed. Returns the draft's id, with whatever was typed while the save was on its way,
    * which stays in the form still to be saved (B8). Returns null if it couldn't be saved, and the page
    * keeps what was typed.
    */
-  async function saveDraft(values: DraftForm): Promise<{ id: number; typed: Partial<DraftForm> | null } | null> {
-    const sent = form.getValues();
+  async function saveDraft(values: DraftForm): Promise<{ id: number; typed: DraftForm | null } | null> {
+    // A copy all the way down: the form changes its lines in place, so its own values would always match themselves.
+    const sent = structuredClone(form.getValues());
+    setSending(true);
     try {
       const saved = await save.mutateAsync(toDraft(values));
-      const typed = typedSince(sent, form.getValues());
-      reset(fromInvoice(saved));
-      if (typed) keepTyped(setValue, typed);
+      const now = structuredClone(form.getValues());
+      const typed = sameValues(sent, now) ? null : now;
+      if (typed) {
+        // Everything on screen stays as it is, rows and all, and only what counts as saved moves on:
+        // filling the form again would lose the typing. Putting Bill to back as it is makes the form
+        // work out afresh whether it differs from what was saved, a change typed back again included.
+        reset(fromInvoice(saved), { keepValues: true });
+        setValue("bill_to", now.bill_to, { shouldDirty: true });
+      } else {
+        reset(fromInvoice(saved));
+      }
       return { id: saved.id, typed };
     } catch (error) {
       showSaveError(error, { setError: form.setError, getValues: form.getValues, notify });
       return null;
+    } finally {
+      setSending(false);
     }
   }
 
@@ -189,21 +205,12 @@ export function InvoiceForm({ invoice, dealId, readAgain }: Props) {
 
 type FormParts = { form: ReturnType<typeof useForm<DraftForm>> };
 
-/** The boxes that differ from what a save sent, or null if nothing was typed while it was on its way. */
-function typedSince(sent: DraftForm, now: DraftForm): Partial<DraftForm> | null {
-  const typed: Partial<DraftForm> = {};
-  if (now.bill_to !== sent.bill_to) typed.bill_to = now.bill_to;
-  if (JSON.stringify(now.lines) !== JSON.stringify(sent.lines)) typed.lines = now.lines;
-  return Object.keys(typed).length > 0 ? typed : null;
+/** Whether two copies of the form hold the same, line by line. */
+function sameValues(one: DraftForm, other: DraftForm): boolean {
+  return JSON.stringify(one) === JSON.stringify(other);
 }
 
-/** Puts back what was typed, as still to be saved. */
-function keepTyped(setValue: FormParts["form"]["setValue"], typed: Partial<DraftForm>) {
-  if (typed.bill_to !== undefined) setValue("bill_to", typed.bill_to, { shouldDirty: true });
-  if (typed.lines !== undefined) setValue("lines", typed.lines, { shouldDirty: true });
-}
-
-function toCarry(typed: Partial<DraftForm> | null, issue: boolean): Carried {
+function toCarry(typed: DraftForm | null, issue: boolean): Carried {
   if (!typed && !issue) return null;
   return { ...(issue ? { issue } : {}), ...(typed ? { typed } : {}) };
 }

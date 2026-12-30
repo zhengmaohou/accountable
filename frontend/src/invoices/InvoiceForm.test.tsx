@@ -512,6 +512,104 @@ describe("typing while a save is on its way", () => {
     expect((sent(calls, "PATCH", "/invoices/12")[1] as { bill_to: string }).bill_to).toBe("Typed while it saved");
   });
 
+  /** Presses Save draft on the saved draft with a change in it, and holds the save's reply back. */
+  async function saveHeldBack() {
+    const shown = await openSaved({ "PATCH /invoices/12": DRAFT });
+    fill(lineOf(1).getByLabelText("Quantity"), "5");
+    const release = holdSaves();
+    await user().click(button("Save draft"));
+    await waitFor(() => expect(button("Save draft")).toHaveProperty("disabled", true));
+    return { ...shown, release };
+  }
+
+  const lineGroups = () =>
+    screen.getAllByRole("group").filter((group) => /^Line \d+$/.test(group.getAttribute("aria-label") ?? ""));
+  const savesSent = (calls: Parameters<typeof sent>[0]) =>
+    sent(calls, "PATCH", "/invoices/12") as { lines: { description: string }[] }[];
+
+  it("stays in a line too, which the form keeps as a row in a list", async () => {
+    const { calls, release } = await saveHeldBack();
+    fill(lineOf(1).getByLabelText("Description"), "Typed while it saved");
+    release();
+
+    await waitFor(() => expect(button("Save draft")).toHaveProperty("disabled", false));
+    expect(lineOf(1).getByLabelText<HTMLInputElement>("Description").value).toBe("Typed while it saved");
+    await user().click(button("Save draft"));
+    await waitFor(() => expect(savesSent(calls)).toHaveLength(2));
+    expect(savesSent(calls)[1].lines[0].description).toBe("Typed while it saved");
+  });
+
+  it("keeps a line removed meanwhile off the page and out of the next save", async () => {
+    const { calls, release } = await saveHeldBack();
+    await user().click(button("Remove Extra user seat"));
+    release();
+
+    await waitFor(() => expect(button("Save draft")).toHaveProperty("disabled", false));
+    expect(lineGroups()).toHaveLength(2);
+    await user().click(button("Save draft"));
+    await waitFor(() => expect(savesSent(calls)).toHaveLength(2));
+    expect(savesSent(calls)[1].lines.map((line) => line.description)).toEqual([
+      "Standard license",
+      "Annual support plan",
+    ]);
+  });
+
+  it("keeps a line added meanwhile on the page, with its card", async () => {
+    const { release } = await saveHeldBack();
+    await addLine("Extra user seat");
+    release();
+
+    await waitFor(() => expect(button("Save draft")).toHaveProperty("disabled", false));
+    expect(lineGroups()).toHaveLength(4);
+    expect(lineOf(4).getByLabelText<HTMLInputElement>("Description").value).toBe("Extra user seat");
+  });
+
+  it("takes a line typed and a line added meanwhile along with a new draft's first save", async () => {
+    await openNew({ "POST /invoices": DRAFT, "GET /invoices/12": DRAFT }, "?deal_id=7");
+    await waitFor(() => expect(billTo().value).not.toBe(""));
+    await addLine("Extra user seat");
+    const release = holdSaves();
+    await user().click(button("Save draft"));
+    await waitFor(() => expect(button("Save draft")).toHaveProperty("disabled", true));
+    fill(lineOf(1).getByLabelText("Description"), "Typed while it saved");
+    await addLine("Standard license");
+    release();
+
+    // The draft's own page has a card for each line that was on screen, not the three the save's reply has.
+    await waitFor(() => expect(address()).toBe("/invoices/12"));
+    await waitFor(() => expect(lineGroups()).toHaveLength(2));
+    const shown = [1, 2].map((place) => lineOf(place).getByLabelText<HTMLInputElement>("Description").value);
+    expect(shown).toEqual(["Typed while it saved", "Standard license"]);
+  });
+
+  it("keeps a change that's typed back again meanwhile, which leaves the form as it was before", async () => {
+    // The save and every read after it answer with a quantity of 5, as the backend would.
+    const saved = {
+      ...DRAFT,
+      lines: [{ ...DRAFT.lines[0], quantity: 5 }, ...DRAFT.lines.slice(1)],
+      updated_at: "2026-10-31T17:00:00Z",
+    };
+    let reads = 0;
+    const { calls } = await openSaved({
+      "GET /invoices/12": () => ({ body: (reads += 1) === 1 ? DRAFT : saved }),
+      "PATCH /invoices/12": saved,
+    });
+    const quantity = () => lineOf(1).getByLabelText<HTMLInputElement>("Quantity");
+    fill(quantity(), "5");
+    const release = holdSaves();
+    await user().click(button("Save draft"));
+    await waitFor(() => expect(button("Save draft")).toHaveProperty("disabled", true));
+    fill(quantity(), "2");
+    release();
+
+    await waitFor(() => expect(button("Save draft")).toHaveProperty("disabled", false));
+    expect(quantity().value).toBe("2");
+    // It's still to be saved, so the next save sends it.
+    await user().click(button("Save draft"));
+    await waitFor(() => expect(sent(calls, "PATCH", "/invoices/12")).toHaveLength(2));
+    expect((sent(calls, "PATCH", "/invoices/12")[1] as { lines: { quantity: number }[] }).lines[0].quantity).toBe(2);
+  });
+
   it("is taken along when a new draft's first save moves the page to the draft's own address", async () => {
     await openNew({ "POST /invoices": DRAFT, "GET /invoices/12": DRAFT }, "?deal_id=7");
     await waitFor(() => expect(billTo().value).not.toBe(""));
@@ -554,5 +652,51 @@ describe("a failed read of a draft that's already showing", () => {
     await user().click(await screen.findByRole("button", { name: "Try again" }));
     expect(billTo().value).toBe(DRAFT.bill_to);
     await waitFor(() => expect(screen.queryByRole("button", { name: "Try again" })).toBeNull());
+  });
+});
+
+describe("a save that works, when the read after it fails", () => {
+  it("leaves what was saved in the form, not what it held before", async () => {
+    let reads = 0;
+    const saved = { ...DRAFT, bill_to: "Saved by this save", updated_at: "2026-10-31T17:00:00Z" };
+    await openSaved({
+      "GET /invoices/12": () =>
+        (reads += 1) === 1 ? { body: DRAFT } : { status: 500, body: { detail: "Something went wrong." } },
+      "PATCH /invoices/12": saved,
+    });
+    fill(billTo(), "Saved by this save");
+    await user().click(button("Save draft"));
+
+    await waitFor(() => expect(button("Save draft")).toHaveProperty("disabled", false));
+    await screen.findByRole("button", { name: "Try again" });
+    expect(billTo().value).toBe("Saved by this save");
+  });
+});
+
+describe("a draft left open past midnight", () => {
+  it("keeps what's typed while it's read again for the new day", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date(2026, 9, 31, 23, 59, 30) });
+    const { calls } = await openSaved();
+    fill(billTo(), "Typed before midnight");
+
+    await act(() => vi.advanceTimersByTimeAsync(61_000));
+
+    await waitFor(() => expect(calls.filter((call) => call.path === "/invoices/12")).toHaveLength(2));
+    expect(billTo().value).toBe("Typed before midnight");
+  });
+
+  it("keeps what's typed if that read fails, as it does on a laptop that wakes before its network", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date(2026, 9, 31, 23, 59, 30) });
+    let reads = 0;
+    await openSaved({
+      "GET /invoices/12": () =>
+        (reads += 1) === 1 ? { body: DRAFT } : { status: 500, body: { detail: "Something went wrong." } },
+    });
+    fill(billTo(), "Typed before midnight");
+
+    await act(() => vi.advanceTimersByTimeAsync(61_000));
+
+    await screen.findByRole("button", { name: "Try again" });
+    expect(billTo().value).toBe("Typed before midnight");
   });
 });

@@ -94,6 +94,12 @@ describe("what each status offers (IN14 to IN18)", () => {
       ["Download PDF", "Record payment", "Delete payment of $500.00", "Delete payment of $300.00"],
     ],
     ["overdue, with nothing paid", OVERDUE, ["Download PDF", "Void invoice", "Record payment"]],
+    // An overdue invoice with a payment can't be voided either, though its chip doesn't say Part paid (IN15).
+    [
+      "overdue, with a payment",
+      issued({ status: "overdue", days_overdue: 12, payments: [payment(4, 30000)] }),
+      ["Download PDF", "Record payment", "Delete payment of $300.00"],
+    ],
     ["paid", PAID, ["Download PDF", "Delete payment of $2,000.00"]],
     ["void", VOID, ["Download PDF"]],
   ])("an invoice that's %s", async (_status, invoice, offered) => {

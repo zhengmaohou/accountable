@@ -16,6 +16,7 @@ import base64
 import binascii
 import hashlib
 import io
+import struct
 import warnings
 from dataclasses import dataclass
 
@@ -86,9 +87,21 @@ def _checked(data: bytes) -> Logo:
         kind = "JPEG" if several else picture.format or ""
         if kind not in TYPES:
             raise ValueError(NOT_A_PICTURE)
-        if several or picture.getexif().get(ORIENTATION, 1) != 1:
+        if several or _shown_turned(picture):
             data = _upright(picture)
         return Logo(data=data, type=TYPES[kind])
+
+
+# What Pillow raises on EXIF data it can't make sense of, which a picture can carry and still be a good picture.
+UNREADABLE = (OSError, SyntaxError, ValueError, TypeError, KeyError, struct.error)
+
+
+def _shown_turned(picture: Image.Image) -> bool:
+    """Whether its EXIF data says it's shown turned. Data that can't be read says nothing, so the file is kept as it is."""
+    try:
+        return picture.getexif().get(ORIENTATION, 1) != 1
+    except UNREADABLE:
+        return False
 
 
 def _upright(picture: Image.Image) -> bytes:
@@ -97,9 +110,9 @@ def _upright(picture: Image.Image) -> bytes:
     A JPEG is written with the tables it came with, so it loses as little as it can and stays about
     the size it was. Nothing else of its EXIF data is kept.
     """
-    turned = ImageOps.exif_transpose(picture)
     file = io.BytesIO()
     try:
+        turned = ImageOps.exif_transpose(picture)
         if isinstance(picture, JpegImageFile):
             sampling = get_sampling(picture)
             how = {"subsampling": sampling} if sampling >= 0 else {}
@@ -108,7 +121,7 @@ def _upright(picture: Image.Image) -> bytes:
             )
         else:
             turned.save(file, format="PNG")
-    except (OSError, ValueError) as error:
+    except UNREADABLE as error:
         raise ValueError(NOT_A_PICTURE) from error
     if file.tell() > MAX_BYTES:
         raise ValueError(TOO_BIG)

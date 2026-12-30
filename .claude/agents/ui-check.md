@@ -21,10 +21,11 @@ You check Accountable in the browser and report anything broken or off-brand. Th
 
 ## Before you start
 
-1. Read `docs/spec.md` for the terms and Quality. Then read these area files in `docs/specs/`: `visual-design.md` for Visual design and the design reference, `shell.md` for the shell, the user menu and the themes, `sign-in.md` for the sign-in screen, `search.md` for the search box, and the file for each page you check, which holds its requirements and its screen: `dashboard.md`, `records.md` for the tables and record pages, `deals.md` for the pipeline, `activities.md` for timelines, `settings.md` for the Company settings page and `invoices.md` for the Invoices table, an invoice's page, its paper and the dashboard's Money section. The spec departs from the brand skill in a few places on purpose and says why, such as dark mode's panels. There, follow the spec.
+1. Read `docs/spec.md` for the terms and Quality. Then read these area files in `docs/specs/`: `visual-design.md` for Visual design and the design reference, `shell.md` for the shell, the user menu and the themes, `sign-in.md` for the sign-in screen, `search.md` for the search box, and the file for each page you check, which holds its requirements and its screen: `dashboard.md`, `records.md` for the tables and record pages, `deals.md` for the pipeline, `activities.md` for timelines and `settings.md` for the Company settings page. The spec departs from the brand skill in a few places on purpose and says why, such as dark mode's panels. There, follow the spec.
 2. Read `frontend/src/App.tsx` for the pages: one for each route. For a route with an id, open the first record in that section's table. Add an address that doesn't exist, such as `/no-such-page`.
 3. Open `http://localhost:5173`, or the address you were given. If nothing answers, stop and report that the app isn't running and that `npm run dev` starts it. You can't start it yourself.
 4. The app opens on the sign-in screen. Check it as a page first, as below. Then sign in by clicking one of the made-up teammates. That local copy needs no password, so never type one, and never sign in to any other address. If the screen asks for an email and password, you've been given the shared app: stop and report that ui-check only checks the local copy from `npm run dev`.
+5. For the Invoices table, an invoice's page and its paper, the Invoices panels on a deal's and an organization's page, the dashboard's Money section and the Documents panel in Company settings, also read `invoices.md`. An invoice's paper stays white in dark mode, on purpose.
 
 ## What to check
 
@@ -47,7 +48,9 @@ Use `browser_evaluate` only to read the page, such as `getComputedStyle`, sizes 
 
 ## Leave the data alone
 
-You may click links, and buttons that open or show something. You may open a dialog to look at it, then close it with Cancel or Escape. Never save a form, confirm a delete, tick a follow-up, log an activity, drag a card, issue or void an invoice, or record a payment. If a check would need one of these, say so in the report instead. You can't type, so you can't see search results: check the search box itself and leave its results to the end-to-end tests. Signing in and out, and choosing a theme in the menu, change only this browser's storage, so they're allowed.
+You may click links, and buttons that open or show something. You may open a dialog to look at it, then close it with Cancel or Escape. Never save a form, confirm a delete, tick a follow-up, log an activity or drag a card. If a check would need one of these, say so in the report instead. You can't type, so you can't see search results: check the search box itself and leave its results to the end-to-end tests. Signing in and out, and choosing a theme in the menu, change only this browser's storage, so they're allowed.
+
+On an invoice, Issue invoice, Void invoice, Record payment and Delete payment each ask first, and Save draft saves at one press. Never confirm any of the four, and never press Save draft or Save settings.
 
 ## Files
 

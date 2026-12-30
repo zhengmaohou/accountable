@@ -564,8 +564,6 @@ The spec settles these, which the intent left open:
 Not settled, and not checked:
 
 - **ReportLab on Render.** It installs for Linux, but no PDF has been made there. The by-hand check of the shared app in `docs/specs/testing.md` covers it.
-- **The font files and the sample logo don't exist yet.** The fonts have to be fetched once from their own projects, which needs the internet, and the sample company's logo has to be drawn.
-- **The clearing steps under Running Accountable, below, are as they were.** They describe the app as it is. The build has to add the invoices' three tables and the settings' design, accent color and logo to them (C11).
 - **Merging.** The migration is written as `0007`, which quotes and bills will each use too, so the later ones renumber. All three branches add a section to the top bar, and bills adds a Money section of its own.
 
 ## Invoices: build
@@ -596,7 +594,6 @@ Not done, and why:
 
 - **The paper printed, for each design, color and logo,** is the owner's check in `docs/specs/testing.md`.
 - **ReportLab and the fonts on Render** are proven only by a PDF downloaded from the shared app. No agent runs `npm start`. The first `npm start` or deploy after this merges runs migration `0007` on the team's database, and nothing takes it back.
-- **The ui-check and the independent review** come after the build, as the plan says.
 - **Two PDF libraries.** The quotes branch uses fpdf2 and pypdf. Both will be on `main` until quotes are drawn by the invoices' layout.
 
 ## Invoices: ui-check
@@ -629,17 +626,87 @@ Important:
 
 Nits, all fixed:
 
-- Typing while Save draft is on its way stays in the form, still to be saved, and is taken along when a new draft's first save moves the page to the draft's own address. Issue doesn't ask after such a save.
+- Typing in Bill to while Save draft is on its way stays in the form, still to be saved, and is taken along when a new draft's first save moves the page to the draft's own address. Issue doesn't ask after such a save. The first fix held for Bill to only. The second review pass, below, found that, and it now holds for a line too.
 - A draft's page shows the banner when reading it again fails, as an issued invoice's page does.
 - The Issue dialog no longer comes back after Cancel and a refresh: the address stops carrying the question once it's been read.
 - `sample_settings`, which nothing called, is gone.
 - B2 no longer counts the sections.
 
-One change is to the harness, not to invoices. `scripts/test-runs.test.mjs` "says why it's waiting once the reason lasts" failed in two of the eight check runs on this branch that day, each time while another worktree's run shared the computer. It waited a fixed 100ms for a run to say why it's waiting, which takes two looks, and under that load two looks can take longer. It now waits until the run has spoken, for up to 3 seconds, then the same 100ms for anything said wrongly, and checks the same thing: said once, with the same words. The other worktrees have the old test until this merges.
+One change is to the harness, not to invoices. `scripts/test-runs.test.mjs` "says why it's waiting once the reason lasts" failed in two of the eight check runs on this branch that day, each time while another worktree's run shared the computer. It waited a fixed 100ms for a run to say why it's waiting, and under that load the run can take longer. The test now has the change `bills` and `quotes` already made to it, taken as it stands, so the three branches hold the same file: it waits until the run has spoken, for up to 2 seconds.
 
 `npm run check` passes after the review's fixes: 5,484 tests, of which 3,691 backend, 1,487 frontend, 293 end-to-end and 13 speed, in 8m 34s on a quiet computer, with none of this branch's tests among those taking a second or more.
 
 One window is left open on purpose: between Issue reading the draft and the person confirming, a teammate's save would still be issued unseen. Closing it needs the issue request to say which version was on screen, which is a change to the API.
+
+## Invoices: second and third review passes
+
+Nothing had reviewed the review's fixes, and the first pass had read most tests by name only, so the reviewer agent made a second pass over commit `4cfb472` and the invoice tests, read in full this time. It found five Important faults, four of them in the fixes themselves. Each was tried before it was written down: three with a throwaway unit test that failed as the reviewer said it would, one with a script, one by reading. All five are fixed, each with a test that failed first. A third pass, over those fixes, found two more corners of the same faults, also fixed.
+
+Important, fixed:
+
+1. **Typing in a line while a save was on its way was lost,** and adding or removing a line then left the line cards out of step with the form. The form's copy of what it sent shared its lines with the live form. It now takes a copy all the way down, and when something was typed meanwhile it replaces nothing on screen: only what counts as saved moves on. A new draft's first save takes the whole typed form to the draft's own page. `frontend/src/invoices/InvoiceForm.tsx`. (IN12, B8)
+2. **A change typed back again while the save was on its way was overwritten** by the save's reply (third pass). The form is now left alone while a save is on its way, and works out afresh whether it differs from what was saved. `InvoiceForm.tsx`. (IN12, B8)
+3. **A save that worked, followed by a read that failed, put the old values back** under "Draft saved." The save now puts its reply where the page reads from, as the settings' save does. `frontend/src/invoices/queries.ts`. (IN10, IN12)
+4. **A picture with damaged EXIF data got a 500 as the logo.** EXIF data that can't be read now says nothing about how the picture is shown, so the file is kept as it is, as it was before the first fix. `backend/accountable/company/logo.py`. (B20)
+5. **Unsaved typing on a draft was dropped when the day changed,** and after the first fix still was if the new day's read failed (third pass). An invoice's read is now one read that's made again when the day changes, not a new one for each day, so the page keeps what it has while that's on its way and if it fails. `queries.ts`. (IN10)
+
+Test gaps, closed:
+
+- "A failed issue gives its number back" now fails the save after the number is taken, where it failed before it.
+- The tests of typing during a save type in a line, add one, remove one and type a change back, on a saved draft and on a new one.
+- The most each of the company's details shows on paper (IN24) is tested for the name, the email, the phone and the tax label, counting every line.
+- Money owed with none of it overdue shows no overdue line, and an overdue invoice with a payment offers no Void (IN15).
+- A logo saved again keeps none of its EXIF data, and one that can't be written again is refused with the usual message.
+
+One suspected gap wasn't one: with the write lock taken away in a scratch test, each of the three at-the-same-moment tests failed in 12 tries of 12.
+
+Still open, all nits:
+
+- Typing while Issue reads the draft again still asks, and confirming issues the saved draft without it. The read takes a moment.
+- A logo written again upright can come out over 1 MB and be refused, though the file sent was under it. Not confirmed.
+- If a teammate has already issued the draft, Issue says the draft has changed.
+- A JPEG holding several pictures whose EXIF data can't be read is refused, where a single picture like it is kept.
+
+The third pass found nothing wrong in security, and nothing these fixes made worse. Its two Important findings are 2 and 5 above. Nothing has reviewed the fixes to those two.
+
+`npm run check` passes after all of it: 5,508 tests, of which 3,705 backend, 1,497 frontend, 293 end-to-end and 13 speed.
+
+## Invoices: harness improved
+
+`docs/IMPROVE.md` was followed for this change, from the review's report, this file, and the logs of the change's three sessions and their subagents.
+
+What went wrong on this change:
+
+- **The plan didn't reach the branch.** Asked for `plan.md` beside the intent, the planning session put it in the app's review sidebar only. The build session found none and wrote another, and the build prompt was sent twice. The plans for company-settings and quotes went to both places, so this is in Seen once.
+- **The review's fixes brought four Important faults of their own,** which only a second pass found, and the fixes to those left two corners for a third: see above. The first fixes' tests typed in the one box that worked.
+- **The review found four Important faults, none with a test:** two from a real phone or camera photo used as the logo, one from a teammate saving a draft before Issue, and one from a prefix ending in a digit. The first pass read most tests by name only, as reviews on products, bills and quotes did.
+- **The Stop hook ran 12 times over the three sessions, 51 minutes in all, and never failed.** Most runs came straight after a check that had passed on the same files.
+- **`npm run check` ran seven times in the build session,** twice on files a check had just passed, and failed twice on the harness's own timing test and never on this change's code.
+- **`npm run e2e -- e2e/stress.spec.ts` found no tests,** as it did on quotes, because the speed tests are a project of their own.
+- **ui-check left its browser open,** and its first page logged four 401s from the build agent's earlier session in the same browser.
+- **A fix was taken out of a kept copy to see a test fail, and the run then waited ten minutes for a turn** with the code still broken.
+
+What this run changed, all in the harness:
+
+- **`AGENTS.md`** says how to run the speed tests with `npm run e2e`, which two changes have now tripped on.
+- **`scripts/test-runs.test.mjs`** is the file `bills` and `quotes` have, taken as it stands.
+- **`.claude/agents/ui-check.md`** has the invoices' two additions on lines of their own, where the build had written them into sentences the other branches leave alone.
+- **`docs/IMPROVE.md`** has seven more entries in Seen once and two more things to look at in its first step: the sessions before the build, and what a count in the logs really counted.
+- **This file** lost three notes that the build had made out of date: the fonts and sample logo not existing yet, the clearing steps being as they were, and the ui-check and review still to come.
+
+Fixes for the rest are on branches not merged yet, so this run made none of them again:
+
+- **`bills`:** the reviewer reads every changed file and each test by its body, and names what it left unread. The Stop hook leaves its run out when a check has passed that day on the same files. ui-check closes its browser and uses only the tools its list names.
+- **`quotes`:** a review pass for a form that saves, a pass over the review's fixes, which this change shows is needed, a rule to see a test fail before counting on it, ui-check measuring at 1280 by 720, saying how long a check will take, and timing a slow test alone before quickening it.
+
+What the merge needs to keep from each:
+
+- **`.claude/agents/ui-check.md`:** `bills`, `quotes` and this branch each add an item 5 under Before you start and a line under Leave the data alone. Keep all of them and number the items 5 to 7.
+- **`AGENTS.md`:** this branch adds one paragraph after the one on `npm run e2e`. `bills` and `quotes` change other paragraphs under Checks and tests. Keep all three.
+- **`docs/IMPROVE.md`:** all three add to step 1 and to Seen once. Keep every line, and leave out "products, a review cut short", which `bills` took out of Seen once because it's a rule there.
+- **`scripts/test-runs.test.mjs`:** the same on all three, so there's nothing to choose.
+
+`npm run check` passes with this run's changes: 5,484 tests, as before, since the run added none.
 
 ## Running Accountable
 

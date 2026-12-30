@@ -1,4 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef } from "react";
 
 import { api, download } from "../lib/api";
 import { useDeleteRecord, useWrite, type Authorship, type Person } from "../lib/records";
@@ -127,7 +128,18 @@ export function useInvoices(of: { deal_id?: number; organization_id?: number } =
 
 export function useInvoice(id: number) {
   const today = useToday();
-  return useQuery({ queryKey: [KIND, id, today], queryFn: () => api<InvoiceDetail>(`/invoices/${id}`) });
+  const invoice = useQuery({ queryKey: [KIND, id], queryFn: () => api<InvoiceDetail>(`/invoices/${id}`) });
+  // What an invoice shows as depends on the day, so it's read again when the day changes. It's the same
+  // read, not one of its own for each day, so the page keeps what it has while that's on its way and
+  // if it fails. With nothing to show, a draft's form would go, and what was typed in it (IN10).
+  const { refetch } = invoice;
+  const readOn = useRef(today);
+  useEffect(() => {
+    if (readOn.current === today) return;
+    readOn.current = today;
+    void refetch();
+  }, [today, refetch]);
+  return invoice;
 }
 
 /** A saved invoice's paper, as its PDF would be drawn at this moment (IN20). */
@@ -151,11 +163,16 @@ export function previewSample(look: Look) {
 
 /** Adds a draft, or saves one that's there. The first save gives the draft its address (IN10). */
 export function useSaveDraft(id?: number) {
-  return useWrite(({ deal_id, bill_to, lines }: DraftValues) =>
-    id === undefined
-      ? api<InvoiceDetail>("/invoices", { method: "POST", body: { deal_id, bill_to, lines } })
-      : api<InvoiceDetail>(`/invoices/${id}`, { method: "PATCH", body: { bill_to, lines } }),
-  );
+  const client = useQueryClient();
+  return useWrite(async ({ deal_id, bill_to, lines }: DraftValues) => {
+    const saved =
+      id === undefined
+        ? await api<InvoiceDetail>("/invoices", { method: "POST", body: { deal_id, bill_to, lines } })
+        : await api<InvoiceDetail>(`/invoices/${id}`, { method: "PATCH", body: { bill_to, lines } });
+    // The draft's page reads from here, so it has what was saved even if reading it again fails, as the settings' save does.
+    client.setQueryData([KIND, saved.id], saved);
+    return saved;
+  });
 }
 
 export function useDeleteDraft(id: number) {

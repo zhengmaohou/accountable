@@ -178,6 +178,30 @@ def test_an_address_of_more_than_eight_lines_shows_its_first_eight(design):
     assert [f"Address line {number}" in said for number in (1, 8, 9, 10)] == [True, True, False, False]
 
 
+def many(mark: str, count: int = 80) -> str:
+    """Far more words than fit on a line or two, each one findable on the paper."""
+    return " ".join(f"{mark}{number:02d}" for number in range(count))
+
+
+@pytest.mark.parametrize(
+    "mark, most, changed",
+    [
+        ("Zn", 2, lambda: replace(INVOICE, company=replace(COMPANY, name=many("Zn")))),
+        ("Ze", 2, lambda: replace(INVOICE, company=replace(COMPANY, email=many("Ze")))),
+        ("Zp", 2, lambda: replace(INVOICE, company=replace(COMPANY, phone=many("Zp")))),
+        ("Zt", 3, lambda: replace(INVOICE, tax_label=many("Zt"))),
+    ],
+    ids=["name", "email", "phone", "tax label"],
+)
+def test_each_of_the_companys_details_shows_only_so_many_lines_however_long_it_is(design, mark, most, changed):
+    pages = pages_of(design, changed())
+    lines = [text for text in words(pages) if mark in text]  # Every line of it, wherever its words fall.
+    assert 1 <= len(lines) <= most
+    assert any(f"{mark}00" in text for text in lines)  # It starts at the start.
+    assert not any(f"{mark}79" in text for text in words(pages))  # And is cut short, not run on down the page.
+    inside_the_margins(pages)
+
+
 def test_bill_to_keeps_each_of_its_lines_and_the_space_between_them(design):
     lines = ["Harbor & Pine", "Attn: Sam Carter", "", "48 Orchard Row", "Suite 210", "Brooklyn", "NY 11201", "USA"]
     pages = pages_of(design, replace(INVOICE, bill_to="\n".join(lines)))
