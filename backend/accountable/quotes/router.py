@@ -5,7 +5,7 @@ and its deal's stage inside it, so a teammate's send or a move on the board can'
 between. Quotes are never deleted, so there's no delete route, and DELETE gets a 405 (QT22).
 """
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from datetime import date, datetime, timedelta
 from typing import Annotated, Any
 
@@ -153,15 +153,38 @@ def _open_deal(conn: Connection, deal_id: int) -> None:
         raise HTTPException(409, CLOSED_TO_NEW_QUOTES)
 
 
+def _removed_meanwhile(conn: Connection, sent: Sequence[schemas.LineIn], current: Mapping[int, Row]) -> set[int]:
+    """The ids, among those sent, of lines that are on no quote any more.
+
+    A form filled before a teammate removed a line still sends it, by its id, with its
+    product beside it. An id that names another quote's line isn't one of these (QT15).
+    """
+    missing = {
+        line.id for line in sent if line.id is not None and line.id not in current and line.product_id is not None
+    }
+    if not missing:
+        return set()
+    elsewhere = conn.scalars(select(quote_lines.c.id).where(quote_lines.c.id.in_(missing)))
+    return missing - set(elsewhere)
+
+
 def _lines_to_save(
-    conn: Connection, sent: Sequence[schemas.LineIn], current: Mapping[int, Row]
+    conn: Connection,
+    sent: Sequence[schemas.LineIn],
+    current: Mapping[int, Row],
+    put_back: Collection[int] = (),
 ) -> list[dict[str, Any]]:
     """Each line as it will be saved, in the order sent, placed from 1.
 
     A line already on the quote keeps its product and name. A new one has to name an
     active product, and takes its name from the price list, never from the request (QT7, QT9).
+    So does a line in put_back, which a teammate removed after the form was filled: it's
+    saved as a new line, so that the last save wins (QT15).
     """
-    new_products = {line.product_id for line in sent if line.id is None and line.product_id is not None}
+    known = set(current) | set(put_back)
+    new_products = {
+        line.product_id for line in sent if line.product_id is not None and (line.id is None or line.id in put_back)
+    }
     listed = {
         product.id: product
         for product in conn.execute(
@@ -170,16 +193,17 @@ def _lines_to_save(
     }
     rows: list[dict[str, Any]] = []
     fields: dict[str, str] = {}
-    kept: set[int] = set()
+    seen: set[int] = set()
     for place, line in enumerate(sent):
         typed = {"position": place + 1, **{name: getattr(line, name) for name in TYPED}}
         if line.id is not None:
-            existing = current.get(line.id)
-            if existing is None or line.id in kept:
+            if line.id in seen or line.id not in known:
                 fields[f"lines.{place}.id"] = schemas.NOT_THIS_QUOTES_LINE
                 continue
-            kept.add(line.id)
-            rows.append({"id": line.id, "product_id": existing.product_id, "name": existing.name, **typed})
+            seen.add(line.id)
+        existing = current.get(line.id) if line.id is not None else None
+        if existing is not None:
+            rows.append({"id": existing.id, "product_id": existing.product_id, "name": existing.name, **typed})
             continue
         product = listed.get(line.product_id) if line.product_id is not None else None
         if product is None:
@@ -239,7 +263,7 @@ def _save_lines(conn: Connection, quote_id: int, sent: Sequence[schemas.LineIn],
     written, and the save isn't a change (U10).
     """
     current = {line.id: line for line in _lines_of(conn, quote_id)}
-    rows = _lines_to_save(conn, sent, current)
+    rows = _lines_to_save(conn, sent, current, _removed_meanwhile(conn, sent, current))
     subtotal = _subtotal(sent)
     kept = [row for row in rows if row["id"] is not None]
     altered = [row for row in kept if _differs(row, current[row["id"]])]

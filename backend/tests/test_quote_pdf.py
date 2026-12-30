@@ -15,6 +15,7 @@ from accountable.company.tables import company_settings
 from accountable.quotes import pdf
 from accountable.quotes.document import Company, Deal, Document, Line, PreparedFor
 from conftest import TODAY
+from fontTools.ttLib import TTFont
 from pypdf import PdfReader
 from sqlalchemy import update
 
@@ -176,6 +177,13 @@ def test_only_a_draft_is_marked_draft(status, marked):
         assert word not in text
 
 
+def test_the_fonts_carry_no_layout_tables():
+    """fpdf2 places each character by its own glyph and never reads these tables. Writing a PDF
+    out still went through them while the fonts had them, a third of the time a short quote took."""
+    for font in sorted(pdf.FONTS.glob("*.ttf")):
+        assert not {"GDEF", "GPOS", "GSUB"} & set(TTFont(font).keys()), font.name
+
+
 def test_the_page_is_us_letter_with_the_fonts_embedded():
     data = pdf.render(quote())
     [page] = PdfReader(io.BytesIO(data)).pages
@@ -313,11 +321,12 @@ def test_the_totals_stay_together_on_the_last_page(hundred):
 
 
 def test_a_description_too_long_for_one_page_runs_on_with_every_word():
-    words = " ".join(f"word{number}" for number in range(1500))
+    """700 words run from the first page over a whole second one and onto a third."""
+    words = " ".join(f"word{number}" for number in range(700))
     pages = pages_of(pdf.render(quote([("Long story", words, 1, 100)])))
-    assert len(pages) > 1
+    assert len(pages) == 3
     everything = " ".join(pages)
-    assert all(f"word{number} " in everything for number in range(1500))
+    assert all(f"word{number} " in everything for number in range(700))
     assert "Total $26,116.94" in pages[-1]
 
 

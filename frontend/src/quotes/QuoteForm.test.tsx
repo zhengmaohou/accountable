@@ -212,7 +212,7 @@ describe("changing a line", () => {
     expect(onSave.mock.calls[0][0].lines.map((each) => each.id)).toEqual([32]);
   });
 
-  it("sends a saved line by its id and what's in its boxes, read as numbers", async () => {
+  it("sends a saved line by its id, with its product and what's in its boxes, read as numbers", async () => {
     const onSave = show();
     const licenses = lineGroup(1, "Standard license, per user per year");
     fill(box(licenses, "Description"), "  ");
@@ -224,8 +224,14 @@ describe("changing a line", () => {
     expect(onSave.mock.calls[0][0]).toEqual({
       valid_until: "2026-12-24",
       lines: [
-        { id: 31, description: null, quantity: 1250, unit_price_cents: 125050 },
-        { id: 32, description: "Email and phone support.\nOn weekdays.", quantity: 1, unit_price_cents: 360000 },
+        { id: 31, product_id: 1, description: null, quantity: 1250, unit_price_cents: 125050 },
+        {
+          id: 32,
+          product_id: 2,
+          description: "Email and phone support.\nOn weekdays.",
+          quantity: 1,
+          unit_price_cents: 360000,
+        },
       ],
     });
   });

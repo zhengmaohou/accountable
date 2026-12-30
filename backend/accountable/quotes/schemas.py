@@ -44,8 +44,10 @@ Description = Annotated[api.OptionalText, api.at_most(api.MAX_NOTES, "descriptio
 
 
 class LineIn(api.Request):
-    """A line as the form sends it: one already on the quote names its id, and a new one
-    its product. Its name and amount are never taken from here (QT9, QT11)."""
+    """A line as the form sends it: a new one names its product, and one already on the
+    quote its id, with its product beside it in case a teammate has removed the line since,
+    when the save puts it back as a new one (QT15). Its name and amount are never taken
+    from here (QT9, QT11)."""
 
     id: api.Id | None = None
     product_id: api.Id | None = None

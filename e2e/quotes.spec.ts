@@ -371,6 +371,93 @@ test("a long draft's form scrolls by itself, under its title and buttons and bes
   await expect(sheet(page).getByTestId("company")).toBeInViewport({ ratio: 1 });
 });
 
+type SavedLine = {
+  id: number;
+  product_id: number;
+  name: string;
+  description: string | null;
+  quantity: number;
+  unit_price_cents: number;
+};
+
+async function linesOf(request: APIRequestContext, quote: Quote): Promise<SavedLine[]> {
+  return (await (await request.get(`${API}/quotes/${quote.id}`)).json()).lines;
+}
+
+test("the last save wins, lines and all, after a teammate removes one of its lines", async ({ page, request }) => {
+  const { deal } = await addLinkedDeal(request, "Two at once", { stage: "proposal" });
+  const draft = await addQuote(request, deal.id);
+  await page.goto(`/quotes/${draft.id}`);
+  await line(page, 1, "Standard license, per user per year").getByLabel("Quantity").fill("41");
+
+  // Meanwhile a teammate saves the quote without its second line.
+  const others = (await linesOf(request, draft))
+    .filter((each) => each.name !== "Annual support plan")
+    .map(({ id, product_id, description, quantity, unit_price_cents }) => ({
+      id,
+      product_id,
+      description,
+      quantity,
+      unit_price_cents,
+    }));
+  const removed = await request.patch(`${API}/quotes/${draft.id}`, { data: { lines: others } });
+  expect(removed.status(), await removed.text()).toBe(200);
+  expect(await linesOf(request, draft)).toHaveLength(2);
+
+  const reply = saved(page, "PATCH", /^\/api\/quotes\/\d+$/);
+  await page.getByRole("button", { name: "Save quote" }).click();
+  expect((await reply).status()).toBe(200);
+  await expect(page.getByText("Quote saved.")).toBeVisible();
+  expect((await linesOf(request, draft)).map((each) => [each.name, each.quantity])).toEqual([
+    ["Standard license, per user per year", 41],
+    ["Annual support plan", 1],
+    ["Extra user seat, per month", 24],
+  ]);
+  await expect(line(page, 2, "Annual support plan").getByLabel("Unit price")).toHaveValue("3600.00");
+});
+
+test("what's typed while a new draft's first save is on its way is kept, until a reload drops it", async ({
+  page,
+  request,
+}) => {
+  const { deal } = await addLinkedDeal(request, "Typed meanwhile", { stage: "proposal" });
+  await page.goto(`/quotes/new?deal=${deal.id}`);
+  await addProductLine(page, "Extra user seat, per month");
+  const description = () => line(page, 1, "Extra user seat, per month").getByLabel("Description");
+  const asListed = "For seasonal staff, billed monthly on top of a license.";
+  await expect(description()).toHaveValue(asListed);
+
+  // The first save's reply is held back until something more has been typed.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(
+    (url) => url.pathname === "/api/quotes",
+    async (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      const response = await route.fetch();
+      await held;
+      await route.fulfill({ response });
+    },
+  );
+  await page.getByRole("button", { name: "Save quote" }).click();
+  await expect(page.getByRole("button", { name: "Save quote" })).toBeDisabled();
+  await description().fill("Typed while saving.");
+  release();
+
+  await expect(heading(page, numbered(1))).toBeVisible();
+  await expect(description()).toHaveValue("Typed while saving.");
+  await expect(description()).toBeFocused();
+  // It was never saved, so a reload drops it, as leaving the page does (QT15).
+  expect(
+    (await linesOf(request, { id: Number(new URL(page.url()).pathname.split("/").pop()) } as Quote))[0].description,
+  ).toBe(asListed);
+  await page.reload();
+  await expect(heading(page, numbered(1))).toBeVisible();
+  await expect(description()).toHaveValue(asListed);
+});
+
 test("a deal with quotes can't be deleted, and its dialog says how many", async ({ page, request }) => {
   const { deal } = await addLinkedDeal(request, "Held deal", { stage: "proposal" });
   await addQuote(request, deal.id);

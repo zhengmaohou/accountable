@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api, download } from "../lib/api";
 import { useWrite, type Person } from "../lib/records";
@@ -70,10 +70,14 @@ export type QuoteRow = {
   total_cents: number;
 };
 
-/** A line as it's saved: one already on the quote names its id, and a new one its product (QT8, QT9). */
+/**
+ * A line as it's saved: a new one names its product, and one already on the quote its id
+ * too, which is what keeps its name (QT8, QT9). Its product is beside it for the save that
+ * finds a teammate has removed the line since (QT15).
+ */
 export type LineToSave = {
   id?: number;
-  product_id?: number;
+  product_id: number;
   description: string | null;
   quantity: number;
   unit_price_cents: number;
@@ -116,8 +120,18 @@ export function useAddQuote(dealId: number) {
   );
 }
 
+/**
+ * Saves a draft. The reply is the quote as saved, and goes straight to where its page reads it
+ * from, as the settings' save does. The read that follows a save can fail, and would leave the
+ * quote from before the save there, for the form to be filled from again (QT15).
+ */
 export function useSaveQuote(id: number) {
-  return useWrite((quote: QuoteToSave) => api<SavedQuote>(`/quotes/${id}`, { method: "PATCH", body: quote }));
+  const client = useQueryClient();
+  return useWrite(async (quote: QuoteToSave) => {
+    const saved = await api<SavedQuote>(`/quotes/${id}`, { method: "PATCH", body: quote });
+    client.setQueryData(["quotes", id], saved);
+    return saved;
+  });
 }
 
 /** Mark as sent, Decline and Copy to new draft, each of which answers with a quote. */

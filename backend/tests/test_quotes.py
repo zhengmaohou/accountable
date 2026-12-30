@@ -466,9 +466,17 @@ def save(api, quote: dict, **changes) -> dict:
     return reply.json()
 
 
+SENT_FOR_A_SAVED_LINE = ("id", "product_id", "description", "quantity", "unit_price_cents")
+
+
 def kept(saved_line: dict, **changes) -> dict:
-    """A line already on the quote, as the form sends it back."""
-    return {name: saved_line[name] for name in ("id", "description", "quantity", "unit_price_cents")} | changes
+    """A line already on the quote, as the form sends it back: by its id, with its product beside it."""
+    return {name: saved_line[name] for name in SENT_FOR_A_SAVED_LINE} | changes
+
+
+def by_id_alone(saved_line: dict) -> dict:
+    """A saved line with no product beside its id, as a client other than the form might send it."""
+    return {name: value for name, value in kept(saved_line).items() if name != "product_id"}
 
 
 def test_a_drafts_valid_until_date_can_change_but_not_to_before_its_date(api, deal):
@@ -548,6 +556,59 @@ def test_a_line_from_another_quote_or_sent_twice_is_refused(api, deal, license):
         "lines.2.id": "This line isn't on this quote",
     }
     assert read(api, other) == other
+
+
+def test_a_save_puts_back_a_line_a_teammate_removed_meanwhile(api, deal, three_lines):
+    """QT15: the last save wins. A form filled before the line went still has it, and its save puts it back."""
+    quote = add(api, deal, three_lines)
+    licenses, support, seats = quote["lines"]
+    save(api, quote, lines=[kept(licenses), kept(seats)])
+
+    saved = save(api, quote, lines=[kept(licenses), kept(support, quantity=2), kept(seats)])
+
+    assert [(each["name"], each["quantity"], each["unit_price_cents"]) for each in saved["lines"]] == [
+        ("Standard license, per user per year", 40, 48000),
+        ("Annual support plan", 2, 360000),
+        ("Extra user seat, per month", 24, 4950),
+    ]
+    assert [each["id"] for each in saved["lines"]][::2] == [licenses["id"], seats["id"]]
+    assert saved["subtotal_cents"] == 1920000 + 720000 + 118800
+    assert read(api, quote) == saved
+    assert how_many(quote_lines) == 3
+
+
+def test_a_line_put_back_is_a_new_line_so_it_needs_an_active_product_and_takes_its_name(api, deal, license):
+    quote = add(api, deal, [line(license), line(license, quantity=2)])
+    first, second = quote["lines"]
+    save(api, quote, lines=[kept(first)])
+
+    renamed = api.patch(f"/api/products/{license}", json={"name": "Seat license"})
+    assert renamed.status_code == 200, renamed.text
+    [_, back] = save(api, quote, lines=[kept(first), kept(second)])["lines"]
+    assert (back["name"], back["quantity"]) == ("Seat license", 2)
+
+    save(api, quote, lines=[kept(first)])
+    archived = api.patch(f"/api/products/{license}", json={"active": False})
+    assert archived.status_code == 200, archived.text
+    reply = api.patch(f"{QUOTES}/{quote['id']}", json={"lines": [kept(first), kept(back)]})
+    assert error_fields(reply) == {"lines.1.product_id": ARCHIVED}
+    assert [each["id"] for each in read(api, quote)["lines"]] == [first["id"]]
+
+
+def test_a_line_that_is_gone_is_refused_without_its_product_or_sent_twice_or_on_a_new_quote(api, deal, license):
+    quote = add(api, deal, [line(license), line(license, quantity=2)])
+    first, gone = quote["lines"]
+    save(api, quote, lines=[kept(first)])
+    not_here = "This line isn't on this quote"
+
+    bare = api.patch(f"{QUOTES}/{quote['id']}", json={"lines": [kept(first), by_id_alone(gone)]})
+    assert error_fields(bare) == {"lines.1.id": not_here}
+    twice = api.patch(f"{QUOTES}/{quote['id']}", json={"lines": [kept(first), kept(gone), kept(gone)]})
+    assert error_fields(twice) == {"lines.2.id": not_here}
+    # A new quote has no lines yet for a form to have been filled with.
+    new = api.post(QUOTES, json={"deal_id": deal, "lines": [kept(gone)]})
+    assert error_fields(new) == {"lines.0.id": not_here}
+    assert [each["id"] for each in read(api, quote)["lines"]] == [first["id"]]
 
 
 def test_a_save_past_a_limit_changes_nothing(api, deal, license):

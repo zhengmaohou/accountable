@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { FormProvider, useFormContext, useWatch, type UseFormReturn } from "react-hook-form";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router";
+import { FormProvider, useFormContext, useWatch, type Path, type UseFormReturn } from "react-hook-form";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 
 import { Confirm } from "../../components/Confirm";
 import { LoadFailed } from "../../components/LoadFailed";
@@ -83,9 +83,38 @@ export function Quote() {
   return <SavedQuotePage key={id} id={id} />;
 }
 
+/**
+ * What was typed while a save was on its way, which the save's reply doesn't have, and the
+ * box that had focus (QT15).
+ */
+type TypedMeanwhile = { typed: QuoteValues; focused: string | null };
+
+/** What a new draft's first save hands to the saved quote's page, which it opens. */
+type HandedOn = { typedMeanwhile?: TypedMeanwhile } | null;
+
+/**
+ * What came with the page from a new draft's first save, taken once. It travels in the page's
+ * place in the browser's history, and is dropped from there as soon as it's taken, so that
+ * reloading the page, or coming back to it, shows the quote as saved: leaving a page drops
+ * what wasn't saved (QT15).
+ */
+function useTypedMeanwhile(): TypedMeanwhile | null {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const handedOn = (location.state as HandedOn)?.typedMeanwhile;
+  const [taken] = useState(handedOn ?? null);
+
+  useEffect(() => {
+    if (handedOn) navigate(location, { replace: true, state: null });
+  }, [handedOn, location, navigate]);
+
+  return taken;
+}
+
 function SavedQuotePage({ id }: { id: number }) {
   const quote = useQuote(id);
   const [typed, setTyped] = useState(false);
+  const typedMeanwhile = useTypedMeanwhile();
 
   if (quote.error instanceof ApiError && quote.error.kind === "missing") {
     return <MissingRecord word="quote" to="/quotes" section="Quotes" />;
@@ -94,7 +123,7 @@ function SavedQuotePage({ id }: { id: number }) {
   const stale = <LoadFailed onPage keeping error={quote.error} onRetry={() => quote.refetch()} />;
   // If a teammate sends the draft while it's being edited, what was typed stays on screen (QT17).
   return quote.data.status === "draft" || typed ? (
-    <SavedDraft quote={quote.data} stale={stale} onTyped={setTyped} />
+    <SavedDraft quote={quote.data} stale={stale} onTyped={setTyped} typedMeanwhile={typedMeanwhile} />
   ) : (
     <Settled quote={quote.data} stale={stale} />
   );
@@ -230,36 +259,67 @@ function Preview({ quote }: { quote: QuoteAsShown }) {
 
 type Form = UseFormReturn<QuoteValues>;
 
+/** Puts what was typed over what the form was filled with, still to be saved. */
+function typeOver(form: Form, typed: QuoteValues) {
+  form.setValue("valid_until", typed.valid_until, { shouldDirty: true });
+  form.setValue("lines", typed.lines, { shouldDirty: true });
+}
+
 /**
  * After a save, the form is filled from the reply. Anything typed while the save was on its
- * way stays, still to be saved, and a line the save added takes its new id, so it isn't added again.
+ * way stays, still to be saved, and a line the save added takes its new id, so it isn't added
+ * again. Answers with what stayed, or null if nothing was typed meanwhile.
  */
-function keepWhatWasTypedSince(form: Form, sent: QuoteValues, saved: SavedQuote) {
+function keepWhatWasTypedSince(form: Form, sent: QuoteValues, saved: SavedQuote): TypedMeanwhile | null {
   const typed = form.getValues();
+  // Filling the form redraws its lines, so the box in focus is noted first.
+  const focused = document.activeElement?.getAttribute("name") ?? null;
   refill(form, toForm(saved));
-  if (JSON.stringify(typed) === JSON.stringify(sent)) return;
+  if (JSON.stringify(typed) === JSON.stringify(sent)) return null;
   const lines = typed.lines.map((line, place) => {
     const wasSent = sent.lines[place];
     const justAdded = line.line_id === null && wasSent?.line_id === null && wasSent.product_id === line.product_id;
     return justAdded && saved.lines[place] ? { ...line, line_id: saved.lines[place].id } : line;
   });
-  form.setValue("valid_until", typed.valid_until, { shouldDirty: true });
-  form.setValue("lines", lines, { shouldDirty: true });
+  const stayed = { valid_until: typed.valid_until, lines };
+  typeOver(form, stayed);
+  return { typed: structuredClone(stayed), focused };
 }
 
-/** A draft's form, and its save, which answers with the quote as saved, or null if a check or the backend refused it. */
-function useDraft(quote: QuoteAsShown, save: (quote: QuoteToSave) => Promise<SavedQuote>) {
+/** A save's reply, with anything typed while it was on its way. */
+type Saved = { quote: SavedQuote; typedMeanwhile: TypedMeanwhile | null };
+
+/**
+ * A draft's form, and its save, which answers with the quote as saved, or null if a check or
+ * the backend refused it. A form opened by a new draft's first save starts with what was typed
+ * during that save, in the box that had focus.
+ */
+function useDraft(
+  quote: QuoteAsShown,
+  save: (quote: QuoteToSave) => Promise<SavedQuote>,
+  typedMeanwhile: TypedMeanwhile | null = null,
+) {
   const form = useQuoteForm(quote);
   const notify = useNotify();
+  const toTakeUp = useRef(typedMeanwhile);
 
-  async function saveForm(): Promise<SavedQuote | null> {
-    let saved = null as SavedQuote | null;
+  useEffect(() => {
+    const handedOn = toTakeUp.current;
+    if (!handedOn) return;
+    toTakeUp.current = null;
+    typeOver(form, handedOn.typed);
+    const { focused } = handedOn;
+    if (focused) setTimeout(() => form.setFocus(focused as Path<QuoteValues>));
+  }, [form]);
+
+  async function saveForm(): Promise<Saved | null> {
+    let saved = null as Saved | null;
     await form.handleSubmit(async (values) => {
       // A copy, because the form's own values change under it as more is typed.
       const sent = structuredClone(form.getValues());
       try {
-        saved = await save(toRequest(values));
-        keepWhatWasTypedSince(form, sent, saved);
+        const quote = await save(toRequest(values));
+        saved = { quote, typedMeanwhile: keepWhatWasTypedSince(form, sent, quote) };
       } catch (error) {
         showQuoteSaveError(error, form, notify);
       }
@@ -325,13 +385,19 @@ function OtherButton({ onClick, disabled, children }: { onClick: () => void; dis
   );
 }
 
-type SavedDraftProps = { quote: SavedQuote; stale: ReactNode; onTyped: (typed: boolean) => void };
+type SavedDraftProps = {
+  quote: SavedQuote;
+  stale: ReactNode;
+  onTyped: (typed: boolean) => void;
+  /** What was typed during the first save, if that is what opened this page. */
+  typedMeanwhile: TypedMeanwhile | null;
+};
 
-function SavedDraft({ quote, stale, onTyped }: SavedDraftProps) {
+function SavedDraft({ quote, stale, onTyped, typedMeanwhile }: SavedDraftProps) {
   const today = useToday();
   const save = useSaveQuote(quote.id);
   const send = useQuoteAction(quote.id, "send");
-  const { form, notify, saveForm } = useDraft(quote, save.mutateAsync);
+  const { form, notify, saveForm } = useDraft(quote, save.mutateAsync, typedMeanwhile);
   const { copyIt, pending: copying } = useCopy(quote);
   const oneAtATime = useOneAtATime();
   const [asking, setAsking] = useState(false);
@@ -345,7 +411,7 @@ function SavedDraft({ quote, stale, onTyped }: SavedDraftProps) {
     });
 
   /** The quote as saved, with anything typed saved first, or null if that couldn't be (QT16, QT26). */
-  const savedFirst = () => (isDirty ? saveForm() : Promise.resolve(quote));
+  const savedFirst = async () => (isDirty ? ((await saveForm())?.quote ?? null) : quote);
 
   const askToSend = () =>
     oneAtATime(async () => {
@@ -413,13 +479,19 @@ function NewDraft({ quote }: { quote: QuoteAsShown }) {
   const navigate = useNavigate();
   const oneAtATime = useOneAtATime();
 
-  /** The first save is what creates the quote, and takes its number (QT5). */
+  /**
+   * The first save is what creates the quote, and takes its number (QT5). The quote's own page
+   * opens in this one's place, and anything typed while the save was on its way goes with it,
+   * because that page's form is a new one, filled from the reply (QT15).
+   */
   const create = () =>
     oneAtATime(async () => {
       const saved = await saveForm();
       if (!saved) return;
-      client.setQueryData(["quotes", saved.id], saved);
-      navigate(`/quotes/${saved.id}`, { replace: true });
+      const { quote: made, typedMeanwhile } = saved;
+      client.setQueryData(["quotes", made.id], made);
+      const handedOn: HandedOn = typedMeanwhile && { typedMeanwhile };
+      navigate(`/quotes/${made.id}`, { replace: true, state: handedOn });
       notify.success("Quote saved.");
     });
 

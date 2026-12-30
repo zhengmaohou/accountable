@@ -92,12 +92,18 @@ export function toForm(quote: Pick<QuoteDocument, "valid_until" | "lines">): Quo
   };
 }
 
-/** A saved line goes by its id, and a new one by its product. Its name and amount are never sent (QT9, QT11). */
+/**
+ * A new line goes by its product. A saved one goes by its id, with its product beside it:
+ * if a teammate has removed the line since the form was filled, the save puts it back as a
+ * new line of that product, so the last save wins (QT15). Its name and amount are never
+ * sent (QT9, QT11).
+ */
 export function toRequest(values: QuoteValues): QuoteToSave {
   return {
     valid_until: values.valid_until,
     lines: values.lines.map((line) => ({
-      ...(line.line_id === null ? { product_id: line.product_id } : { id: line.line_id }),
+      ...(line.line_id === null ? {} : { id: line.line_id }),
+      product_id: line.product_id,
       description: line.description.trim() || null,
       ...typedLine(line),
     })),

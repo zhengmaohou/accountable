@@ -91,6 +91,11 @@ function Address() {
   return <output data-testid="address">{pathname + search}</output>;
 }
 
+/** What the page's place in the browser's history holds, which reloading the page or coming back to it would bring back. */
+function HeldInHistory() {
+  return <output data-testid="held-in-history">{JSON.stringify(useLocation().state)}</output>;
+}
+
 function show(address: string) {
   const client = new QueryClient({ defaultOptions: queryDefaults });
   render(
@@ -101,6 +106,7 @@ function show(address: string) {
           <Route path="/quotes/:id" element={<Quote />} />
           <Route path="*" element={<Address />} />
         </Routes>
+        <HeldInHistory />
         <Toaster />
       </MemoryRouter>
     </QueryClientProvider>,
@@ -299,8 +305,8 @@ describe("a draft's page", () => {
         body: {
           valid_until: SOMEDAY,
           lines: [
-            { id: 31, description: LICENSES.description, quantity: 41, unit_price_cents: 48000 },
-            { id: 32, description: null, quantity: 1, unit_price_cents: 478800 },
+            { id: 31, product_id: 1, description: LICENSES.description, quantity: 41, unit_price_cents: 48000 },
+            { id: 32, product_id: 2, description: null, quantity: 1, unit_price_cents: 478800 },
           ],
         },
       },
@@ -402,6 +408,19 @@ describe("a draft's page", () => {
     expect((calls.filter((call) => call.method === "PATCH")[1].body as { lines: QuoteLine[] }).lines[0].quantity).toBe(
       42,
     );
+  });
+
+  it("shows what was saved when the read after the save fails, not what it read before", async () => {
+    let down = false;
+    await showQuote(DRAFT, { "GET /quotes/7": () => (down ? FAILED : { body: DRAFT }) });
+    fill(quantity(), "50");
+    down = true;
+    press("Save quote");
+    expect(await screen.findByText("Quote saved.")).toBeTruthy();
+    // The save's own reply is the newest there is. What the page read before it is older.
+    await act(async () => {});
+    expect(quantity().value).toBe("50");
+    expect(sheet().getByText("50")).toBeTruthy();
   });
 
   it("shows the form to add its first line when it has none", async () => {
@@ -802,6 +821,51 @@ describe("a new draft's page", () => {
     release();
     await titled("QT-0004");
     expect(writes(calls)).toEqual(["POST /quotes"]);
+  });
+
+  // What the first save makes of a form with one line, a license.
+  const CREATED: SavedQuote = {
+    ...DRAFT,
+    lines: [{ ...LICENSES, description: null, quantity: 1, unit_price_cents: 48000, amount_cents: 48000 }],
+  };
+
+  /** Types a quantity while the first save is on its way, and waits for the quote's own page to open. */
+  async function typeDuringTheFirstSave() {
+    const calls = newDraft({
+      "POST /quotes": () => ({ status: 201, body: CREATED }),
+      "GET /quotes/7": CREATED,
+      "PATCH /quotes/7": () => ({ body: CREATED }),
+    });
+    await titled("New quote");
+    fireEvent.click(button("Add product"));
+    fireEvent.click(await screen.findByText(PRODUCTS[0].name, { selector: '[role="option"] span' }));
+    const release = holdSaves();
+    press("Save quote");
+    await waitFor(() => expect(button("Save quote").disabled).toBe(true));
+    const box = lineBox(1, LICENSES.name, "Quantity");
+    box.focus();
+    fill(box, "3");
+    release();
+    await titled("QT-0004");
+    return calls;
+  }
+
+  it("keeps what's typed while the first save is on its way, still to be saved, in the box that had focus", async () => {
+    const calls = await typeDuringTheFirstSave();
+    expect(lineBox(1, LICENSES.name, "Quantity").value).toBe("3");
+    await waitFor(() => expect(document.activeElement).toBe(lineBox(1, LICENSES.name, "Quantity")));
+
+    press("Save quote");
+    await waitFor(() => expect(writes(calls)).toEqual(["POST /quotes", "PATCH /quotes/7"]));
+    expect((calls.find((call) => call.method === "PATCH")!.body as QuoteToSave).lines).toEqual([
+      { id: 31, product_id: 1, description: null, quantity: 3, unit_price_cents: 48000 },
+    ]);
+  });
+
+  it("takes what was typed during the first save once, so reading the page again doesn't bring it back", async () => {
+    await typeDuringTheFirstSave();
+    expect(lineBox(1, LICENSES.name, "Quantity").value).toBe("3");
+    await waitFor(() => expect(screen.getByTestId("held-in-history").textContent).toBe("null"));
   });
 
   it("stays, with what was typed, when the first save is refused", async () => {
