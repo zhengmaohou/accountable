@@ -159,7 +159,7 @@ frontend/src/
     settings.ts                   the settings' type, reading and saving them, and the form's checks
     tax.ts                        the sums on quotes and invoices, as tax.py does them, and reading a quantity
   bills/                          the bills area, which imports only crm/queries.ts of another area's files
-    queries.ts                    a bill's type, reading, saving, marking and deleting bills, and the Money section's reply
+    queries.ts                    a bill's type, reading, saving and marking bills, and the Money section's reply
     bills.ts                      a bill's status on a given day, the six categories with their colors, and the due
                                   date 30 days on
     BillForm.tsx, DeleteBill.tsx  the form and the delete dialog

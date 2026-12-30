@@ -564,6 +564,44 @@ For the build:
 
 For the merge: `quotes` and `invoices` are being designed at the same time, in their own worktrees. All three change the same lines of the spec, such as the list of sections and what other areas add to the CRM's pages, and each will add a migration `0007`. The invoices intent adds a dashboard section headed Money too, and the intent here says the second of the two to merge puts both under one heading.
 
+## Bills: build
+
+Built on the `bills` branch from `docs/changes/bills/plan.md`, following `bills.md` (BL1 to BL24). Bills is the seventh section in the top bar. It holds the bills the business receives from its suppliers, each organization's page lists its bills, and the dashboard has a Money section below its own part.
+
+- **Backend:** a new area, `bills/`, the first built on the CRM: the `bills` table, the routes under `/api/bills`, `mark-paid` and `mark-unpaid` among them, `GET /api/bills/summary` for the Money section, and the sample suppliers and bills. Migration `0007` adds the table empty, with a unique index on each supplier's bill numbers and row-level security on Postgres. A bill's supplier is the first hold (D4): an organization with bills can't be deleted, through the page, the API or the database.
+- **Frontend:** `bills/`, with the Bills table and a bill's page, the form, the delete dialog, the organization's Bills panel, and the Money section with its timeline and spending chart. `DataTable` takes a `rowExtra` button before Edit, and `RecordHeader` an `extra` one. `App.tsx` adds the section, the two routes, the panel and the Money section, and hands the CRM's organization form to the bills area for the supplier picker.
+- **Sample data:** 70 bills from five new supplier organizations and from Stonebridge Accounting, which is a customer too. A new database now has 29 organizations.
+- **Tests:** new are `test_bills.py`, `test_bills_summary.py`, a test file beside each file in `frontend/src/bills/`, `RecordLayout.test.tsx` and `e2e/bills.spec.ts`. The plan's other test files changed as it listed, and `frontend/src/layout.test.ts` too. Each new check was seen to fail on code broken for it, from a copy that was put back after, never through git: 302 breaks to the unit-tested code and 14 to what the end-to-end tests cover. Seven got past a test the first time. Four showed a real gap, and the tests now catch them: one tax rate in the sample data, the timeline's axis, and the spending chart's stacking and its order. The other three broke nothing the spec asks for.
+
+Where the build settled something, or differs from the plan:
+
+- **A double click on Mark paid could end as Mark unpaid.** Once a mark is saved, the button turns into its opposite under the pointer. The guard products use for Archive only covers a press while the first is on its way, and on a quick local backend the second press of a double click landed after it. So a mark of a bill is ignored for half a second after that bill's last mark was saved. The message's Mark unpaid is exempt, because that press is meant. BL9 and `frontend.md` say so, and a unit test and an end-to-end test each failed first.
+- **A row's extra button gives its whole name,** such as "Mark LS-20418 from Lumen Stack paid", where Archive's gives a word the table joins to the row's name. The spec's wording can't be made that way.
+- **A row's link** is in the first column, Supplier, as `DataTable` has it. For screen readers it carries the bill's number too, so no two rows' links share a name.
+- **The supplier-only view:** its filter counts that supplier's bills, and its Add bill fills the supplier in. BL13 now says so.
+- **The organization's panel** has a query key of its own, a fourth beside the plan's three, because it reads `/api/bills?organization_id=7`.
+- **A month's spending** in the summary's reply is a plain mapping, not a model with a field for each category, so the six categories stay listed once in the backend. Its shape is held by `test_bills_summary.py`.
+- **The foreign key test** in `test_migrations.py` now accepts an index that starts with the key's columns, which is what `backend.md` says the unique index on a bill's supplier and number is.
+- **Lists read less:** the list of bills and the summary's unpaid bills read only the columns a list shows. At 2,000 bills the list takes about 28ms and the summary about 19ms, in one and two queries.
+- **Two layout faults showed only in a browser:** the spending chart's axis figures were cut off, and a timeline block in the last days could run under the axis figures. The axis is now 58px wide, and the timeline keeps 44px clear at the right.
+
+Checked by hand on a temporary database, on ports of its own, which was stopped after: the Bills table, a bill's page and its form, and the dashboard at 1440 by 900, where the Money section starts at the window's foot and fits once scrolled to, and the top bar at 1280 by 720, where the seven links fit one line. The browser's console had no errors.
+
+`npm run check` passes on the finished code: 4,583 tests, of which 2,891 backend, 1,384 frontend, 297 end-to-end and 11 speed, with no test from this change at a second or more. At 2,000 bills the Bills table opened in 0.2 to 0.3 seconds and the Money section's data arrived in about 25ms.
+
+It took four runs to end on that pass. The first passed, and its list showed one new table test at 1.3 seconds, which now reads its headings straight from the page, and takes about 0.13 seconds alone. The next two failed on tests this change doesn't touch, different ones each time, and nothing was changed between the last three runs:
+
+- **Run two,** with another worktree's run on the computer: `scripts/test-runs.test.mjs` "says why it's waiting once the reason lasts", which then passed three times of three alone, and `e2e/stress.spec.ts` "a search keystroke updates within 100ms", at 103.8ms against 48.9ms the run before and 26.8ms the run after.
+- **Run three:** four end-to-end tests timed out together, one on each worker. Three never began: their worker's own server took over 30 seconds to answer the sign-in every test starts with. The test before them took 20 seconds in place of 3, and every test after passed.
+
+Still to do:
+
+- **ui-check, the review and `docs/IMPROVE.md`,** which come after the build.
+- **Tests that fail on a busy computer:** the two timing tests in run two failed on code that hadn't changed. That's for `docs/IMPROVE.md` or a change of its own, not this one.
+- **The project owner, on the shared app** (plan's first risk): `npm start` against Supabase runs migration `0007` there. Then a bill number used twice for one supplier, which Postgres refuses in its own way, deleting an organization that has bills, and the clearing steps below, which now truncate `bills` too. Nothing here ran against Postgres: the migration was checked as the SQL Alembic writes for it.
+- **Before merging:** `quotes` and `invoices` each add a migration `0007` too. The one-head test fails the merge until the later one is renumbered. The invoices change adds a Money section as well, and whichever merges second puts both under the one heading.
+- **Not proven by a break:** the two new speed tests in `e2e/stress.spec.ts`, which only run in the full check.
+
 ## Running Accountable
 
 Accountable runs two ways:
@@ -598,7 +636,7 @@ It opens on a sign-in screen listing four made-up teammates: Alex Rivera, Dana W
 
 If it says a port is in use, Accountable is probably already running in another window.
 
-Products is the price list: what the business sells, each with a unit price in dollars and cents. Archive takes a product off the list without deleting it. Tick Show archived to see archived products, and Restore puts one back. The search box in the top bar finds organizations, contacts, deals and active products by any part of their name. The round button at the top right, with your initials, opens a menu with your name, the theme, Company settings and Sign out. Company settings holds the business's details for its quotes and invoices, which come later: its name, address, email and phone, the sales tax, the payment terms, and the prefixes for quote and invoice numbers. The whole team shares one set. The theme can be Light, Dark, or System, which follows your computer's own setting as it changes. This browser remembers your choice.
+Products is the price list: what the business sells, each with a unit price in dollars and cents. Archive takes a product off the list without deleting it. Tick Show archived to see archived products, and Restore puts one back. Bills holds the bills the business receives from its suppliers: who each is from, its number, its dates, its amount and tax, and a category. Mark paid, on a bill's row or its page, records that it was paid today, and Mark unpaid puts it back. The filter beside the search box shows the unpaid, the overdue or the paid ones, and each organization's page lists its bills. Below the dashboard's sales figures, the Money section shows what you owe, how much of that is overdue, the bills falling due in the next 30 days, and spending by category for the last 12 months. The search box in the top bar finds organizations, contacts, deals and active products by any part of their name. The round button at the top right, with your initials, opens a menu with your name, the theme, Company settings and Sign out. Company settings holds the business's details for its quotes and invoices, which come later: its name, address, email and phone, the sales tax, the payment terms, and the prefixes for quote and invoice numbers. The whole team shares one set. The theme can be Light, Dark, or System, which follows your computer's own setting as it changes. This browser remembers your choice.
 
 ### Stop it
 
@@ -667,11 +705,11 @@ The first start against an empty Supabase project builds the tables and fills th
 
 #### Clear the sample data
 
-When the team is ready to type in its own records, run this in Supabase's SQL Editor. It removes every organization, contact, deal, activity, stage change and product, and starts the counts that number quotes and invoices again at 1. It also resets the company settings, so the made-up company is gone: no company name, address, email or phone, Sales tax at 0%, payment terms of 30 days, QT- and INV- as the prefixes, and nobody shown as having changed them. It leaves the people and the tables in place. It's one transaction, so if any part fails, nothing changes.
+When the team is ready to type in its own records, run this in Supabase's SQL Editor. It removes every organization, contact, deal, activity, stage change, product and bill, and starts the counts that number quotes and invoices again at 1. The bills go in the same statement as the organizations, because each bill points at its supplier and Postgres won't empty one without the other. It also resets the company settings, so the made-up company is gone: no company name, address, email or phone, Sales tax at 0%, payment terms of 30 days, QT- and INV- as the prefixes, and nobody shown as having changed them. It leaves the people and the tables in place. It's one transaction, so if any part fails, nothing changes.
 
 ```sql
 begin;
-truncate table activities, stage_changes, deals, contacts, organizations, products, number_counters;
+truncate table bills, activities, stage_changes, deals, contacts, organizations, products, number_counters;
 update company_settings set
   company_name = default, address = default, email = default, phone = default,
   tax_label = default, tax_rate = default, payment_terms_days = default,

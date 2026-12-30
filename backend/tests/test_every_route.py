@@ -114,6 +114,17 @@ def test_the_routes_were_found():
     assert ("PATCH", "/api/products/{product_id}") in ROUTES
     assert ("PATCH", "/api/products/{product_id}", "description") in BODY_TEXT
     assert not [path for method, path in ROUTES if method == "DELETE" and path.startswith("/api/products")]
+    assert ("GET", "/api/bills") in READS
+    assert ("GET", "/api/bills/summary") in READS
+    assert ("POST", "/api/bills", "number") in BODY_TEXT
+    assert ("POST", "/api/bills", "bill_date") in BODY_TEXT
+    assert ("PATCH", "/api/bills/{bill_id}", "notes") in BODY_TEXT
+    assert ("PATCH", "/api/bills/{bill_id}", "paid_on") in BODY_TEXT
+    assert ("DELETE", "/api/bills/{bill_id}") in RECORD_ROUTES
+    assert ("POST", "/api/bills/{bill_id}/mark-paid") in WRITES
+    assert ("POST", "/api/bills/{bill_id}/mark-unpaid") in RECORD_ROUTES
+    # A mark sends nothing, so it has no text to check.
+    assert not body_text_fields("POST", "/api/bills/{bill_id}/mark-paid")
     assert QUERY_TEXT == [("GET", "/api/search", "q")]
     assert LOCAL_SIGN_IN_TEXT == [("POST", "/api/local/sign-in", "user_id")]
     assert len(RECORD_ROUTES) > 15

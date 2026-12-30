@@ -111,7 +111,8 @@ test("the menu button can be reached by Tab, shows a focus ring, and its menu wo
   await expect(page.locator("tbody tr").first()).toBeVisible();
 
   const sections = page.getByRole("navigation", { name: "Sections" }).getByRole("link");
-  for (let index = 0; index < 6; index += 1) {
+  // However many sections there are, the search box and the menu come after the last.
+  for (let index = 0; index < SECTIONS.length; index += 1) {
     await page.keyboard.press("Tab");
     await expect(sections.nth(index)).toBeFocused();
   }
@@ -457,6 +458,7 @@ for (const mode of ["light", "dark"] as const) {
     test.slow();
     await page.emulateMedia({ reducedMotion: "reduce" });
     const firstId = async (route: string) => (await (await request.get(`/api${route}`)).json())[0].id;
+    const firstBill = `/bills/${await firstId("/bills")}`;
     const records = [
       `/organizations/${await firstId("/organizations")}`,
       `/contacts/${await firstId("/contacts")}`,
@@ -468,6 +470,30 @@ for (const mode of ["light", "dark"] as const) {
 
     const screens: { path: string; ready: (page: Page) => Promise<void> }[] = [
       { path: "/", ready: (page) => expect(page.getByTestId("follow-up").first()).toBeVisible() },
+      {
+        // The Money section, below the dashboard's own part, with its figures, timeline and chart.
+        path: "/",
+        ready: async (page) => {
+          const money = page.getByRole("region", { name: "Money" });
+          await expect(money.getByRole("link", { name: /^What we owe/ })).toBeVisible();
+          await expect(money.getByText("Today", { exact: true })).toBeVisible();
+          await expect(money.getByRole("list", { name: "Categories" })).toBeVisible();
+        },
+      },
+      {
+        // Overdue, Unpaid and Paid chips, and the category dots' names.
+        path: "/bills",
+        ready: (page) => expect(page.locator("tbody").getByText("Paid", { exact: true }).first()).toBeVisible(),
+      },
+      { path: firstBill, ready: (page) => expect(page.getByRole("region", { name: "Notes" })).toBeVisible() },
+      {
+        path: "/bills",
+        ready: async (page) => {
+          await page.getByRole("button", { name: "Add bill" }).click();
+          await page.getByRole("dialog").getByRole("button", { name: "Save bill" }).click();
+          await expect(page.getByRole("dialog").getByText("Enter the bill number")).toBeVisible();
+        },
+      },
       ...["/organizations", "/contacts?status=lead", "/deals"].map((path) => ({
         path,
         ready: (page: Page) => expect(page.locator("tbody tr").first()).toBeVisible(),

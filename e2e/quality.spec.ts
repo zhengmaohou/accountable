@@ -28,6 +28,7 @@ async function recordPaths(request: APIRequestContext) {
     `/contacts/${await get("/contacts")}`,
     `/deals/${await get("/deals")}`,
     `/products/${await get("/products")}`,
+    `/bills/${await get("/bills")}`,
   ];
 }
 
@@ -69,11 +70,18 @@ test("the top bar's sections show their icons from 1536px wide, and only their l
 
 test("a walk through every screen and main action logs no console errors", async ({ page, request }) => {
   const { deal, contact, organization } = await addLinkedDeal(request, "Walked");
+  // One of the sample bills. A bill for the organization here would stop its delete dialog asking.
+  const [bill] = await (await request.get("/api/bills")).json();
   for (const path of SECTIONS) {
     await page.goto(path);
     await page.waitForLoadState("networkidle");
   }
-  for (const path of [`/organizations/${organization.id}`, `/contacts/${contact.id}`, `/deals/${deal.id}`]) {
+  for (const path of [
+    `/organizations/${organization.id}`,
+    `/contacts/${contact.id}`,
+    `/deals/${deal.id}`,
+    `/bills/${bill.id}`,
+  ]) {
     await page.goto(path);
     await page.getByRole("button", { name: "Edit", exact: true }).click();
     await expect(page.getByRole("dialog")).toBeVisible();
@@ -134,11 +142,12 @@ async function tabThrough(page: Page, presses: number) {
 test("every control can be reached by Tab and shows a focus ring", async ({ page }) => {
   await page.goto("/organizations");
   await expect(page.locator("tbody tr").first()).toBeVisible();
-  const table = await tabThrough(page, 21);
+  const table = await tabThrough(page, 22);
   for (const name of [
     "A Dashboard",
     "A Deals",
     "A Products",
+    "A Bills",
     "INPUT Search organizations, contacts, deals and products",
     `BUTTON Menu for ${SIGNED_IN.name}`,
     "BUTTON Add organization",
@@ -152,23 +161,57 @@ test("every control can be reached by Tab and shows a focus ring", async ({ page
 
   await page.goto("/");
   await expect(page.getByTestId("follow-up").first()).toBeVisible();
-  const dashboard = await tabThrough(page, 19);
+  const dashboard = await tabThrough(page, 20);
   expect([...dashboard].some((name) => name.startsWith("INPUT Mark "))).toBe(true);
   expect([...dashboard]).toContain("A Open the pipeline");
 
   await page.goto("/pipeline");
   await expect(page.locator("[data-deal]").first()).toBeVisible();
-  const board = await tabThrough(page, 13);
+  const board = await tabThrough(page, 14);
   expect([...board].some((name) => name.startsWith("BUTTON Add deal to "))).toBe(true);
   expect([...board].some((name) => name.startsWith("A $"))).toBe(true);
 
   await page.goto("/products");
   await expect(page.locator("tbody tr").first()).toBeVisible();
-  const products = await tabThrough(page, 18);
+  const products = await tabThrough(page, 19);
   for (const name of ["BUTTON Add product", "INPUT Search products", "INPUT Show archived (2)", "BUTTON Unit price"]) {
     expect([...products], name).toContain(name);
   }
   expect([...products].some((name) => name.startsWith("BUTTON Archive "))).toBe(true);
+});
+
+test("the Bills table's filter and a row's Mark paid, and the timeline's blocks, can be reached by Tab", async ({
+  page,
+}) => {
+  await page.goto("/bills");
+  await expect(page.locator("tbody tr").first()).toBeVisible();
+  // The top bar, Add bill, the search box, the four filter buttons, the seven headings, then the first row.
+  const table = [...(await tabThrough(page, 26))];
+  for (const name of ["A Bills", "BUTTON Add bill", "INPUT Search bills", "BUTTON Supplier", "BUTTON Status"]) {
+    expect(table, name).toContain(name);
+  }
+  for (const filter of ["All", "Unpaid", "Overdue", "Paid"]) {
+    expect(
+      table.some((name) => new RegExp(`^BUTTON ${filter}\\d+$`).test(name)),
+      filter,
+    ).toBe(true);
+  }
+  // The sample data's first row is overdue, so its mark is Mark paid, straight before Edit and Delete.
+  const mark = table.findIndex((name) => /^BUTTON Mark .+ from .+ paid$/.test(name));
+  expect(mark).toBeGreaterThan(0);
+  expect(table[mark - 1]).toMatch(/^A .+ bill .+/);
+  expect(table[mark + 1]).toMatch(/^BUTTON Edit /);
+  expect(table[mark + 2]).toMatch(/^BUTTON Delete /);
+
+  // Each bill on the timeline is a link, in due date order, with the usual focus ring.
+  await page.goto("/");
+  const money = page.getByRole("region", { name: "Money" });
+  await money.getByRole("link", { name: /^Due in the next 30 days/ }).focus();
+  const blocks = [...(await tabThrough(page, 4))];
+  expect(blocks).toHaveLength(4);
+  for (const name of blocks) expect(name).toMatch(/^A .+, bill .+, \$[\d,]+\.\d\d, due [A-Z][a-z]{2} \d+, \d{4}$/);
+  const due = blocks.map((name) => new Date(name.split(", due ")[1]).getTime());
+  expect(due).toEqual([...due].sort((a, b) => a - b));
 });
 
 /** How many lines each element's text takes up. */

@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 from accountable import db
+from accountable.bills.tables import bills
 from accountable.crm.tables import activities, contacts, deals
 from accountable.products.tables import products
 from conftest import TODAY, using_database
@@ -48,6 +49,15 @@ def test_the_data_really_is_at_the_limits(full):
         assert conn.scalar(select(func.count()).select_from(deals)) == 500
         assert conn.scalar(select(func.count()).select_from(activities)) == 5000
         assert conn.scalar(select(func.count()).select_from(products)) == 500
+        assert conn.scalar(select(func.count()).select_from(bills)) == 2000
+
+
+def test_the_bills_at_the_limits_fill_every_part_of_the_money_section(full):
+    reply = full.get("/api/bills/summary").json()
+    assert reply["owed"]["count"] == 500
+    assert reply["overdue"]["count"] > 100
+    assert len(reply["due"]) == reply["due_soon"]["count"] > 20
+    assert all(month["total_cents"] > 0 for month in reply["months"])
 
 
 def test_the_dashboard_is_quick(full):
@@ -56,7 +66,13 @@ def test_the_dashboard_is_quick(full):
     assert elapsed < DASHBOARD_LIMIT_MS
 
 
-@pytest.mark.parametrize("path", ["/api/organizations", "/api/contacts", "/api/deals", "/api/products"])
+def test_the_money_section_is_quick(full):
+    elapsed = median_ms(full, "/api/bills/summary")
+    print(f"money section: {elapsed:.1f}ms")
+    assert elapsed < DASHBOARD_LIMIT_MS
+
+
+@pytest.mark.parametrize("path", ["/api/organizations", "/api/contacts", "/api/deals", "/api/products", "/api/bills"])
 def test_lists_are_quick(full, path):
     elapsed = median_ms(full, path)
     print(f"{path}: {elapsed:.1f}ms")
@@ -85,6 +101,11 @@ QUERIES = {
     "/api/deals/{deal}/timeline": 1,
     "/api/products": 1,
     "/api/products/{product}": 1,
+    "/api/bills": 1,
+    "/api/bills?organization_id={organization}": 1,
+    "/api/bills/{bill}": 1,
+    # The unpaid bills, and the 12 months' bills (BL20).
+    "/api/bills/summary": 2,
     # Every kind at once (K8).
     "/api/search?q=a": 1,
 }
@@ -100,6 +121,8 @@ def test_a_screen_asks_the_database_only_a_few_times(api, make, path, most):
     make.activity(contact_id=contact)
     product = make.product()
     make.product("Archived", active=False)
+    bill = make.bill(organization)
+    make.bill(organization, "LS-2", paid_on=TODAY)
     api.post(f"/api/deals/{deal}/move", json={"stage": "qualified"})
 
     statements: list[str] = []
@@ -109,7 +132,7 @@ def test_a_screen_asks_the_database_only_a_few_times(api, make, path, most):
 
     event.listen(db.engine(), "before_cursor_execute", count)
     try:
-        address = path.format(organization=organization, contact=contact, deal=deal, product=product)
+        address = path.format(organization=organization, contact=contact, deal=deal, product=product, bill=bill)
         assert api.get(address).status_code == 200
     finally:
         event.remove(db.engine(), "before_cursor_execute", count)

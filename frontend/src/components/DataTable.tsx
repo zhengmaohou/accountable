@@ -67,6 +67,14 @@ export type RowAction = {
   onClick: () => void;
 };
 
+/** A row's button of the area's own, before Edit, such as a bill's Mark paid. The table doesn't know what it does. */
+export type RowExtra = {
+  /** Its whole name for screen readers, such as "Mark LS-20418 from Lumen Stack paid". */
+  name: string;
+  icon: ReactNode;
+  onClick: () => void;
+};
+
 /** Rows that stay out of the table until a box beside the search shows them, such as archived products. */
 export type HiddenRows<T> = {
   which: (row: T) => boolean;
@@ -98,6 +106,7 @@ type Props<T extends RowData> = SecondButton<T> & {
   rowHref: (row: T) => string;
   onAdd: () => void;
   onEdit: (row: T) => void;
+  rowExtra?: (row: T) => RowExtra;
   /** Filters that sit beside the search box, already applied to rows. */
   filters?: (update: (change: AddressChange) => void) => ReactNode;
   /** True when rows is narrowed by those filters. */
@@ -302,13 +311,40 @@ type TableRowProps<T extends RowData> = {
   cells: Map<string, TableColumn<T>>;
   href: string;
   name: string;
+  extra?: RowExtra;
   second: { label: string; icon: ReactNode; onClick: () => void };
   onEdit: () => void;
   /** Called if this row leaves the table while it has focus, so focus is never left on nothing (Q3). */
   onLeaveWithFocus: () => void;
 };
 
-function TableRow<T extends RowData>({ row, cells, href, name, second, onEdit, onLeaveWithFocus }: TableRowProps<T>) {
+/** One of a row's icon buttons. A click on it doesn't open the row. */
+function RowButton({ name, onClick, children }: { name: string; onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      aria-label={name}
+      className="icon-btn"
+      onClick={(event) => {
+        event.stopPropagation();
+        onClick();
+      }}
+    >
+      {children}
+    </button>
+  );
+}
+
+function TableRow<T extends RowData>({
+  row,
+  cells,
+  href,
+  name,
+  extra,
+  second,
+  onEdit,
+  onLeaveWithFocus,
+}: TableRowProps<T>) {
   const navigate = useNavigate();
   const element = useRef<HTMLTableRowElement>(null);
 
@@ -345,28 +381,17 @@ function TableRow<T extends RowData>({ row, cells, href, name, second, onEdit, o
         );
       })}
       <td className="rounded-r-[10px] pr-1 text-right whitespace-nowrap">
-        <button
-          type="button"
-          aria-label={`Edit ${name}`}
-          className="icon-btn"
-          onClick={(event) => {
-            event.stopPropagation();
-            onEdit();
-          }}
-        >
+        {extra && (
+          <RowButton name={extra.name} onClick={extra.onClick}>
+            {extra.icon}
+          </RowButton>
+        )}
+        <RowButton name={`Edit ${name}`} onClick={onEdit}>
           <Pencil size={16} aria-hidden="true" />
-        </button>
-        <button
-          type="button"
-          aria-label={`${second.label} ${name}`}
-          className="icon-btn"
-          onClick={(event) => {
-            event.stopPropagation();
-            second.onClick();
-          }}
-        >
+        </RowButton>
+        <RowButton name={`${second.label} ${name}`} onClick={second.onClick}>
           {second.icon}
-        </button>
+        </RowButton>
       </td>
     </tr>
   );
@@ -384,6 +409,7 @@ export function DataTable<T extends RowData>({
   rowHref,
   onAdd,
   onEdit,
+  rowExtra,
   onDelete,
   rowAction,
   filters,
@@ -578,7 +604,7 @@ export function DataTable<T extends RowData>({
                     </th>
                   );
                 })}
-                <th scope="col" className="w-[84px]">
+                <th scope="col" className={rowExtra ? "w-[116px]" : "w-[84px]"}>
                   <span className="sr-only">Actions</span>
                 </th>
               </tr>
@@ -591,6 +617,7 @@ export function DataTable<T extends RowData>({
                   cells={cells}
                   href={rowHref(row.original)}
                   name={rowName(row.original)}
+                  extra={rowExtra?.(row.original)}
                   second={secondButton(row.original)}
                   onEdit={() => onEdit(row.original)}
                   onLeaveWithFocus={focusSearchBox}
