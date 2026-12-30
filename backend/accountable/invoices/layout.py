@@ -168,36 +168,87 @@ def day(value: date) -> str:
     return f"{MONTHS[value.month - 1]} {value.day}, {value.year}"
 
 
-def _break(word: str, font: str, size: float, width: float) -> list[str]:
-    """A word too long for its place, in pieces that each fit."""
-    pieces, piece = [], ""
-    for letter in word:
-        if piece and fonts.width(piece + letter, font, size) > width:
-            pieces.append(piece)
-            piece = letter
-        else:
-            piece += letter
-    return [*pieces, piece]
+ADDRESS_LINES = 8
+"""The most lines of the company's address the paper shows (IN19)."""
+MOST_ON_A_LINE = 500
+"""More characters than a line of the page can show, even of its narrowest letters at its smallest size.
+
+The company's details have no longest length, and every preview and PDF lays them out, so this is what
+keeps a long one from costing more than a short one: no more of it is looked at than the lines it may
+take up could hold, and no line of it is longer than this.
+"""
+
+
+def _units(text: str, font: str) -> float:
+    """How wide the text is in thousandths of its size, which is how a font gives its letters' widths.
+
+    Widths are added up in these and turned into points once, as the fonts' own measuring does, so a line
+    built up word by word breaks exactly where measuring it whole would break it.
+    """
+    return fonts.width(text, font, 1000)
+
+
+def _points(units: float, size: float) -> float:
+    return 0.001 * size * units
+
+
+def _break(word: str, font: str, size: float, width: float, most: int | None = None) -> list[str]:
+    """A word too long for its place, in pieces that each fit, and no more of them than most.
+
+    Each letter is measured once and the widths added up, which the fonts' own figures allow, since the
+    paper has no kerning. Measuring the piece so far again for every letter costs the square of its
+    length when the letters take no room, as accents over a letter don't.
+    """
+    pieces, start, taken = [], 0, 0.0
+    for at, letter in enumerate(word):
+        letter_units = _units(letter, font)
+        full = _points(taken + letter_units, size) > width or at - start == MOST_ON_A_LINE
+        if at > start and full:
+            pieces.append(word[start:at])
+            if len(pieces) == most:
+                return pieces
+            start, taken = at, 0.0
+        taken += letter_units
+    return [*pieces, word[start:]]
 
 
 def wrap(text: str, font: str, size: float, width: float, most: int | None = None) -> list[str]:
     """One typed line as the lines that fit its place, broken between words where it can be.
 
-    Settings such as the address have no longest length, so most keeps what a field can take up.
+    Settings such as the address have no longest length, so most keeps what a field can take up, and the
+    work stops there too: each word is measured once, and nothing is laid out past the last line shown.
     """
-    lines, line = [], ""
+    if most is not None:
+        text = text[: most * MOST_ON_A_LINE]
+    space = _units(" ", font)
+    lines: list[str] = []
+    line: list[str] = []
+    taken = 0.0
     for word in text.split():
-        longer = f"{line} {word}" if line else word
-        if fonts.width(longer, font, size) <= width:
-            line = longer
+        if most is not None and len(lines) >= most:
+            break
+        word_units = _units(word, font)
+        if line and _points(taken + space + word_units, size) <= width:
+            line.append(word)
+            taken += space + word_units
             continue
         if line:
-            lines.append(line)
-        *full, line = _break(word, font, size, width)
-        lines.extend(full)
+            lines.append(" ".join(line))
+        if _points(word_units, size) <= width:
+            line, taken = [word], word_units
+            continue
+        left = None if most is None else most - len(lines)
+        *whole, last = pieces = _break(word, font, size, width, left)
+        if sum(len(piece) for piece in pieces) < len(word):
+            # The word alone fills every line that's left, so nothing after it shows.
+            lines.extend(pieces)
+            line = []
+            break
+        lines.extend(whole)
+        line, taken = [last], _units(last, font)
     if line:
-        lines.append(line)
-    return lines[:most]
+        lines.append(" ".join(line))
+    return [shown[:MOST_ON_A_LINE] for shown in lines[:most]]
 
 
 @dataclass(frozen=True)
@@ -297,9 +348,13 @@ class _Design:
     def details(self, x: float, y: float, width: float) -> float:
         """The company's address, email and phone, leaving out any that are blank. The address shows eight lines at most."""
         company = self.content.company
-        address = [line for typed in (company.address or "").split("\n") for line in wrap(typed, "sans", BODY, width)]
+        address: list[str] = []
+        for typed in (company.address or "")[: ADDRESS_LINES * MOST_ON_A_LINE].split("\n"):
+            if len(address) == ADDRESS_LINES:
+                break
+            address.extend(wrap(typed, "sans", BODY, width, most=ADDRESS_LINES - len(address)))
         lines = [
-            *address[:8],
+            *address,
             *wrap(company.email or "", "sans", BODY, width, most=2),
             *wrap(company.phone or "", "sans", BODY, width, most=2),
         ]

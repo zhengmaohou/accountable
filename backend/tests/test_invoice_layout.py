@@ -2,6 +2,7 @@
 text, fills, rules, the logo's box and the mark. The PDF and the preview each only draw these."""
 
 import math
+import random
 import re
 from dataclasses import replace
 from datetime import date
@@ -200,6 +201,113 @@ def test_each_of_the_companys_details_shows_only_so_many_lines_however_long_it_i
     assert any(f"{mark}00" in text for text in lines)  # It starts at the start.
     assert not any(f"{mark}79" in text for text in words(pages))  # And is cut short, not run on down the page.
     inside_the_margins(pages)
+
+
+# The company's details have no longest length, and every preview and PDF lays them out. So however long one
+# is, and whatever it's made of, laying it out has to cost about what a short one costs (Security).
+
+MARK = "\u0301"
+"""An accent that sits over the letter before it and takes no room of its own, so any number fit on a line."""
+LONG_TEXTS = {
+    "one unbroken word": "W" * 200_000,
+    "a word of letters padded out with marks that take no room": ("W" + MARK * 100) * 100,
+    "nothing but marks that take no room": MARK * 200_000,
+    "a great many short words": "ab " * 70_000,
+    "a great many short lines": "ab\n" * 70_000,
+}
+A_LITTLE_MORE = 20_000
+"""Characters the fonts are asked to measure. A whole invoice with short details costs a few hundred."""
+
+
+@pytest.fixture
+def measured(monkeypatch) -> list[int]:
+    """How long each piece of text is that the layout asks the fonts to measure, which is what a long text costs."""
+    lengths: list[int] = []
+    measure = layout.fonts.width
+
+    def counting(text: str, font: str, size: float) -> float:
+        lengths.append(len(text))
+        return measure(text, font, size)
+
+    monkeypatch.setattr(layout.fonts, "width", counting)
+    return lengths
+
+
+@pytest.mark.parametrize("long", LONG_TEXTS.values(), ids=LONG_TEXTS.keys())
+@pytest.mark.parametrize("detail", ["name", "address", "email", "phone", "tax_label"])
+def test_a_detail_of_any_length_costs_about_what_a_short_one_does_to_lay_out(design, measured, detail, long):
+    pages_of(design)
+    usual = sum(measured)
+    measured.clear()
+    changed = (
+        replace(INVOICE, tax_label=long)
+        if detail == "tax_label"
+        else replace(INVOICE, company=replace(COMPANY, **{detail: long}))
+    )
+
+    pages = pages_of(design, changed)
+
+    assert sum(measured) <= usual + A_LITTLE_MORE
+    assert (
+        max(len(text) for text in words(pages)) <= layout.MOST_ON_A_LINE
+    )  # Nor is a line of it sent on at any length.
+    inside_the_margins(pages)
+
+
+def wrapped_by_measuring_each_line_whole(text: str, font: str, size: float, width: float, most: int | None) -> list:
+    """What wrapping means, written the plain way: a line takes each word, or each letter of a word too long for
+    it, for as long as the whole line still measures as fitting. The layout must give exactly this, however it gets there."""
+    lines, line = [], ""
+    for word in text.split():
+        if fonts.width(f"{line} {word}".strip(), font, size) <= width:
+            line = f"{line} {word}".strip()
+            continue
+        if line:
+            lines.append(line)
+        line = ""
+        for letter in word:
+            if line and fonts.width(line + letter, font, size) > width:
+                lines.append(line)
+                line = ""
+            line += letter
+    return [*lines, line][:most] if line else lines[:most]
+
+
+def awkward_fits() -> list[tuple[str, str, float, float, int | None]]:
+    """Texts that sit exactly on a line's edge, where adding widths up a different way would break them elsewhere."""
+    ten_ws = 10 * fonts.width("W", "sans", 9.5)
+    return [
+        # In the mono font at 8 points every letter is 4.8 points, so 105 of them are exactly 504 wide.
+        ("x" * 300, "mono", 8, 504, None),
+        ("a" * 52 + " " + "b" * 52, "mono", 8, 504, None),
+        ("a" * 52 + " " + "b" * 53, "mono", 8, 504, None),
+        # A word that fills both lines it may have, then a word small enough for the room its last piece leaves.
+        ("W" * 40 + " i", "sans", 9.5, ten_ws + fonts.width("W", "sans", 9.5) - 0.01, 2),
+        ("W" * 15 + " i", "sans", 9.5, ten_ws + fonts.width("W", "sans", 9.5) - 0.01, 2),
+    ]
+
+
+def test_lines_break_exactly_where_measuring_each_whole_line_would_break_them():
+    letters = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,-&()$%'\u00e9\u00fc\u00f1"
+    chance = random.Random(20261230)
+    cases = awkward_fits()
+    for _ in range(60):
+        lengths = [chance.choice((1, 2, 3, 5, 8, 13, 40, 90)) for _ in range(chance.randint(0, 30))]
+        text = " ".join("".join(chance.choice(letters) for _ in range(length)) for length in lengths)
+        font = chance.choice(["sans", "sans-semibold", "mono", "serif"])
+        size, width = chance.choice([8, 9.5, 12, 13]), chance.choice([60, 120.5, 220, 250, 318.22, 504])
+        cases.append((text, font, size, width, chance.choice([None, None, 2, 3, 8])))
+    for text, font, size, width, most in cases:
+        expected = wrapped_by_measuring_each_line_whole(text, font, size, width, most)
+        assert layout.wrap(text, font, size, width, most) == expected, (text, font, size, width, most)
+    assert layout.wrap("x" * 300, "mono", 8, 504) == ["x" * 105, "x" * 105, "x" * 90]
+
+
+def test_a_long_word_still_breaks_where_the_line_ends_and_shows_its_start(design):
+    said = words(pages_of(design, replace(INVOICE, company=replace(COMPANY, email="W" * 5000))))
+    lines = [text for text in said if set(text) == {"W"}]
+    assert len(lines) == 2  # The most an email shows.
+    assert len(lines[0]) == len(lines[1]) > 10  # Each as much as fits, not a letter more or less.
 
 
 def test_bill_to_keeps_each_of_its_lines_and_the_space_between_them(design):

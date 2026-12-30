@@ -708,6 +708,16 @@ What the merge needs to keep from each:
 
 `npm run check` passes with this run's changes: 5,484 tests, as before, since the run added none.
 
+## Invoices: the independent review
+
+`docs/changes/invoices/independent-review.md` has one Important finding, and it's fixed.
+
+- **A long word in the company's details could tie up every invoice preview and PDF.** The settings accept a company name, address, email, phone and tax label of any length, and the paper's layout wrapped the whole of each on every render. Breaking a word too long for its line measured the piece so far again for every letter. Measured before the fix: a name of 80,000 letters took 0.12 seconds to lay out, and a word of wide letters padded with accents that take no room took four times as long each time it doubled, 0.89 seconds at 10,100 characters, so one of 100,000 would have taken over a minute.
+- **The fix is in the layout, not in what the settings accept,** so nothing already saved is refused. `wrap` in `backend/accountable/invoices/layout.py` now looks at no more of a detail than the lines it may show could hold, measures each word and letter once, adding the widths up in the fonts' own units so a line breaks exactly where it did, and stops at the last line shown. No line is longer than 500 characters. The address stops at its eight lines the same way.
+- **Tests,** each seen to fail first: for each detail, each design and five kinds of long text, the layout asks the fonts to measure no more than a short invoice does plus a little, in `test_invoice_layout.py`. Through the routes, a name and address saved as a teammate would save them leave the sample preview, an invoice's preview and its PDF cheap, in `test_invoice_pdf.py`. And lines still break exactly where measuring each whole line would break them: a plain version of wrapping is kept in the tests as the reference, on texts that sit exactly on a line's edge and sixty random ones. That test caught two slips in the rewrite itself. The rewrite was also compared with the old wrapping on 30,000 random texts in a scratch script, with none different.
+
+`npm run check` passes after it: 5,588 tests, of which 3,785 backend, 1,497 frontend, 293 end-to-end and 13 speed.
+
 ## Running Accountable
 
 Accountable runs two ways:

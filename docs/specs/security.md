@@ -43,6 +43,7 @@ Part of the [spec](../spec.md), which has the summary, the terms, the quality ru
 
 ### Files and documents
 
+- The company's name, address, email, phone and tax label have no longest length, and every invoice's preview and PDF lays them out. So laying one out costs about what a short one costs, however long it is and whatever it's made of: no more of it is looked at than the lines it may take up on paper could hold, each word and letter is measured once, and nothing is laid out past the last line shown. A teammate can't slow every preview and PDF by saving one very long word.
 - The company's logo is the one file the app takes from a person ([B20](settings.md#documents)). The backend refuses its text past the length 1 MB encodes to before decoding it, then reads the bytes as a picture and keeps them only if they're a PNG or a JPEG of up to 2,000 pixels a side. The file's name and the type the browser gives it decide nothing. So a script, a page or an SVG renamed to end in `.png` is refused, and a small file that would unpack into a huge picture is refused by its size in pixels before it's unpacked.
 - A logo that's saved again upright (B20) keeps none of its EXIF data, such as where a photo was taken.
 - The logo is sent back only as what the check found it to be, `image/png` or `image/jpeg`, with `X-Content-Type-Options: nosniff`, to a signed-in person, so a browser never reads it as a page. The preview shows it as a picture, never as markup.

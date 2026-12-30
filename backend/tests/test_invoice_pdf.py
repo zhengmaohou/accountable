@@ -506,3 +506,27 @@ def test_the_pdf_draws_the_pages_the_preview_sends(api, billing, monkeypatch):
     preview = ok(api.get(f"{INVOICES}/{invoice}/preview"))
 
     assert json.loads(json.dumps([asdict(page) for page in drawn_pages])) == preview["pages"]
+
+
+def test_a_teammate_cant_slow_every_preview_and_pdf_with_one_long_setting(api, billing, monkeypatch):
+    # Saved through the route, as a signed-in teammate would: a name that's one word of letters padded with marks.
+    hostile = ("W" + "\u0301" * 100) * 100
+    assert api.patch("/api/settings", json={"company_name": hostile, "address": hostile}).status_code == 200
+    invoice = quick(billing)
+    measured: list[int] = []
+    measure = layout.fonts.width
+
+    def counting(text: str, font: str, size: float) -> float:
+        measured.append(len(text))
+        return measure(text, font, size)
+
+    monkeypatch.setattr(layout.fonts, "width", counting)
+
+    sample = api.post(
+        f"{INVOICES}/sample-preview", json={"design": "classic", "accent_color": "#3B4CCA", "logo": False}
+    )
+    preview = api.get(f"{INVOICES}/{invoice}/preview")
+    file = api.get(f"{INVOICES}/{invoice}/pdf")
+
+    assert (sample.status_code, preview.status_code, file.status_code) == (200, 200, 200)
+    assert sum(measured) < 100_000  # Three layouts. Before, this one setting cost each of them millions.
