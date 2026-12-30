@@ -99,6 +99,83 @@ def test_the_logo_is_sent_back_whole_as_the_type_it_was_found_to_be(named, data,
     assert reply.headers["x-content-type-options"] == "nosniff"
 
 
+def sent_back(api) -> Image.Image:
+    """The saved logo as the route sends it, read as a picture."""
+    reply = api.get(LOGO)
+    assert reply.status_code == 200, reply.text
+    opened = Image.open(io.BytesIO(reply.content))
+    opened.load()
+    return opened
+
+
+RED, WHITE = (200, 30, 30), (255, 255, 255)
+TURN_A_QUARTER = 6
+"""The EXIF orientation that says: show this turned a quarter of the way round, clockwise."""
+
+
+def lying_on_its_side(kind: str) -> bytes:
+    """A picture stored 200 wide and 100 tall, red on the left, whose EXIF data says it's shown turned,
+    which puts the red at the top of a picture 100 wide and 200 tall. Phones save photos this way."""
+    stored = Image.new("RGB", (200, 100), WHITE)
+    stored.paste(RED, (0, 0, 100, 100))
+    exif = Image.Exif()
+    exif[logo.ORIENTATION] = TURN_A_QUARTER
+    file = io.BytesIO()
+    stored.save(file, format=kind, exif=exif, quality=95)
+    return file.getvalue()
+
+
+def is_colored(picture: Image.Image, place: tuple[int, int], wanted: tuple[int, int, int]) -> bool:
+    """Whether the picture is this color there, or close to it: a JPEG doesn't keep a color exactly."""
+    color = picture.convert("RGB").getpixel(place)
+    assert isinstance(color, tuple)
+    return all(abs(got - want) <= 12 for got, want in zip(color, wanted, strict=True))
+
+
+@pytest.mark.parametrize("kind, type_", [("JPEG", "image/jpeg"), ("PNG", "image/png")], ids=["jpeg", "png"])
+def test_a_picture_its_exif_data_turns_is_saved_upright_so_a_pdf_draws_it_as_a_browser_shows_it(named, kind, type_):
+    sent = lying_on_its_side(kind)
+
+    saved = save_logo(named, sent)["logo"]
+
+    kept = sent_back(named)
+    assert (kept.format, kept.size) == (kind, (100, 200))
+    assert kept.getexif().get(logo.ORIENTATION, 1) == 1
+    assert is_colored(kept, (50, 50), RED) and is_colored(kept, (50, 150), WHITE)
+    # The fingerprint is of what's kept, which is what every page and PDF then reads.
+    assert saved == {"type": type_, "fingerprint": fingerprint(stored()["logo"])}
+    assert stored()["logo"] != sent
+
+
+def test_a_picture_its_exif_data_leaves_alone_is_kept_as_sent(named):
+    upright = io.BytesIO()
+    exif = Image.Exif()
+    exif[logo.ORIENTATION] = 1
+    Image.new("RGB", (40, 20), RED).save(upright, format="JPEG", exif=exif)
+    save_logo(named, upright.getvalue())
+    assert stored()["logo"] == upright.getvalue()
+
+
+def test_a_jpeg_holding_several_pictures_as_cameras_write_is_kept_as_its_first_alone(named):
+    first, second = Image.new("RGB", (64, 48), RED), Image.new("RGB", (64, 48), WHITE)
+    file = io.BytesIO()
+    first.save(file, format="MPO", save_all=True, append_images=[second])
+
+    saved = save_logo(named, file.getvalue())["logo"]
+
+    kept = sent_back(named)
+    assert (saved["type"], kept.format, kept.size) == ("image/jpeg", "JPEG", (64, 48))
+    assert getattr(kept, "n_frames", 1) == 1
+    assert is_colored(kept, (32, 24), RED)
+    assert len(stored()["logo"]) < len(file.getvalue())
+
+
+def test_saving_the_same_turned_picture_again_isnt_a_change(named, sign_in_as):
+    by_alex = save_logo(named, lying_on_its_side("JPEG"))
+    by_dana = save_logo(sign_in_as(DANA.id), lying_on_its_side("JPEG"))
+    assert (by_dana["logo"], by_dana["updated_by"]) == (by_alex["logo"], {"id": ALEX.id, "name": ALEX.name})
+
+
 def test_with_no_logo_there_is_nothing_to_send(named):
     assert named.get(SETTINGS).json()["logo"] is None
     reply = named.get(LOGO)

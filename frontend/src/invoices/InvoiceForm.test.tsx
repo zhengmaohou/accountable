@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { fill, holdSaves, user } from "../test-utils";
 import { PAUSE_MS } from "./usePreview";
-import { DEALS, DRAFT, DRAFT_PAPER, SETTINGS, address, issued, lineOf, sent, showInvoice } from "./test-utils";
+import { DEALS, DRAFT, DRAFT_PAPER, SETTINGS, address, carried, issued, lineOf, sent, showInvoice } from "./test-utils";
 
 const NEW = "/invoices/new";
 const SAVED = "/invoices/12";
@@ -351,6 +351,8 @@ describe("issuing", () => {
     expect(await screen.findByRole("alertdialog")).toBeTruthy();
     expect(address()).toBe("/invoices/12");
     expect(sent(calls, "POST", "/invoices")).toHaveLength(1);
+    // The address no longer carries the question, so a refresh after Cancel doesn't ask again.
+    await waitFor(() => expect(carried()).toBeNull());
   });
 
   it("says why when the backend refuses, such as with no company name saved", async () => {
@@ -432,5 +434,125 @@ describe("the preview beside the form", () => {
     await waitFor(() => expect(preview.getByLabelText("Draft invoice, page 1 of 1")).toBeTruthy());
     expect(previews(calls)).toHaveLength(2);
     expect(preview.queryByText("Couldn't load the preview.")).toBeNull();
+  });
+});
+
+// What a teammate does to the same draft meanwhile (IN12).
+describe("a draft a teammate changes meanwhile", () => {
+  const THEIRS = { ...DRAFT, bill_to: "Harbor & Pine\nAccounts payable", updated_at: "2026-10-31T16:30:00Z" };
+
+  /** The saved draft, whose next read gives what a teammate has since saved. */
+  async function openThenChanged(routes: Record<string, unknown> = {}) {
+    let reads = 0;
+    const shown = await openSaved({
+      "GET /invoices/12": () => ({ body: (reads += 1) === 1 ? DRAFT : THEIRS }),
+      ...routes,
+    });
+    return shown;
+  }
+
+  it("shows their save when it's read again, if nothing has been typed", async () => {
+    const { client } = await openThenChanged();
+    await client.refetchQueries();
+    await waitFor(() => expect(billTo().value).toBe(THEIRS.bill_to));
+  });
+
+  it("keeps what's been typed when their save is read", async () => {
+    const { client } = await openThenChanged();
+    fill(billTo(), "Typed and not saved yet");
+    await client.refetchQueries();
+    expect(billTo().value).toBe("Typed and not saved yet");
+  });
+
+  it("is read again before Issue asks, and shown in place of asking, so nobody issues what they haven't seen", async () => {
+    const said = vi.spyOn(toast, "error");
+    const { calls } = await openThenChanged({ "POST /invoices/12/issue": issued() });
+
+    await user().click(button("Issue invoice"));
+
+    await waitFor(() => expect(billTo().value).toBe(THEIRS.bill_to));
+    expect(said).toHaveBeenCalledWith("This draft has changed since you opened it. Check it, then issue it.");
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(sent(calls, "POST", "/invoices/12/issue")).toEqual([]);
+
+    // Now that it's showing, Issue asks as usual.
+    await user().click(button("Issue invoice"));
+    expect(await screen.findByRole("alertdialog")).toBeTruthy();
+  });
+
+  it("doesn't ask if it can't be read again, and says why", async () => {
+    const said = vi.spyOn(toast, "error");
+    let reads = 0;
+    await openSaved({
+      "GET /invoices/12": () =>
+        (reads += 1) === 1 ? { body: DRAFT } : { status: 500, body: { detail: "Something went wrong." } },
+    });
+    await user().click(button("Issue invoice"));
+    await waitFor(() => expect(said).toHaveBeenCalledWith("Something went wrong."));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+});
+
+describe("typing while a save is on its way", () => {
+  it("stays in the form, still to be saved, when the save comes back", async () => {
+    const said = vi.spyOn(toast, "success");
+    const { calls } = await openSaved({ "PATCH /invoices/12": DRAFT });
+    fill(lineOf(1).getByLabelText("Quantity"), "5");
+    const release = holdSaves();
+    await user().click(button("Save draft"));
+    await waitFor(() => expect(button("Save draft")).toHaveProperty("disabled", true));
+    fill(billTo(), "Typed while it saved");
+    release();
+
+    await waitFor(() => expect(said).toHaveBeenCalledWith("Draft saved."));
+    expect(billTo().value).toBe("Typed while it saved");
+    // It's still to be saved, so the next save sends it.
+    await user().click(button("Save draft"));
+    await waitFor(() => expect(sent(calls, "PATCH", "/invoices/12")).toHaveLength(2));
+    expect((sent(calls, "PATCH", "/invoices/12")[1] as { bill_to: string }).bill_to).toBe("Typed while it saved");
+  });
+
+  it("is taken along when a new draft's first save moves the page to the draft's own address", async () => {
+    await openNew({ "POST /invoices": DRAFT, "GET /invoices/12": DRAFT }, "?deal_id=7");
+    await waitFor(() => expect(billTo().value).not.toBe(""));
+    await addLine("Extra user seat");
+    const release = holdSaves();
+    await user().click(button("Save draft"));
+    await waitFor(() => expect(button("Save draft")).toHaveProperty("disabled", true));
+    fill(billTo(), "Typed while it saved");
+    release();
+
+    await waitFor(() => expect(address()).toBe("/invoices/12"));
+    await waitFor(() => expect(billTo().value).toBe("Typed while it saved"));
+    await waitFor(() => expect(carried()).toBeNull());
+  });
+
+  it("stops Issue from asking about a draft that's no longer what's on screen", async () => {
+    await openSaved({ "PATCH /invoices/12": DRAFT });
+    fill(lineOf(1).getByLabelText("Quantity"), "5");
+    const release = holdSaves();
+    await user().click(button("Issue invoice"));
+    await waitFor(() => expect(button("Save draft")).toHaveProperty("disabled", true));
+    fill(billTo(), "Typed while it saved");
+    release();
+
+    await waitFor(() => expect(button("Save draft")).toHaveProperty("disabled", false));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(billTo().value).toBe("Typed while it saved");
+  });
+});
+
+describe("a failed read of a draft that's already showing", () => {
+  it("says so above the form, which keeps what it has, and can try again", async () => {
+    let reads = 0;
+    const { client } = await openSaved({
+      "GET /invoices/12": () =>
+        (reads += 1) === 2 ? { status: 500, body: { detail: "Something went wrong." } } : { body: DRAFT },
+    });
+    await client.refetchQueries();
+
+    await user().click(await screen.findByRole("button", { name: "Try again" }));
+    expect(billTo().value).toBe(DRAFT.bill_to);
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Try again" })).toBeNull());
   });
 });

@@ -184,7 +184,12 @@ export const READS = {
 
 function Address() {
   const location = useLocation();
-  return <output data-testid="address">{location.pathname + location.search}</output>;
+  return (
+    <>
+      <output data-testid="address">{location.pathname + location.search}</output>
+      <output data-testid="carried">{JSON.stringify(location.state)}</output>
+    </>
+  );
 }
 
 /** An invoice's page at this address, with somewhere for it to go back to. Returns the calls made. */
@@ -209,6 +214,11 @@ export function showInvoice(address: string, routes: Record<string, unknown> = {
 
 export function address() {
   return screen.getByTestId("address").textContent;
+}
+
+/** What the address carries with it out of sight, which a refresh of the page would read again. */
+export function carried() {
+  return JSON.parse(screen.getByTestId("carried").textContent);
 }
 
 /** A line of the draft's form, by its place, from 1. */

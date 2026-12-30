@@ -18,7 +18,7 @@ from datetime import date, datetime, timedelta
 from sqlalchemy import Connection, Row, select
 
 from accountable.company import tax
-from accountable.company.documents import DIGITS, current_settings
+from accountable.company.documents import DIGITS
 from accountable.crm.tables import contacts, deals, organizations
 from accountable.invoices import rules
 from accountable.invoices.layout import Company, Content, PaperLine
@@ -273,10 +273,6 @@ SAMPLE_LINES = (
 )
 SAMPLE_PAID_CENTS = 400000
 SAMPLE_ISSUED_DAYS_AGO = 12
-
-
-def sample_settings(conn: Connection) -> Row:
-    return current_settings(conn)
 
 
 def sample_content(settings: Row, today: date) -> Content:

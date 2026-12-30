@@ -50,7 +50,20 @@ function SavedInvoice({ id }: { id: number }) {
   const invoice = useInvoice(id);
   if (invoice.error instanceof ApiError && invoice.error.kind === "missing") return <Missing />;
   if (!invoice.data) return <LoadFailed onPage error={invoice.error} onRetry={() => invoice.refetch()} />;
-  if (invoice.data.status === "draft") return <InvoiceForm key={id} invoice={invoice.data} />;
+  if (invoice.data.status === "draft") {
+    // Issue reads the draft once more first, so it never issues what a teammate saved meanwhile unseen (IN12).
+    const readAgain = async () => {
+      const read = await invoice.refetch();
+      if (read.error) throw read.error;
+      return read.data;
+    };
+    return (
+      <>
+        <LoadFailed onPage keeping error={invoice.error} onRetry={() => invoice.refetch()} />
+        <InvoiceForm key={id} invoice={invoice.data} readAgain={readAgain} />
+      </>
+    );
+  }
   return (
     <>
       <IssuedInvoice invoice={invoice.data} />

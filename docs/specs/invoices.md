@@ -44,7 +44,7 @@ An invoice due today isn't overdue, as a deal due today isn't late. The backend 
 
 ## Issuing
 
-- **IN12.** Issue invoice saves what's typed, then asks first: "Issue this invoice? It gets the next invoice number and can't be changed after. To fix a mistake later, void it and create another." Issuing gives the invoice:
+- **IN12.** Issue invoice saves what's typed, then asks first: "Issue this invoice? It gets the next invoice number and can't be changed after. To fix a mistake later, void it and create another." Nobody issues a draft they haven't seen. With nothing typed there's nothing to save, so Issue reads the draft again first, and if a teammate has saved it since, the form shows their version with "This draft has changed since you opened it. Check it, then issue it." and doesn't ask. A draft's form shows a teammate's newer save whenever it's read again, unless something has been typed since it was filled, as the settings' form does (B10). Anything typed while a save is on its way stays in the form, still to be saved (B8), and Issue then doesn't ask, because the draft isn't yet what's on screen. Issuing gives the invoice:
   - **its number:** the invoice prefix as the settings have it at that moment, then the next in the invoices' own count, such as INV-0042 ([B15](settings.md#for-quotes-and-invoices))
   - **its issue date:** today
   - **its due date:** the issue date plus the payment terms in Settings, so terms of 30 days make an invoice issued on Oct 31 due on Nov 30, and terms of 0 make it due the day it's issued
@@ -97,7 +97,7 @@ Text in the accent color on white, and white text on the accent color, are both 
 
 ## Invoices table
 
-- **IN25.** The Invoices table follows T1 to T5, with no Edit or Delete on its rows: what can be done to an invoice depends on its status, and its page has the buttons. Clicking a row opens the invoice. A draft shows "Draft" in muted ink in place of a number, and no dates, and its total is at today's tax rate (IN9). Balance is blank for a draft and a void invoice, and $0.00 for a paid one. The Status column sorts Draft, Issued, Part paid, Overdue, Paid, Void, and Total and Balance sort by amount. Drafts have no number, so by default they come last (T3).
+- **IN25.** The Invoices table follows T1 to T5, with no Edit or Delete on its rows: what can be done to an invoice depends on its status, and its page has the buttons. Clicking a row opens the invoice. A draft shows "Draft" in muted ink in place of a number, and no dates, and its total is at today's tax rate (IN9). Balance is blank for a draft and a void invoice, and $0.00 for a paid one. The Status column sorts Draft, Issued, Part paid, Overdue, Paid, Void, and Total and Balance sort by amount. Drafts have no number, so by default they come last (T3). Number sorts the issued ones by when they were issued: by issue date, then by the digits the number ends in. The digits alone can't say, because a prefix can end in digits and can change (B15), so INV-20260042 comes before a later INV-0043.
 
 | Table | Columns | Default sort |
 |---|---|---|

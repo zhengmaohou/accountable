@@ -36,6 +36,7 @@ import { usePreview } from "./usePreview";
 const ISSUE_WORDS =
   "It gets the next invoice number and can't be changed after. To fix a mistake later, void it and create another.";
 const NO_WON_DEALS = "No won deals yet. An invoice is for a won deal.";
+const CHANGED_MEANWHILE = "This draft has changed since you opened it. Check it, then issue it.";
 const FORM_ID = "invoice-form";
 
 type Props = {
@@ -43,15 +44,22 @@ type Props = {
   invoice?: InvoiceDetail;
   /** The deal a new invoice was started from, already chosen. */
   dealId?: number;
+  /** Reads the saved draft again and gives it back, or throws if it can't be read. */
+  readAgain?: () => Promise<InvoiceDetail | undefined>;
 };
+
+/** What a new draft's first save hands to the draft's own address, where the page opens again. */
+type Carried = { issue?: boolean; typed?: Partial<DraftForm> } | null;
 
 /**
  * A draft's page: its form on the left, and beside it the paper as it would be if issued today,
  * following what's typed (IN6 to IN12, IN20). Save draft saves it, Issue invoice saves it and then
  * asks, and Enter in a one-line box saves and never issues.
  */
-export function InvoiceForm({ invoice, dealId }: Props) {
+export function InvoiceForm({ invoice, dealId, readAgain }: Props) {
   const navigate = useNavigate();
+  const location = useLocation();
+  const carried = location.state as Carried;
   const notify = useNotify();
   const save = useSaveDraft(invoice?.id);
   const form = useForm<DraftForm>({
@@ -61,21 +69,53 @@ export function InvoiceForm({ invoice, dealId }: Props) {
   const typed = useWatch({ control: form.control }) as DraftForm;
   // Read as the page draws, which is what keeps it up to date for Issue to ask about.
   const { isDirty } = form.formState;
+  const { reset, setValue } = form;
   // A save in the page takes a moment to disable the button, which a quick second press can beat.
   const saving = useRef(false);
   // A new draft is saved before it's issued, which moves it to its own address. That address asks.
-  const [asking, setAsking] = useState<"issue" | "delete" | null>(useLocation().state?.issue ? "issue" : null);
+  const [asking, setAsking] = useState<"issue" | "delete" | null>(carried?.issue ? "issue" : null);
 
-  /** Saves what's typed, and returns the draft's id, or null if it couldn't be saved. The page keeps what was typed. */
-  async function saveDraft(values: DraftForm): Promise<number | null> {
+  // A teammate's newer save fills the form only if nothing has been typed since it was filled, as the settings' form does.
+  useEffect(() => {
+    if (invoice && !isDirty) reset(fromInvoice(invoice));
+  }, [invoice, isDirty, reset]);
+
+  // What the address carried is used once, then dropped, so a refresh of the page doesn't ask or fill again.
+  useEffect(() => {
+    if (!carried) return;
+    if (carried.typed) keepTyped(setValue, carried.typed);
+    void navigate(location.pathname + location.search, { replace: true, state: null });
+  }, [carried, location.pathname, location.search, navigate, setValue]);
+
+  /**
+   * Saves what's typed. Returns the draft's id, with whatever was typed while the save was on its way,
+   * which stays in the form still to be saved (B8). Returns null if it couldn't be saved, and the page
+   * keeps what was typed.
+   */
+  async function saveDraft(values: DraftForm): Promise<{ id: number; typed: Partial<DraftForm> | null } | null> {
+    const sent = form.getValues();
     try {
       const saved = await save.mutateAsync(toDraft(values));
-      form.reset(fromInvoice(saved));
-      return saved.id;
+      const typed = typedSince(sent, form.getValues());
+      reset(fromInvoice(saved));
+      if (typed) keepTyped(setValue, typed);
+      return { id: saved.id, typed };
     } catch (error) {
       showSaveError(error, { setError: form.setError, getValues: form.getValues, notify });
       return null;
     }
+  }
+
+  /** Whether the saved draft is still the one showing. If a teammate has saved it since, the form shows theirs and says so. */
+  async function stillAsShown(shown: InvoiceDetail): Promise<boolean> {
+    try {
+      const latest = await readAgain?.();
+      if (!latest || latest.updated_at === shown.updated_at) return true;
+      notify.error(CHANGED_MEANWHILE);
+    } catch (error) {
+      notify.error(error instanceof Error ? error.message : "Something went wrong.");
+    }
+    return false;
   }
 
   async function once(event: FormEvent | undefined, run: (values: DraftForm) => Promise<void>) {
@@ -91,19 +131,26 @@ export function InvoiceForm({ invoice, dealId }: Props) {
 
   const onSave = (event?: FormEvent) =>
     once(event, async (values) => {
-      const id = await saveDraft(values);
-      if (id === null) return;
+      const saved = await saveDraft(values);
+      if (!saved) return;
       notify.success("Draft saved.");
-      if (!invoice) navigate(`/invoices/${id}`, { replace: true });
+      if (!invoice) void navigate(`/invoices/${saved.id}`, { replace: true, state: toCarry(saved.typed, false) });
     });
 
-  // Issue saves first if anything has changed, and stops there if the save fails (IN12).
+  // Issue saves first if anything has changed, and stops there if the save fails. With nothing typed it
+  // reads the draft again instead, because what gets issued is what the backend holds (IN12).
   const onIssue = () =>
     once(undefined, async (values) => {
-      const id = invoice && !isDirty ? invoice.id : await saveDraft(values);
-      if (id === null) return;
-      if (invoice) setAsking("issue");
-      else navigate(`/invoices/${id}`, { replace: true, state: { issue: true } });
+      if (invoice && !isDirty) {
+        if (await stillAsShown(invoice)) setAsking("issue");
+        return;
+      }
+      const saved = await saveDraft(values);
+      if (!saved) return;
+      // Typing went on while it saved, so the draft isn't yet what's on screen: it isn't time to ask.
+      const ask = saved.typed === null;
+      if (!invoice) void navigate(`/invoices/${saved.id}`, { replace: true, state: toCarry(saved.typed, ask) });
+      else if (ask) setAsking("issue");
     });
 
   return (
@@ -141,6 +188,25 @@ export function InvoiceForm({ invoice, dealId }: Props) {
 }
 
 type FormParts = { form: ReturnType<typeof useForm<DraftForm>> };
+
+/** The boxes that differ from what a save sent, or null if nothing was typed while it was on its way. */
+function typedSince(sent: DraftForm, now: DraftForm): Partial<DraftForm> | null {
+  const typed: Partial<DraftForm> = {};
+  if (now.bill_to !== sent.bill_to) typed.bill_to = now.bill_to;
+  if (JSON.stringify(now.lines) !== JSON.stringify(sent.lines)) typed.lines = now.lines;
+  return Object.keys(typed).length > 0 ? typed : null;
+}
+
+/** Puts back what was typed, as still to be saved. */
+function keepTyped(setValue: FormParts["form"]["setValue"], typed: Partial<DraftForm>) {
+  if (typed.bill_to !== undefined) setValue("bill_to", typed.bill_to, { shouldDirty: true });
+  if (typed.lines !== undefined) setValue("lines", typed.lines, { shouldDirty: true });
+}
+
+function toCarry(typed: Partial<DraftForm> | null, issue: boolean): Carried {
+  if (!typed && !issue) return null;
+  return { ...(issue ? { issue } : {}), ...(typed ? { typed } : {}) };
+}
 
 type WonDeal = { id: number; organization_name: string | null; main_contact_name: string | null };
 

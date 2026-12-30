@@ -139,6 +139,9 @@ describe("joinTestRuns", () => {
     const onWait = vi.fn();
     const turns = runs.map((run) => run.takeTurn(onWait));
 
+    // The third run says so after its second look. While a full check loads the computer, two looks
+    // can take longer than SETTLE_MS, so this waits for it to speak, then for anything said wrongly after.
+    await vi.waitFor(() => expect(onWait).toHaveBeenCalled(), { timeout: 3000, interval: POLL_MS });
     await pause(SETTLE_MS);
     expect(onWait).toHaveBeenCalledExactlyOnceWith({ waitingFor: "turn", ahead: 0 });
 

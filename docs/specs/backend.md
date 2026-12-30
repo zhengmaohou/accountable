@@ -109,7 +109,7 @@ The products table belongs to the price list, not the CRM, so it's in `products/
 | quote_prefix, invoice_prefix | text | required. `QT-` and `INV-` by default |
 | design | text | `classic`, `modern` or `minimal`. `classic` by default (B18) |
 | accent_color | text | `#` and six hex digits in capitals. `#073B4C` by default (B19) |
-| logo | bytes | the PNG or JPEG as it was uploaded, up to 1 MB. Blank with no logo (B20) |
+| logo | bytes | the PNG or JPEG as it was uploaded, up to 1 MB, or saved again upright as one picture if its EXIF data turns it or it holds several (B20). Blank with no logo |
 | logo_type | text | `image/png` or `image/jpeg`, from the bytes themselves. Blank with no logo |
 | logo_fingerprint | text | the first 16 hex digits of the SHA-256 of the logo's bytes, worked out when it's saved, so a read of the settings can say which logo there is without reading it. Blank with no logo |
 | updated_by | foreign key to users | who last changed them. Blank at the defaults, until someone saves them |

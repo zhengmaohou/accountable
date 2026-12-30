@@ -160,6 +160,35 @@ test("an issued invoice has no form, and can't be changed or deleted", async ({ 
   expect([after.number, after.bill_to]).toEqual([number, "Issued for good Ltd\nAccounts payable"]);
 });
 
+test("Issue shows a teammate's newer save in place of issuing what nobody here has seen", async ({
+  page,
+  request,
+  requestAs,
+}) => {
+  const { invoice } = await addInvoice(request, "Changed meanwhile");
+  await openInvoice(page, invoice);
+  await expect(line(page, 1).getByLabel("Amount")).toHaveText("$1,000.00");
+
+  // Dana saves a different price from her own computer, while this page stays as it was.
+  const dana = await requestAs("Dana Whitfield");
+  const { lines } = await (await dana.get(`/api/invoices/${invoice.id}`)).json();
+  const theirs = await dana.patch(`/api/invoices/${invoice.id}`, {
+    data: { bill_to: "Changed meanwhile Ltd\nAttn: Dana", lines: [{ ...lines[0], unit_price_cents: 500000 }] },
+  });
+  expect(theirs.ok()).toBe(true);
+
+  await page.getByRole("button", { name: "Issue invoice" }).click();
+  await expect(page.getByText("This draft has changed since you opened it. Check it, then issue it.")).toBeVisible();
+  await expect(page.getByLabel("Bill to")).toHaveValue("Changed meanwhile Ltd\nAttn: Dana");
+  await expect(line(page, 1).getByLabel("Amount")).toHaveText("$5,000.00");
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  expect((await (await request.get(`/api/invoices/${invoice.id}`)).json()).status).toBe("draft");
+
+  // Now that it's on screen, Issue asks as usual.
+  await page.getByRole("button", { name: "Issue invoice" }).click();
+  await expect(page.getByRole("alertdialog")).toContainText("Issue this invoice?");
+});
+
 test("payments bring the balance down to nothing, and one can be deleted", async ({ page, request }) => {
   // $1,000.00 and 8.875% tax.
   const { invoice } = await addInvoice(request, "Paid in parts", { issued: true });

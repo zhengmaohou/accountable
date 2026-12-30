@@ -616,6 +616,31 @@ Tests in `InvoiceForm.test.tsx` were made quicker twice, because a few were on t
 
 `npm run check` passes after all of this: 5,469 tests, of which 3,686 backend, 1,478 frontend, 292 end-to-end and 13 speed, in 20m 12s with another worktree's run sharing the computer. One thing it shows that isn't fixed: the sample invoices are filled through the invoices' own rules, which takes about a quarter of a second, so every test that seeds a database is that much slower. The seed tests in `test_cli.py` now take 0.35 to 0.45 seconds alone, old ones and new ones alike, and a few of them were on the list of slow tests in that run. None of this branch's tests has been on it two full runs in a row.
 
+## Invoices: independent review
+
+The reviewer agent reviewed the branch against `main`, skipping style. It found four Important problems and five nits, with nothing in security, and no test covered any of the four. Each was confirmed before it was fixed, and each fix has a test that failed first.
+
+Important:
+
+1. **A JPEG holding several pictures, as many cameras write, got a 500 as the logo.** Pillow calls such a file MPO, which the check had no type for. It's now saved as its first picture, a plain JPEG. `company/logo.py`, `test_logo.py`. (B20)
+2. **Issue could issue a draft nobody at that screen had seen.** With nothing typed, Issue skipped the save and issued what the backend held, which a teammate could have changed. Issue now reads the draft again first, and if it has changed it shows the new one, says so and doesn't ask. The form also shows a teammate's newer save whenever it's read again, unless something has been typed. `InvoiceForm.tsx`, `InvoiceForm.test.tsx`, and `e2e/invoices.spec.ts` with the teammate saving from another session. (IN12)
+3. **A photo turned by its EXIF data printed sideways on the PDF,** while the browser showed it upright. Such a file is now saved upright when it's uploaded, so every page and every PDF, and any PDF library a later area brings, shows the same. Its other EXIF data goes with it. `company/logo.py`, `test_logo.py`. (B20, IN20)
+4. **"Newest first" broke when the invoice prefix ended in a digit,** once the prefix changed. The table now sorts by issue date, then by the digits the number ends in. Two invoices issued the same day on either side of such a change can still be out of order, since the number alone can't say which part is the prefix. `Invoices.tsx`, `Invoices.test.tsx`. (IN25, B15)
+
+Nits, all fixed:
+
+- Typing while Save draft is on its way stays in the form, still to be saved, and is taken along when a new draft's first save moves the page to the draft's own address. Issue doesn't ask after such a save.
+- A draft's page shows the banner when reading it again fails, as an issued invoice's page does.
+- The Issue dialog no longer comes back after Cancel and a refresh: the address stops carrying the question once it's been read.
+- `sample_settings`, which nothing called, is gone.
+- B2 no longer counts the sections.
+
+One change is to the harness, not to invoices. `scripts/test-runs.test.mjs` "says why it's waiting once the reason lasts" failed in two of the eight check runs on this branch that day, each time while another worktree's run shared the computer. It waited a fixed 100ms for a run to say why it's waiting, which takes two looks, and under that load two looks can take longer. It now waits until the run has spoken, for up to 3 seconds, then the same 100ms for anything said wrongly, and checks the same thing: said once, with the same words. The other worktrees have the old test until this merges.
+
+`npm run check` passes after the review's fixes: 5,484 tests, of which 3,691 backend, 1,487 frontend, 293 end-to-end and 13 speed, in 8m 34s on a quiet computer, with none of this branch's tests among those taking a second or more.
+
+One window is left open on purpose: between Issue reading the draft and the person confirming, a teammate's save would still be issued unseen. Closing it needs the issue request to say which version was on screen, which is a change to the API.
+
 ## Running Accountable
 
 Accountable runs two ways:

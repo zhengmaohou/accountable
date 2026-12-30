@@ -12,9 +12,19 @@ import { STATUSES, STATUS_NAMES, StatusChip } from "../StatusChip";
 
 const EMPTY = { message: "No invoices yet. Create the first one for a won deal.", addLabel: "New invoice" };
 
-/** Where a number comes in the invoices' own count, whatever its prefix was when it was taken (B15). */
-function count(number: string): number {
-  return Number(/(\d+)$/.exec(number)?.[1] ?? 0);
+const DAY_MS = 86_400_000;
+// Room for the digits a number ends in, under its issue date. A day's number is about 20,000, so both fit exactly.
+const DIGITS_ROOM = 1_000_000_000;
+
+/**
+ * Where an invoice comes among the issued ones: by the day it was issued, then by the digits its
+ * number ends in. The digits alone can't say, because a prefix can end in digits too and can change
+ * (B4, B15): INV-20260042 was issued before INV-0043. A draft has neither, and comes before them all.
+ */
+function issueOrder(row: InvoiceRow): number {
+  if (!row.number || !row.issued_on) return 0;
+  const digits = Number(/(\d+)$/.exec(row.number)?.[1] ?? 0);
+  return (Date.parse(row.issued_on) / DAY_MS) * DIGITS_ROOM + (digits % DIGITS_ROOM);
 }
 
 function day(value: string | null) {
@@ -27,7 +37,7 @@ const COLUMNS: TableColumn<InvoiceRow>[] = [
     id: "number",
     header: "Number",
     value: (row) => row.number,
-    sortValue: (row) => (row.number ? count(row.number) : 0),
+    sortValue: issueOrder,
     searchable: true,
     width: "w-[130px]",
     cell: (row) =>

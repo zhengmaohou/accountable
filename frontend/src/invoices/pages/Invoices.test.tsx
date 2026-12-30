@@ -112,6 +112,18 @@ describe("the Invoices table", () => {
     ]);
   });
 
+  it("keeps newest first when the prefix ends in a digit, and after it changes back", async () => {
+    // INV-2026 was the prefix for a while, so its numbers end in more digits than the count alone.
+    await open([
+      invoice(1, "paid", { number: "INV-0041", issued_on: "2026-10-09" }),
+      invoice(2, "issued", { number: "INV-20260042", issued_on: "2026-10-10" }),
+      invoice(3, "issued", { number: "INV-20260043", issued_on: "2026-10-10" }),
+      invoice(4, "issued", { number: "INV-0044", issued_on: "2026-10-11" }),
+      invoice(5, "draft"),
+    ]);
+    expect(numbers()).toEqual(["INV-0044", "INV-20260043", "INV-20260042", "INV-0041", "Draft"]);
+  });
+
   it("shows money with its cents, dates as dates, and a chip for each status", async () => {
     await open();
     expect(rows()[2]).toEqual([
