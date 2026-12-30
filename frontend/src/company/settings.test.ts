@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import cases from "../../../shared/settings-cases.json";
 import {
+  ACCENT_COLOR_MESSAGE,
   CLASH_MESSAGE,
   COMPANY_NAME_MESSAGE,
   INVOICE_PREFIX_BLANK_MESSAGE,
@@ -10,6 +11,10 @@ import {
   QUOTE_PREFIX_BLANK_MESSAGE,
   RATE_DECIMALS_MESSAGE,
   RATE_RANGE_MESSAGE,
+  TOO_LIGHT_MESSAGE,
+  accentColorProblem,
+  contrastOnWhite,
+  logoFileProblem,
   paymentTermsProblem,
   prefixProblem,
   prefixesClash,
@@ -32,6 +37,10 @@ const REFUSED_RATES = cases.tax_rates.refused as [string, string][];
 const ACCEPTED_PREFIXES = cases.prefixes.accepted.map(([typed]) => typed);
 const REFUSED_PREFIXES = cases.prefixes.refused as [string, string][];
 const CLASHES = cases.clashes as [string, string, boolean][];
+const COLOR_MESSAGES: Record<string, string> = { color: ACCENT_COLOR_MESSAGE, light: TOO_LIGHT_MESSAGE };
+const ACCEPTED_COLORS = cases.accent_colors.accepted as [string, string][];
+const REFUSED_COLORS = cases.accent_colors.refused as [string, string][];
+const CONTRASTS = cases.accent_colors.contrasts as [string, string][];
 
 const FILLED: SettingsValues = {
   company_name: "Plainsong Systems",
@@ -43,6 +52,9 @@ const FILLED: SettingsValues = {
   payment_terms_days: "30",
   quote_prefix: "QT-",
   invoice_prefix: "INV-",
+  design: "modern",
+  accent_color: "#3B4CCA",
+  logo: "keep",
 };
 
 describe("the tax rate", () => {
@@ -143,6 +155,9 @@ describe("what a save sends", () => {
       payment_terms_days: 30,
       quote_prefix: "QT-",
       invoice_prefix: "INV-",
+      design: "classic",
+      accent_color: "#073B4C",
+      logo: null,
       updated_at: "2026-11-05T14:03:00Z",
       updated_by: null,
     };
@@ -156,6 +171,68 @@ describe("what a save sends", () => {
       payment_terms_days: "30",
       quote_prefix: "QT-",
       invoice_prefix: "INV-",
+      design: "classic",
+      accent_color: "#073B4C",
+      logo: "keep",
     });
+  });
+});
+
+describe("the accent color", () => {
+  it.each(ACCEPTED_COLORS)("accepts %j and sends it as %s, as the backend keeps it", (typed, kept) => {
+    expect(accentColorProblem(typed)).toBeUndefined();
+    expect(toRequest({ ...FILLED, accent_color: typed }).accent_color).toBe(kept);
+  });
+
+  it.each(REFUSED_COLORS)("refuses %j with the backend's message for %s", (typed, message) => {
+    expect(accentColorProblem(typed)).toBe(COLOR_MESSAGES[message]);
+    expect(settingsProblems({ ...FILLED, accent_color: typed }).accent_color).toBe(COLOR_MESSAGES[message]);
+  });
+
+  it.each(CONTRASTS)("works out %s against white as %s to 1, as the backend does", (color, contrast) => {
+    expect(contrastOnWhite(color).toFixed(2)).toBe(contrast);
+  });
+});
+
+describe("a file chosen as the logo", () => {
+  const ONE_MB = 1_048_576;
+
+  function file(type: string, bytes = 10, name = "logo.png") {
+    return new File([new Uint8Array(bytes)], name, { type });
+  }
+
+  it.each(["image/png", "image/jpeg"])("is fine as %s of up to 1 MB", (type) => {
+    expect(logoFileProblem(file(type))).toBeUndefined();
+    expect(logoFileProblem(file(type, ONE_MB))).toBeUndefined();
+  });
+
+  it("is refused a byte over 1 MB", () => {
+    expect(logoFileProblem(file("image/png", ONE_MB + 1))).toBe("Keep the logo to 1 MB or less");
+  });
+
+  it.each(["image/svg+xml", "image/gif", "text/plain", "application/pdf", ""])(
+    "is refused as %j, whatever its name says",
+    (type) => {
+      expect(logoFileProblem(file(type))).toBe("Choose a PNG or JPEG image");
+    },
+  );
+});
+
+describe("the logo in what a save sends", () => {
+  it("is left out when it hasn't been touched, so the saved one stays", () => {
+    expect("logo" in toRequest(FILLED)).toBe(false);
+  });
+
+  it("is null when it's been removed", () => {
+    expect(toRequest({ ...FILLED, logo: "remove" }).logo).toBeNull();
+  });
+
+  it("is the chosen file as base64 text, without the start of its address", () => {
+    const chosen = { name: "logo.png", address: "data:image/png;base64,iVBORw0KGgo=" };
+    expect(toRequest({ ...FILLED, logo: chosen }).logo).toEqual({ data: "iVBORw0KGgo=" });
+  });
+
+  it("sends the design as chosen", () => {
+    expect(toRequest({ ...FILLED, design: "minimal" }).design).toBe("minimal");
   });
 });

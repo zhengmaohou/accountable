@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { holdSaves, mockApi, renderApp, user, type Call } from "../test-utils";
 import type { CompanySettings } from "./settings";
-import { SettingsPage } from "./SettingsPage";
+import { SettingsPage, type LookPreview } from "./SettingsPage";
 
 const DANA = { id: "teammate-dana-whitfield", name: "Dana Whitfield" };
 const ALEX = { id: "teammate-alex-rivera", name: "Alex Rivera" };
@@ -20,6 +20,9 @@ const SAMPLE: CompanySettings = {
   payment_terms_days: 30,
   quote_prefix: "QT-",
   invoice_prefix: "INV-",
+  design: "modern",
+  accent_color: "#3B4CCA",
+  logo: null,
   updated_at: "2026-11-05T12:00:00Z",
   updated_by: DANA,
 };
@@ -35,6 +38,9 @@ const DEFAULTS: CompanySettings = {
   payment_terms_days: 30,
   quote_prefix: "QT-",
   invoice_prefix: "INV-",
+  design: "classic",
+  accent_color: "#073B4C",
+  logo: null,
   updated_at: "2026-11-01T12:00:00Z",
   updated_by: null,
 };
@@ -232,6 +238,8 @@ describe("saving", () => {
       payment_terms_days: 45,
       quote_prefix: "QT-",
       invoice_prefix: "INV-",
+      design: "modern",
+      accent_color: "#3B4CCA",
     });
   });
 
@@ -359,5 +367,224 @@ describe("reading the settings", () => {
     await screen.findByText(/^Last changed by Alex Rivera/);
     expect(box("Company name").value).toBe("Plainsong Studios");
     expect(box("Phone").value).toBe("(718) 555-0142");
+  });
+});
+
+// The Documents panel (B18 to B21)
+
+const PNG_BASE64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+const SAVED_LOGO = `data:image/png;base64,${PNG_BASE64}`;
+
+function pictureFile(name = "logo.png", type = "image/png") {
+  const bytes = Uint8Array.from(atob(PNG_BASE64), (letter) => letter.charCodeAt(0));
+  return new File([bytes], name, { type });
+}
+
+function documents() {
+  return within(screen.getByRole("region", { name: "Documents" }));
+}
+
+function design(name: string) {
+  return documents().getByRole<HTMLInputElement>("radio", { name: new RegExp(`^${name}`) });
+}
+
+function colorText() {
+  return documents().getByLabelText<HTMLInputElement>("Accent color");
+}
+
+function colorPicker() {
+  return documents().getByLabelText<HTMLInputElement>("Pick an accent color");
+}
+
+function fileBox() {
+  return documents().getByLabelText<HTMLInputElement>("Choose file");
+}
+
+async function choose(file: File) {
+  fireEvent.change(fileBox(), { target: { files: [file] } });
+}
+
+async function saved(calls: Call[]) {
+  await user().click(saveButton());
+  await waitFor(() => expect(patches(calls)).toHaveLength(1));
+  return patches(calls)[0].body as Record<string, unknown>;
+}
+
+/** Stands in for the invoices' sample invoice, showing what the page hands it. */
+const Preview: LookPreview = ({ design, accentColor, logo }) => (
+  <output data-testid="preview">{JSON.stringify({ design, accentColor, logo })}</output>
+);
+
+function previewed() {
+  return JSON.parse(screen.getByTestId("preview").textContent ?? "{}") as Record<string, unknown>;
+}
+
+describe("the Documents panel", () => {
+  it("shows the three designs with the saved one chosen, the accent color and no logo", async () => {
+    await open({});
+    expect(["Classic", "Modern", "Minimal"].map((name) => design(name).checked)).toEqual([false, true, false]);
+    expect(colorText().value).toBe("#3B4CCA");
+    expect(colorPicker().value).toBe("#3b4cca");
+    expect(documents().getByText("No logo")).toBeTruthy();
+    expect(documents().getByText("PNG or JPEG, up to 1 MB.")).toBeTruthy();
+    expect(documents().queryByRole("button", { name: "Remove logo" })).toBeNull();
+  });
+
+  it.each(["Classic", "Minimal"])("saves the %s design once it's chosen", async (name) => {
+    const { calls } = await open({ "PATCH /settings": SAMPLE });
+    await user().click(design(name));
+    expect(design(name).checked).toBe(true);
+    expect((await saved(calls)).design).toBe(name.toLowerCase());
+  });
+
+  it("takes a color picked in the browser's own box, and shows it in capitals", async () => {
+    const { calls } = await open({ "PATCH /settings": SAMPLE });
+    fireEvent.input(colorPicker(), { target: { value: "#073b4c" } });
+    expect(colorText().value).toBe("#073B4C");
+    expect((await saved(calls)).accent_color).toBe("#073B4C");
+  });
+
+  it("takes a color typed, in either case, and moves the picker to it", async () => {
+    const { calls } = await open({ "PATCH /settings": SAMPLE });
+    await retype("Accent color", "#437ab2");
+    expect(colorPicker().value).toBe("#437ab2");
+    expect((await saved(calls)).accent_color).toBe("#437AB2");
+  });
+
+  it.each([
+    ["blue", "Enter a color such as #3B4CCA"],
+    ["#06D6A0", "Choose a darker color. This one would be hard to read on white"],
+  ])("refuses %s as soon as it's typed, and sends nothing", async (typed, message) => {
+    const { calls } = await open({});
+    await retype("Accent color", typed);
+    expect(await documents().findByText(message)).toBeTruthy();
+    expect(colorPicker().value).toBe("#3b4cca");
+    await user().click(saveButton());
+    expect(patches(calls)).toEqual([]);
+  });
+
+  it("refuses a color that's too light as soon as it's picked", async () => {
+    await open({});
+    fireEvent.input(colorPicker(), { target: { value: "#ffc145" } });
+    expect(await documents().findByText("Choose a darker color. This one would be hard to read on white")).toBeTruthy();
+  });
+
+  it("shows a chosen logo at once, and sends it as base64 text only with Save settings", async () => {
+    const { calls } = await open({ "PATCH /settings": SAMPLE });
+    await choose(pictureFile());
+
+    const shown = await documents().findByRole<HTMLImageElement>("img", { name: "The logo" });
+    expect(shown.src).toBe(SAVED_LOGO);
+    expect(documents().queryByText("No logo")).toBeNull();
+    expect(patches(calls)).toEqual([]);
+
+    expect((await saved(calls)).logo).toEqual({ data: PNG_BASE64 });
+  });
+
+  it.each([
+    [
+      "a file that's too big",
+      () => new File([new Uint8Array(1_048_577)], "logo.png", { type: "image/png" }),
+      "Keep the logo to 1 MB or less",
+    ],
+    [
+      "a file of the wrong type",
+      () => new File(["<svg/>"], "logo.png", { type: "image/svg+xml" }),
+      "Choose a PNG or JPEG image",
+    ],
+  ])("refuses %s before anything is sent, and keeps the logo as it was", async (_what, file, message) => {
+    const { calls } = await open({ "PATCH /settings": SAMPLE });
+    await choose(file());
+    expect(await documents().findByText(message)).toBeTruthy();
+    expect(documents().getByText("No logo")).toBeTruthy();
+    expect("logo" in (await saved(calls))).toBe(false);
+  });
+
+  it("shows the saved logo, fetched with the token, and sends none when it's left alone", async () => {
+    const withLogo = { ...SAMPLE, logo: { type: "image/png", fingerprint: "abc123" } };
+    const { calls } = await open({
+      "GET /settings": withLogo,
+      "GET /settings/logo": () => ({ picture: SAVED_LOGO }),
+      "PATCH /settings": withLogo,
+    });
+    const shown = await documents().findByRole<HTMLImageElement>("img", { name: "The logo" });
+    expect(shown.src).toBe(SAVED_LOGO);
+    expect("logo" in (await saved(calls))).toBe(false);
+    expect(calls.filter((call) => call.path === "/settings/logo")).toHaveLength(1);
+  });
+
+  it("removes the logo with Remove logo, once saved", async () => {
+    const withLogo = { ...SAMPLE, logo: { type: "image/png", fingerprint: "abc123" } };
+    const { calls } = await open({
+      "GET /settings": withLogo,
+      "GET /settings/logo": () => ({ picture: SAVED_LOGO }),
+      "PATCH /settings": SAMPLE,
+    });
+    await documents().findByRole("img", { name: "The logo" });
+    await user().click(documents().getByRole("button", { name: "Remove logo" }));
+    expect(documents().getByText("No logo")).toBeTruthy();
+    expect(patches(calls)).toEqual([]);
+    expect((await saved(calls)).logo).toBeNull();
+  });
+
+  it("puts the backend's message for a logo beside it", async () => {
+    await open({
+      "PATCH /settings": () => ({
+        status: 422,
+        body: { detail: "Check the form.", fields: { logo: "Keep the logo to 2,000 pixels on each side or less" } },
+      }),
+    });
+    await choose(pictureFile());
+    await documents().findByRole("img", { name: "The logo" });
+    await user().click(saveButton());
+    expect(await documents().findByText("Keep the logo to 2,000 pixels on each side or less")).toBeTruthy();
+  });
+
+  it("shows its choices alone when no preview is handed to it", async () => {
+    await open({});
+    expect(screen.queryByTestId("preview")).toBeNull();
+    expect(design("Modern")).toBeTruthy();
+  });
+});
+
+describe("the preview the Documents panel is handed", () => {
+  async function openWithPreview(routes: Record<string, unknown> = {}) {
+    const calls = mockApi({ "GET /settings": SAMPLE, ...routes });
+    renderApp(<SettingsPage preview={Preview} />);
+    await screen.findByLabelText("Company name");
+    return calls;
+  }
+
+  it("is given the saved look to start with", async () => {
+    await openWithPreview();
+    expect(previewed()).toEqual({ design: "modern", accentColor: "#3B4CCA", logo: null });
+  });
+
+  it("follows each choice as it's made, before anything is saved", async () => {
+    const calls = await openWithPreview();
+    await user().click(design("Minimal"));
+    await retype("Accent color", "#073b4c");
+    await choose(pictureFile());
+    await waitFor(() => expect(previewed()).toEqual({ design: "minimal", accentColor: "#073B4C", logo: SAVED_LOGO }));
+    expect(patches(calls)).toEqual([]);
+  });
+
+  it("is left as it was by a color that's refused", async () => {
+    await openWithPreview();
+    await retype("Accent color", "#06D6A0");
+    await documents().findByText("Choose a darker color. This one would be hard to read on white");
+    expect(previewed().accentColor).toBe("#3B4CCA");
+    await retype("Accent color", "#0");
+    expect(previewed().accentColor).toBe("#3B4CCA");
+  });
+
+  it("shows the saved logo, and none once it's removed", async () => {
+    await openWithPreview({
+      "GET /settings": { ...SAMPLE, logo: { type: "image/png", fingerprint: "abc123" } },
+      "GET /settings/logo": () => ({ picture: SAVED_LOGO }),
+    });
+    await waitFor(() => expect(previewed().logo).toBe(SAVED_LOGO));
+    await user().click(documents().getByRole("button", { name: "Remove logo" }));
+    expect(previewed().logo).toBeNull();
   });
 });

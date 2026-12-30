@@ -17,6 +17,9 @@ const SETTINGS = {
   payment_terms_days: 30,
   quote_prefix: "QT-",
   invoice_prefix: "INV-",
+  design: "classic",
+  accent_color: "#073B4C",
+  logo: null,
   updated_at: "2026-10-31T12:00:00Z",
   updated_by: null,
 };
@@ -28,6 +31,42 @@ const PRODUCT = {
   created_at: "2026-10-12T12:00:00Z",
   created_by: null,
   updated_at: "2026-10-12T12:00:00Z",
+  updated_by: null,
+};
+
+const PAPER = {
+  pages: [
+    {
+      width: 612,
+      height: 792,
+      items: [
+        { kind: "text", x: 54, y: 120, text: "INV-0042", font: "mono", size: 9.5, color: "#073B4C", anchor: "start" },
+      ],
+    },
+  ],
+};
+const INVOICE = {
+  id: 12,
+  number: "INV-0042",
+  status: "issued",
+  deal: { id: 7, name: "Annual support" },
+  organization: { id: 3, name: "Harbor & Pine" },
+  issued_on: "2026-10-31",
+  due_on: "2026-11-30",
+  total_cents: 200000,
+  paid_cents: 0,
+  balance_cents: 200000,
+  bill_to: "Harbor & Pine",
+  lines: [],
+  subtotal_cents: 183697,
+  tax_cents: 16303,
+  tax_label: "Sales tax",
+  tax_rate: "8.875",
+  days_overdue: null,
+  payments: [],
+  created_at: "2026-10-31T12:00:00Z",
+  created_by: null,
+  updated_at: "2026-10-31T12:00:00Z",
   updated_by: null,
 };
 
@@ -139,7 +178,7 @@ describe("the app, signed in", () => {
     expect(await bar.findByRole("button", { name: "Menu for Alex Rivera" })).toBeTruthy();
   });
 
-  it("links the top bar to the six sections, in order, Products last", async () => {
+  it("links the top bar to the seven sections, in order, Invoices last", async () => {
     visit("/");
     render(<App />);
     await heading();
@@ -151,6 +190,7 @@ describe("the app, signed in", () => {
       ["Deals", "/deals"],
       ["Pipeline", "/pipeline"],
       ["Products", "/products"],
+      ["Invoices", "/invoices"],
     ]);
   });
 
@@ -170,6 +210,8 @@ describe("the app, signed in", () => {
     ["/deals", "Deals"],
     ["/pipeline", "Pipeline"],
     ["/products", "Products"],
+    ["/invoices", "Invoices"],
+    ["/invoices/new", "Draft invoice"],
   ])("gives %s its own address", async (path, title) => {
     render(<App />);
     visit(path);
@@ -182,6 +224,7 @@ describe("the app, signed in", () => {
     ["/contacts/abc", "This contact no longer exists", "Back to Contacts"],
     ["/deals/abc", "This deal no longer exists", "Back to Deals"],
     ["/products/abc", "This product no longer exists", "Back to Products"],
+    ["/invoices/abc", "This invoice no longer exists", "Back to Invoices"],
   ])("says %s couldn't be a record, with a link back to its section", async (path, title, back) => {
     render(<App />);
     visit(path);
@@ -195,6 +238,89 @@ describe("the app, signed in", () => {
     visit("/products/7");
     expect((await heading()).textContent).toBe("Front desk kiosk");
     expect(screen.getByText("$1,149.99")).toBeTruthy();
+  });
+
+  it("opens an invoice's page at its address", async () => {
+    mockApi({ "GET /me": ALEX, "GET /meta": META, "GET /invoices/12": INVOICE, "GET /invoices/12/preview": PAPER });
+    render(<App />);
+    visit("/invoices/12");
+    expect((await heading()).textContent).toBe("INV-0042");
+    expect(await screen.findByLabelText("Invoice INV-0042, page 1 of 1")).toBeTruthy();
+    expect(topBar().getByRole("link", { current: "page" }).textContent).toBe("Invoices");
+  });
+
+  it("puts the invoices' Money section below the dashboard's own", async () => {
+    visit("/");
+    render(<App />);
+    expect(await screen.findByRole("heading", { level: 2, name: "Money" })).toBeTruthy();
+    expect(calls.map((call) => call.path)).toContain("/invoices/money");
+  });
+
+  it("puts the invoices' panel on a deal's page and on an organization's", async () => {
+    const who = {
+      created_at: "2026-10-12T12:00:00Z",
+      created_by: null,
+      updated_at: "2026-10-12T12:00:00Z",
+      updated_by: null,
+    };
+    const deal = {
+      id: 7,
+      name: "Annual support",
+      stage: "won",
+      value: 36000,
+      probability: 100,
+      close_date: "2026-10-20",
+    };
+    const linked = {
+      organization_id: 3,
+      organization_name: "Harbor & Pine",
+      main_contact_id: null,
+      main_contact_name: null,
+    };
+    calls = mockApi({
+      "GET /me": ALEX,
+      "GET /meta": META,
+      "GET /deals/7": { ...deal, ...linked, expected_revenue: 36000, position: 0, ...who },
+      "GET /organizations/3": {
+        id: 3,
+        name: "Harbor & Pine",
+        website: null,
+        industry: null,
+        notes: null,
+        contacts: [],
+        deals: [],
+        ...who,
+      },
+      "GET /invoices?deal_id=7": [],
+      "GET /invoices?organization_id=3": [],
+    });
+    render(<App />);
+
+    visit("/deals/7");
+    const onDeal = within(await screen.findByRole("region", { name: "Invoices" }));
+    expect(onDeal.getByRole("link", { name: "New invoice" }).getAttribute("href")).toBe("/invoices/new?deal_id=7");
+
+    visit("/organizations/3");
+    expect((await heading()).textContent).toBe("Harbor & Pine");
+    await screen.findByRole("region", { name: "Invoices" });
+    expect(calls.map((call) => call.path)).toContain("/invoices?organization_id=3");
+  });
+
+  it("hands the Company settings page the invoices' sample invoice", async () => {
+    calls = mockApi({
+      "GET /me": ALEX,
+      "GET /meta": META,
+      "GET /settings": SETTINGS,
+      "POST /invoices/sample-preview": PAPER,
+    });
+    render(<App />);
+    visit("/settings");
+    expect(await screen.findByLabelText("Sample invoice, page 1 of 1")).toBeTruthy();
+    expect(calls.find((call) => call.path === "/invoices/sample-preview")?.body).toEqual({
+      design: "classic",
+      accent_color: "#073B4C",
+      logo: false,
+    });
   });
 
   it("says an unknown address no longer exists, links to the Dashboard and keeps the top bar", async () => {

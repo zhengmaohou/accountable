@@ -1,0 +1,417 @@
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { toast } from "sonner";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { fill, holdSaves, user } from "../test-utils";
+import { PAUSE_MS } from "./usePreview";
+import { DEALS, DRAFT, DRAFT_PAPER, SETTINGS, address, issued, lineOf, sent, showInvoice } from "./test-utils";
+
+const NEW = "/invoices/new";
+const SAVED = "/invoices/12";
+const ISSUE_WORDS =
+  "It gets the next invoice number and can't be changed after. To fix a mistake later, void it and create another.";
+
+function button(name: string) {
+  return screen.getByRole("button", { name });
+}
+
+function billTo() {
+  return screen.getByLabelText<HTMLTextAreaElement>("Bill to");
+}
+
+async function chooseDeal(name: string) {
+  await user().click(screen.getByRole("combobox", { name: "Deal" }));
+  await user().click(screen.getByRole("option", { name: new RegExp(`^${name}`) }));
+}
+
+async function addLine(product: string) {
+  await user().click(button("Add line"));
+  await user().click(await screen.findByRole("option", { name: new RegExp(`^${product}`) }));
+}
+
+function sums() {
+  return [...screen.getByRole("region", { name: "Sums" }).querySelectorAll("div")].map((row) => row.textContent);
+}
+
+/** A new draft, once its deals and products have been read. */
+async function openNew(routes: Record<string, unknown> = {}, query = "") {
+  const shown = showInvoice(NEW + query, routes);
+  await screen.findByRole("combobox", { name: "Deal" });
+  return shown;
+}
+
+/** The saved draft, once it's been read. */
+async function openSaved(routes: Record<string, unknown> = {}) {
+  const shown = showInvoice(SAVED, { "GET /invoices/12": DRAFT, ...routes });
+  await screen.findByRole("group", { name: "Line 3" });
+  await screen.findByRole("region", { name: "Sums" });
+  return shown;
+}
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe("a new invoice", () => {
+  it("starts as a draft with nothing saved, and its deal to choose from the won deals", async () => {
+    const { calls } = await openNew();
+    expect(screen.getByRole("heading", { level: 1, name: "Draft invoice" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Delete draft" })).toBeNull();
+
+    await user().click(screen.getByRole("combobox", { name: "Deal" }));
+    expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
+      "Annual supportHarbor & Pine, $36,000",
+      "Phone systemFernhill Veterinary, $6,000",
+    ]);
+    expect(calls.filter((call) => call.method !== "GET" && call.path !== "/invoices/preview")).toEqual([]);
+  });
+
+  it("fills Bill to from the deal chosen: its organization, then its main contact if it has one", async () => {
+    await openNew();
+    await chooseDeal("Annual support");
+    expect(billTo().value).toBe("Harbor & Pine\nSam Carter");
+    await chooseDeal("Phone system");
+    expect(billTo().value).toBe("Fernhill Veterinary");
+  });
+
+  it("leaves Bill to alone once something has been typed there", async () => {
+    await openNew();
+    fill(billTo(), "Someone else entirely");
+    await chooseDeal("Annual support");
+    expect(billTo().value).toBe("Someone else entirely");
+  });
+
+  it("has the deal already chosen, and Bill to filled, when it's started from a deal's page", async () => {
+    await openNew({}, "?deal_id=7");
+    await waitFor(() => expect(billTo().value).toBe("Harbor & Pine\nSam Carter"));
+    expect(screen.getByRole("combobox", { name: "Deal" }).textContent).toContain("Annual support");
+  });
+
+  it("says there's nothing to invoice when no deal is won", async () => {
+    showInvoice(NEW, { "GET /deals": DEALS.filter((deal) => deal.stage !== "won") });
+    expect(await screen.findByText("No won deals yet. An invoice is for a won deal.")).toBeTruthy();
+    expect(screen.queryByRole("combobox", { name: "Deal" })).toBeNull();
+  });
+});
+
+describe("the lines", () => {
+  it("are picked from the active products, each with its unit price", async () => {
+    await openNew();
+    await user().click(button("Add line"));
+    expect((await screen.findAllByRole("option")).map((option) => option.textContent)).toEqual([
+      "Standard license$480.00",
+      "Annual support plan$3,600.00",
+      "Extra user seat$49.50",
+    ]);
+  });
+
+  it("start as the product's name, its price and a quantity of 1, each of which can be changed", async () => {
+    await openNew();
+    await addLine("Annual support plan");
+    const line = lineOf(1);
+    expect(line.getByLabelText<HTMLInputElement>("Description").value).toBe("Annual support plan");
+    expect(line.getByLabelText<HTMLInputElement>("Quantity").value).toBe("1");
+    expect(line.getByLabelText<HTMLInputElement>("Unit price").value).toBe("3600.00");
+    expect(line.getByLabelText("Amount").textContent).toBe("$3,600.00");
+
+    fill(line.getByLabelText("Quantity"), "3");
+    fill(line.getByLabelText("Unit price"), "1,200.50");
+    expect(line.getByLabelText("Amount").textContent).toBe("$3,601.50");
+  });
+
+  it("stay in the order they were added, and one product can be on several", async () => {
+    await openNew();
+    await addLine("Extra user seat");
+    await addLine("Standard license");
+    await addLine("Extra user seat");
+    const names = [1, 2, 3].map((place) => lineOf(place).getByLabelText<HTMLInputElement>("Description").value);
+    expect(names).toEqual(["Extra user seat", "Standard license", "Extra user seat"]);
+  });
+
+  it("each have Remove, named for what it removes", async () => {
+    await openSaved();
+    await user().click(button("Remove Annual support plan"));
+    expect(screen.queryByRole("group", { name: "Line 3" })).toBeNull();
+    expect(lineOf(2).getByLabelText<HTMLInputElement>("Description").value).toBe("Extra user seat");
+  });
+
+  it("add up beside the lines as they're typed, with the tax from the settings", async () => {
+    await openSaved();
+    expect(sums()).toEqual(["Subtotal$4,708.50", "Sales tax (8.875%)$417.88", "Total$5,126.38"]);
+
+    fill(lineOf(1).getByLabelText("Quantity"), "1");
+    expect(sums()).toEqual(["Subtotal$4,228.50", "Sales tax (8.875%)$375.28", "Total$4,603.78"]);
+  });
+
+  it("call a blank tax label Tax, and leave the tax out at a rate of 0%", async () => {
+    await openSaved({ "GET /settings": { ...SETTINGS, tax_label: null } });
+    expect(sums()[1]).toBe("Tax (8.875%)$417.88");
+  });
+
+  it("show no tax line at a rate of 0%", async () => {
+    await openSaved({ "GET /settings": { ...SETTINGS, tax_rate: "0" } });
+    expect(sums()).toEqual(["Subtotal$4,708.50", "Total$4,708.50"]);
+  });
+});
+
+describe("the checks on a draft", () => {
+  it("put each message beside its field, and send nothing", async () => {
+    const { calls } = await openNew();
+    await user().click(button("Save draft"));
+
+    expect(await screen.findByText("Choose a won deal")).toBeTruthy();
+    expect(screen.getByText("Enter who the invoice is for")).toBeTruthy();
+    expect(screen.getByText("Add at least one line")).toBeTruthy();
+    expect(sent(calls, "POST", "/invoices")).toEqual([]);
+  });
+
+  it("put a line's messages beside that line", async () => {
+    const { calls } = await openSaved();
+    fill(lineOf(2).getByLabelText("Description"), " ");
+    fill(lineOf(2).getByLabelText("Quantity"), "0");
+    fill(lineOf(3).getByLabelText("Unit price"), "four");
+    await user().click(button("Save draft"));
+
+    expect(await lineOf(2).findByText("Enter a description")).toBeTruthy();
+    expect(lineOf(2).getByText("Enter a whole number from 1 to 1,000,000")).toBeTruthy();
+    expect(lineOf(3).getByText("Enter a price in dollars and cents, such as 49.50")).toBeTruthy();
+    expect(lineOf(1).queryByRole("alert")).toBeNull();
+    expect(sent(calls, "PATCH", "/invoices/12")).toEqual([]);
+  });
+
+  it("refuse an invoice with nothing to pay", async () => {
+    await openNew({}, "?deal_id=7");
+    await addLine("Extra user seat");
+    fill(lineOf(1).getByLabelText("Unit price"), "0");
+    await user().click(button("Save draft"));
+    expect(await screen.findByText("An invoice needs a total above $0.00")).toBeTruthy();
+  });
+});
+
+describe("saving a draft", () => {
+  it("sends the deal, Bill to and the lines, never a sum, then stays on the draft's own address", async () => {
+    const said = vi.spyOn(toast, "success");
+    const { calls } = await openNew({ "POST /invoices": DRAFT, "GET /invoices/12": DRAFT });
+    await chooseDeal("Annual support");
+    await addLine("Standard license");
+    fill(lineOf(1).getByLabelText("Quantity"), "2");
+    await addLine("Extra user seat");
+    fill(lineOf(2).getByLabelText("Unit price"), "$45");
+    await user().click(button("Save draft"));
+
+    await waitFor(() => expect(address()).toBe("/invoices/12"));
+    expect(sent(calls, "POST", "/invoices")).toEqual([
+      {
+        deal_id: 7,
+        bill_to: "Harbor & Pine\nSam Carter",
+        lines: [
+          { product_id: 1, description: "Standard license", quantity: 2, unit_price_cents: 48000 },
+          { product_id: 3, description: "Extra user seat", quantity: 1, unit_price_cents: 4500 },
+        ],
+      },
+    ]);
+    expect(said).toHaveBeenCalledWith("Draft saved.");
+    expect(await screen.findByRole("link", { name: "Annual support" })).toBeTruthy();
+  });
+
+  it("saves a saved draft's Bill to and lines to its own address, with the deal as a link, not a picker", async () => {
+    const { calls } = await openSaved({ "PATCH /invoices/12": DRAFT });
+    expect(screen.getByRole("link", { name: "Annual support" }).getAttribute("href")).toBe("/deals/7");
+    expect(screen.queryByRole("combobox", { name: "Deal" })).toBeNull();
+
+    fill(billTo(), "Harbor & Pine\n48 Orchard Row");
+    await user().click(button("Save draft"));
+
+    await waitFor(() => expect(sent(calls, "PATCH", "/invoices/12")).toHaveLength(1));
+    const [body] = sent(calls, "PATCH", "/invoices/12") as Record<string, unknown>[];
+    expect(body.bill_to).toBe("Harbor & Pine\n48 Orchard Row");
+    expect(Object.keys(body).sort()).toEqual(["bill_to", "lines"]);
+    expect(address()).toBe(SAVED);
+  });
+
+  it("saves once, however quickly Save draft is pressed", async () => {
+    const { calls } = await openSaved({ "PATCH /invoices/12": DRAFT });
+    const release = holdSaves();
+    fireEvent.click(button("Save draft"));
+    fireEvent.click(button("Save draft"));
+    await act(async () => release());
+    await waitFor(() => expect(sent(calls, "PATCH", "/invoices/12")).toHaveLength(1));
+  });
+
+  it("saves on Enter in a one-line box, and never issues", async () => {
+    const { calls } = await openSaved({ "PATCH /invoices/12": DRAFT });
+    await user().type(lineOf(1).getByLabelText("Quantity"), "{Enter}");
+    await waitFor(() => expect(sent(calls, "PATCH", "/invoices/12")).toHaveLength(1));
+    expect(sent(calls, "POST", "/invoices/12/issue")).toEqual([]);
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("puts the backend's message for a line beside that line", async () => {
+    const archived = "This product is archived. Choose an active one";
+    await openSaved({
+      "PATCH /invoices/12": () => ({
+        status: 422,
+        body: { detail: "Check the form.", fields: { "lines.1.product_id": archived, bill_to: "Too long" } },
+      }),
+    });
+    await user().click(button("Save draft"));
+    expect(await lineOf(2).findByText(archived)).toBeTruthy();
+    expect(screen.getByText("Too long")).toBeTruthy();
+  });
+
+  it.each([
+    [500, "Something went wrong."],
+    [409, "This invoice has been issued, so it can't be changed. To fix a mistake, void it and create another."],
+    [404, "Invoice not found"],
+  ])("keeps what was typed when the save gets a %i, and says why", async (status, detail) => {
+    const failed = vi.spyOn(toast, "error");
+    await openSaved({ "PATCH /invoices/12": () => ({ status, body: { detail } }) });
+    fill(billTo(), "Typed and not to be lost");
+    await user().click(button("Save draft"));
+
+    await waitFor(() => expect(failed).toHaveBeenCalledWith(detail));
+    expect(billTo().value).toBe("Typed and not to be lost");
+    expect(address()).toBe(SAVED);
+  });
+});
+
+describe("issuing", () => {
+  const ISSUED = issued({ number: "INV-0042" });
+
+  it("asks first, in the spec's words, and issues once it's confirmed", async () => {
+    const said = vi.spyOn(toast, "success");
+    const { calls } = await openSaved({ "POST /invoices/12/issue": ISSUED });
+    await user().click(button("Issue invoice"));
+
+    const dialog = within(await screen.findByRole("alertdialog"));
+    expect(dialog.getByText("Issue this invoice?")).toBeTruthy();
+    expect(dialog.getByText(ISSUE_WORDS)).toBeTruthy();
+    expect(sent(calls, "POST", "/invoices/12/issue")).toEqual([]);
+
+    await user().click(dialog.getByRole("button", { name: "Issue invoice" }));
+    await waitFor(() => expect(said).toHaveBeenCalledWith("Invoice INV-0042 issued."));
+    expect(sent(calls, "POST", "/invoices/12/issue")).toHaveLength(1);
+    expect(sent(calls, "PATCH", "/invoices/12")).toEqual([]); // Nothing had changed, so nothing was saved.
+  });
+
+  it("saves what's typed first, and only then asks", async () => {
+    const { calls } = await openSaved({ "PATCH /invoices/12": DRAFT, "POST /invoices/12/issue": ISSUED });
+    fill(lineOf(1).getByLabelText("Quantity"), "5");
+    await user().click(button("Issue invoice"));
+
+    await screen.findByRole("alertdialog");
+    const [saved] = sent(calls, "PATCH", "/invoices/12") as { lines: { quantity: number }[] }[];
+    expect(saved.lines[0].quantity).toBe(5);
+  });
+
+  it("stops at a save that fails, and asks nothing", async () => {
+    const { calls } = await openSaved({
+      "PATCH /invoices/12": () => ({ status: 500, body: { detail: "Something went wrong." } }),
+    });
+    fill(billTo(), "Changed");
+    await user().click(button("Issue invoice"));
+    await waitFor(() => expect(sent(calls, "PATCH", "/invoices/12")).toHaveLength(1));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(sent(calls, "POST", "/invoices/12/issue")).toEqual([]);
+  });
+
+  it("stops at a draft that breaks a rule, with its message", async () => {
+    await openSaved();
+    fill(billTo(), "");
+    await user().click(button("Issue invoice"));
+    expect(await screen.findByText("Enter who the invoice is for")).toBeTruthy();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("saves a new draft, then asks about it at its own address", async () => {
+    const { calls } = await openNew({ "POST /invoices": DRAFT, "GET /invoices/12": DRAFT }, "?deal_id=7");
+    await waitFor(() => expect(billTo().value).not.toBe(""));
+    await addLine("Extra user seat");
+    await user().click(button("Issue invoice"));
+
+    expect(await screen.findByRole("alertdialog")).toBeTruthy();
+    expect(address()).toBe("/invoices/12");
+    expect(sent(calls, "POST", "/invoices")).toHaveLength(1);
+  });
+
+  it("says why when the backend refuses, such as with no company name saved", async () => {
+    const failed = vi.spyOn(toast, "error");
+    const refusal = "Enter the company name in Company settings before issuing an invoice.";
+    await openSaved({ "POST /invoices/12/issue": () => ({ status: 409, body: { detail: refusal } }) });
+    await user().click(button("Issue invoice"));
+    await user().click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Issue invoice" }));
+    await waitFor(() => expect(failed).toHaveBeenCalledWith(refusal));
+    expect(screen.getByRole("heading", { level: 1, name: "Draft invoice" })).toBeTruthy();
+  });
+});
+
+describe("deleting a draft", () => {
+  it("asks first, naming the deal, then goes back to Invoices and says so", async () => {
+    const said = vi.spyOn(toast, "success");
+    const { calls } = await openSaved({ "DELETE /invoices/12": () => ({ status: 204, body: null }) });
+    await user().click(button("Delete draft"));
+
+    const dialog = within(await screen.findByRole("alertdialog"));
+    expect(dialog.getByText("Delete this draft invoice for Annual support?")).toBeTruthy();
+    expect(dialog.getByText("This can't be undone.")).toBeTruthy();
+    await user().click(dialog.getByRole("button", { name: "Delete draft" }));
+
+    await waitFor(() => expect(address()).toBe("/invoices"));
+    expect(sent(calls, "DELETE", "/invoices/12")).toHaveLength(1);
+    expect(said).toHaveBeenCalledWith("Draft deleted.");
+  });
+});
+
+describe("the preview beside the form", () => {
+  function previews(calls: { method: string; path: string; body: unknown }[]) {
+    return sent(calls, "POST", "/invoices/preview") as { bill_to: string; lines: unknown[] }[];
+  }
+
+  it("is the paper as it would be if issued today, asked for from what's typed", async () => {
+    const { calls } = await openSaved();
+    const paper = within(screen.getByRole("region", { name: "Preview" }));
+    await waitFor(() => expect(paper.getByLabelText("Draft invoice, page 1 of 1")).toBeTruthy());
+    expect(previews(calls)[0]).toEqual({
+      bill_to: "Harbor & Pine\nSam Carter",
+      lines: [
+        { description: "Standard license", quantity: 2, unit_price_cents: 48000 },
+        { description: "Annual support plan", quantity: 1, unit_price_cents: 360000 },
+        { description: "Extra user seat", quantity: 3, unit_price_cents: 4950 },
+      ],
+    });
+  });
+
+  it("follows what's typed once typing pauses, and asks nothing while a rule is broken", async () => {
+    const { calls } = await openSaved();
+    await waitFor(() => expect(previews(calls)).toHaveLength(1));
+    // A clock only the test moves, so a slow computer can't run the pause down by itself.
+    vi.useFakeTimers();
+
+    fill(billTo(), "");
+    await act(() => vi.advanceTimersByTimeAsync(PAUSE_MS * 2));
+    expect(previews(calls)).toHaveLength(1);
+    expect(screen.getByLabelText("Draft invoice, page 1 of 1")).toBeTruthy(); // The last pages stay.
+
+    fill(billTo(), "Juniper Health");
+    await act(() => vi.advanceTimersByTimeAsync(PAUSE_MS - 20));
+    expect(previews(calls)).toHaveLength(1);
+    await act(() => vi.advanceTimersByTimeAsync(40));
+    expect(previews(calls)[1].bill_to).toBe("Juniper Health");
+  });
+
+  it("says when it can't be read, and offers to try again", async () => {
+    let broken = true;
+    const { calls } = await openSaved({
+      "POST /invoices/preview": () =>
+        broken ? { status: 500, body: { detail: "Something went wrong." } } : { body: DRAFT_PAPER },
+    });
+    const preview = within(screen.getByRole("region", { name: "Preview" }));
+    expect(await preview.findByText("Couldn't load the preview.")).toBeTruthy();
+
+    broken = false;
+    await user().click(preview.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(preview.getByLabelText("Draft invoice, page 1 of 1")).toBeTruthy());
+    expect(previews(calls)).toHaveLength(2);
+    expect(preview.queryByText("Couldn't load the preview.")).toBeNull();
+  });
+});

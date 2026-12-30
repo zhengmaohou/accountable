@@ -25,7 +25,15 @@ export const META = {
 
 export type Call = { method: string; path: string; body: unknown };
 
-type Handler = (body: unknown) => { status?: number; body: unknown };
+/** What a route answers: JSON, or a picture, given as the address a page would show it at. */
+type Answer = { status?: number; body: unknown } | { picture: string };
+type Handler = (body: unknown) => Answer;
+
+function pictureReply(address: string) {
+  const [start, data] = address.split(",");
+  const bytes = Uint8Array.from(atob(data), (letter) => letter.charCodeAt(0));
+  return new Response(bytes, { headers: { "content-type": start.slice("data:".length, start.indexOf(";")) } });
+}
 
 /** Stands in for the backend. Keys are "METHOD /path". Returns the calls made. */
 export function mockApi(routes: Record<string, unknown | Handler>): Call[] {
@@ -43,6 +51,7 @@ export function mockApi(routes: Record<string, unknown | Handler>): Call[] {
       });
     }
     const answer = typeof route === "function" ? (route as Handler)(body) : { body: route };
+    if ("picture" in answer) return pictureReply(answer.picture);
     if (answer.status === 204) return new Response(null, { status: 204 });
     return new Response(JSON.stringify(answer.body), {
       status: answer.status ?? 200,

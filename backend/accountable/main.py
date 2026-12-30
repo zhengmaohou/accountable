@@ -28,6 +28,9 @@ from accountable.crm import schemas as crm_schemas
 from accountable.crm import search as crm_search
 from accountable.crm.routers import activities, contacts, dashboard, deals, meta, organizations
 from accountable.holds import Hold
+from accountable.invoices import router as invoices
+from accountable.invoices import schemas as invoices_schemas
+from accountable.invoices import tables as invoices_tables
 from accountable.products import router as products
 from accountable.products import schemas as products_schemas
 from accountable.products import search as products_search
@@ -68,6 +71,7 @@ AREAS = [
     ),
     Area(routers=[products.router], messages=products_schemas.FIELD_MESSAGES, kinds=products_search.KINDS),
     Area(routers=[company_settings.router], messages=company_schemas.FIELD_MESSAGES),
+    Area(routers=[invoices.router], messages=invoices_schemas.FIELD_MESSAGES, holds=invoices_tables.HOLDS),
 ]
 
 

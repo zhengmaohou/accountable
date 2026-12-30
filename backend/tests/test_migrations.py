@@ -6,6 +6,7 @@ from accountable import db
 from accountable.company import documents
 from accountable.company.tables import company_settings, number_counters
 from accountable.crm.tables import activities, contacts, deals, organizations, stage_changes
+from accountable.invoices.tables import invoice_lines, invoice_payments, invoices
 from accountable.products.tables import products
 from accountable.users import users
 from alembic import command, op
@@ -14,7 +15,7 @@ from alembic.config import Config
 from alembic.migration import MigrationContext
 from alembic.script import ScriptDirectory
 from conftest import insert_row
-from sqlalchemy import column, delete, func, insert, inspect, select, table
+from sqlalchemy import column, delete, func, insert, inspect, select, table, update
 
 
 def live() -> dict:
@@ -86,6 +87,11 @@ def test_the_spec_indexes_exist(database):
     assert ("follow_up_date",) in indexes["activities"]
     assert ("deal_id",) in indexes["stage_changes"]
     assert ("changed_at",) in indexes["stage_changes"]
+    assert ("deal_id",) in indexes["invoices"]
+    assert ("invoice_id",) in indexes["invoice_lines"]
+    assert ("product_id",) in indexes["invoice_lines"]
+    assert ("invoice_id",) in indexes["invoice_payments"]
+    assert ("paid_on",) in indexes["invoice_payments"]
 
 
 def test_product_names_have_a_unique_index(database):
@@ -103,6 +109,22 @@ def test_each_kind_of_document_has_one_counter(database):
     assert unique[("kind",)]
 
 
+def test_invoice_numbers_have_a_unique_index(database):
+    unique = {
+        tuple(index["column_names"]): index["unique"] for index in inspect(db.engine()).get_indexes(invoices.name)
+    }
+    assert unique[("number",)]
+
+
+def test_an_invoice_holds_its_deal_and_takes_its_lines_with_it(database):
+    """No delete rule on the deal, so the database refuses that delete too (D4), and a draft's lines go with it."""
+    keys = live()
+    assert (("deal_id",), "deals", None) in keys["invoices"]["foreign_keys"]
+    assert (("invoice_id",), "invoices", "CASCADE") in keys["invoice_lines"]["foreign_keys"]
+    assert (("product_id",), "products", None) in keys["invoice_lines"]["foreign_keys"]
+    assert (("invoice_id",), "invoices", None) in keys["invoice_payments"]["foreign_keys"]
+
+
 def test_every_foreign_key_has_an_index(database):
     for name, built in live().items():
         indexed = set(built["indexes"].values())
@@ -114,7 +136,7 @@ def test_users_and_who_added_each_record_are_built(database):
     built = live()
     assert built["users"]["columns"]["id"] == ("TEXT", False)
     assert built["users"]["columns"]["email"] == ("TEXT", False)
-    for record in ("organizations", "contacts", "deals", "activities", "products"):
+    for record in ("organizations", "contacts", "deals", "activities", "products", "invoices", "invoice_payments"):
         assert (("created_by",), "users", None) in built[record]["foreign_keys"], record
         assert (("updated_by",), "users", None) in built[record]["foreign_keys"], record
     assert (("created_by",), "users", None) in built["stage_changes"]["foreign_keys"]
@@ -383,6 +405,11 @@ BLANK_SETTINGS = {
     "payment_terms_days": 30,
     "quote_prefix": "QT-",
     "invoice_prefix": "INV-",
+    "design": "classic",
+    "accent_color": "#073B4C",
+    "logo": None,
+    "logo_type": None,
+    "logo_fingerprint": None,
     "updated_by": None,
 }
 
@@ -446,6 +473,45 @@ def test_upgrading_from_before_the_counters_keeps_every_row_and_starts_each_coun
         assert documents.take_number(conn, "quote") == "QT-0001"
 
 
+SAVED_SETTINGS = {"company_name": "Northwind Traders", "tax_rate": 7250, "invoice_prefix": "NW-"}
+
+
+@pytest.fixture
+def database_from_before_invoices(tmp_path, monkeypatch):
+    """With records and settings someone has saved, as the team's database has."""
+    path = tmp_path / "before-invoices.db"
+    monkeypatch.setenv("ACCOUNTABLE_DB", str(path))
+    db.dispose()
+    fill_at(path, "0006")
+    saved = table("company_settings", *(column(name) for name in SAVED_SETTINGS))
+    with db.writing() as conn:
+        conn.execute(update(saved).values(**SAVED_SETTINGS))
+    db.dispose()
+    yield path
+    db.dispose()
+
+
+def test_upgrading_from_before_invoices_keeps_every_row_and_gives_the_settings_the_default_look(
+    database_from_before_invoices,
+):
+    before = everything()
+    assert "invoices" not in inspect(db.engine()).get_table_names()
+    db.dispose()
+
+    assert db.prepare_database(nothing) is False
+
+    assert all(before.values())
+    assert everything() == before
+    [settings] = the_settings()
+    assert {name: settings[name] for name in SAVED_SETTINGS} == SAVED_SETTINGS
+    assert (settings["design"], settings["accent_color"]) == ("classic", "#073B4C")
+    assert (settings["logo"], settings["logo_type"], settings["logo_fingerprint"]) == (None, None, None)
+    with db.reading() as conn:
+        for added in (invoices, invoice_lines, invoice_payments):
+            assert conn.execute(select(func.count()).select_from(added)).scalar_one() == 0
+        assert conn.exec_driver_sql("PRAGMA foreign_key_check").all() == []
+
+
 def test_a_new_database_starts_with_the_blank_settings_before_the_sample_data(database):
     [settings] = the_settings()
     assert {name: settings[name] for name in BLANK_SETTINGS} == BLANK_SETTINGS
@@ -492,6 +558,24 @@ def test_on_postgres_prices_are_64_bit(postgres_sql):
     """Postgres's integer stops at about $21 million in cents, far short of the $1 trillion allowed (G3)."""
     created = postgres_sql[postgres_sql.index("CREATE TABLE products") :]
     assert "unit_price_cents BIGINT NOT NULL" in created[: created.index(";")]
+
+
+def created_table(sql: str, name: str) -> str:
+    return sql[sql.index(f"CREATE TABLE {name} ") :].split(";")[0]
+
+
+def test_on_postgres_every_invoice_amount_is_64_bit(postgres_sql):
+    invoice = created_table(postgres_sql, "invoices")
+    for cents in ("subtotal_cents", "tax_cents", "total_cents"):
+        assert f"{cents} BIGINT," in invoice, cents
+    assert "unit_price_cents BIGINT NOT NULL" in created_table(postgres_sql, "invoice_lines")
+    assert "amount_cents BIGINT NOT NULL" in created_table(postgres_sql, "invoice_payments")
+
+
+def test_on_postgres_the_logo_is_bytes_and_the_look_keeps_its_defaults(postgres_sql):
+    assert "ALTER TABLE company_settings ADD COLUMN logo BYTEA;" in postgres_sql
+    assert "ALTER TABLE company_settings ADD COLUMN design TEXT DEFAULT 'classic' NOT NULL;" in postgres_sql
+    assert "ALTER TABLE company_settings ADD COLUMN accent_color TEXT DEFAULT '#073B4C' NOT NULL;" in postgres_sql
 
 
 def test_on_postgres_every_table_gets_row_level_security(postgres_sql):

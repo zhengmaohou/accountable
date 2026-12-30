@@ -4,6 +4,7 @@ remembering to add it here.
 """
 
 import json
+import re
 from typing import Any
 from urllib.parse import urlencode
 
@@ -37,11 +38,27 @@ WRITES = [(method, path) for method, path in ROUTES if method in ("POST", "PATCH
 RECORD_ROUTES = [(method, path) for method, path in ROUTES if "{" in path]
 READS = [(method, path) for method, path in ROUTES if method == "GET" and "{" not in path]
 TIMELINES = [path for method, path in ROUTES if path.endswith("/timeline")]
+# Every read answers 200 on an empty database, apart from the logo, which there isn't one of yet (B20).
+MISSING_WHEN_EMPTY = {"/api/settings/logo"}
 
 
 def with_id(path: str, value: object) -> str:
-    start, end = path.index("{"), path.index("}")
-    return f"{path[:start]}{value}{path[end + 1 :]}"
+    """The address with this in place of every id it takes. A payment's address takes its invoice's as well."""
+    return re.sub(r"\{\w+\}", str(value), path)
+
+
+# A body each write accepts, so a record that's missing is what stops it. Most take a stage alone.
+SAMPLE_BODIES = {
+    ("POST", "/api/invoices/{invoice_id}/payments"): {
+        "paid_on": "2026-10-31",
+        "amount_cents": 100,
+        "method": "cash",
+    },
+}
+
+
+def sample_body(method: str, path: str) -> dict[str, Any]:
+    return SAMPLE_BODIES.get((method, path), {"stage": "new"})
 
 
 DESCRIBED = app.openapi()
@@ -108,6 +125,14 @@ def test_the_routes_were_found():
     assert ("PATCH", "/api/settings") in WRITES
     assert ("PATCH", "/api/settings", "company_name") in BODY_TEXT
     assert ("PATCH", "/api/settings", "tax_rate") in BODY_TEXT
+    assert ("PATCH", "/api/settings", "accent_color") in BODY_TEXT
+    assert ("GET", "/api/settings/logo") in READS
+    assert ("GET", "/api/invoices") in READS
+    assert ("POST", "/api/invoices/{invoice_id}/issue") in WRITES
+    assert ("DELETE", "/api/invoices/{invoice_id}/payments/{payment_id}") in RECORD_ROUTES
+    assert with_id("/api/invoices/{invoice_id}/payments/{payment_id}", 7) == "/api/invoices/7/payments/7"
+    assert ("PATCH", "/api/invoices/{invoice_id}", "bill_to") in BODY_TEXT
+    assert ("POST", "/api/invoices/{invoice_id}/payments", "reference") in BODY_TEXT
     assert target("GET", "/api/search") == "/api/search?q=harbor"
     assert ("POST", "/api/organizations", "name") in BODY_TEXT
     assert ("PATCH", "/api/activities/{activity_id}", "description") in BODY_TEXT
@@ -162,7 +187,7 @@ def test_an_id_that_cant_be_a_record_is_refused(client, method, path, value):
 
 @pytest.mark.parametrize("method, path", RECORD_ROUTES)
 def test_the_largest_possible_id_is_simply_missing(client, method, path):
-    assert client.request(method, with_id(path, MAX_ID), json={"stage": "new"}).status_code == 404
+    assert client.request(method, with_id(path, MAX_ID), json=sample_body(method, path)).status_code == 404
 
 
 @pytest.mark.parametrize("method, path", WRITES)
@@ -211,7 +236,7 @@ def test_a_nul_character_is_refused_in_every_query(client, method, path, name):
 @pytest.mark.parametrize("origin", OPEN_ORIGINS)
 def test_no_read_lets_another_origin_see_the_reply(client, method, path, origin):
     reply = client.get(target(method, path), headers={"origin": origin})
-    assert reply.status_code == 200
+    assert reply.status_code == (404 if path in MISSING_WHEN_EMPTY else 200)
     assert not [name for name in reply.headers if name.lower().startswith("access-control-")]
 
 

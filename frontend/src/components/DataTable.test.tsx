@@ -580,3 +580,37 @@ describe("a row that leaves the table", () => {
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Edit Alpha" }));
   });
 });
+
+describe("a table whose rows have no buttons", () => {
+  it("has no Edit or Delete on its rows, and no heading for them", () => {
+    show(ROWS, "/", { onEdit: undefined, onDelete: undefined });
+    expect(document.querySelectorAll("thead th").length).toBe(COLUMNS.length);
+    for (const row of document.querySelectorAll("tbody tr")) {
+      expect(row.querySelectorAll("td").length).toBe(COLUMNS.length);
+      expect(row.querySelector("button")).toBeNull();
+    }
+    expect(document.querySelector("tbody tr a")?.getAttribute("href")).toBe("/things/2");
+  });
+
+  it("still has both on a table that gives them", () => {
+    show(ROWS);
+    expect(document.querySelectorAll("thead th").length).toBe(COLUMNS.length + 1);
+    expect(document.querySelectorAll("tbody tr")[0].querySelectorAll("button").length).toBe(2);
+  });
+});
+
+describe("the words when there are no rows yet", () => {
+  it("invite the first record by the table's noun", () => {
+    show([]);
+    expect(screen.getByText("No things yet. Add the first one.")).toBeTruthy();
+    expect(button("Add thing")).toBeTruthy();
+  });
+
+  it("can be the table's own, with its own button", async () => {
+    const empty = { message: "No invoices yet. Create the first one for a won deal.", addLabel: "New invoice" };
+    const { onAdd } = show([], "/", { empty });
+    expect(screen.getByText(empty.message)).toBeTruthy();
+    await user().click(button("New invoice"));
+    expect(onAdd).toHaveBeenCalledOnce();
+  });
+});

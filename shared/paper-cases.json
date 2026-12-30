@@ -1,0 +1,60 @@
+{
+  "why": "One page holding an item of each kind, as the backend lays an invoice out. The backend's PDF drawer and the frontend's Paper both draw it in their tests, so the two are held to one shape.",
+  "pages": [
+    {
+      "width": 612,
+      "height": 792,
+      "items": [
+        { "kind": "fill", "x": 0, "y": 0, "width": 612, "height": 792, "color": "#FFFFFF", "radius": 0 },
+        { "kind": "fill", "x": 54, "y": 300, "width": 504, "height": 22, "color": "#3B4CCA", "radius": 3 },
+        { "kind": "logo", "x": 54, "y": 54, "width": 180, "height": 44, "align": "left" },
+        {
+          "kind": "text",
+          "x": 54,
+          "y": 120,
+          "text": "<b>Plainsong</b> & Systems",
+          "font": "sans-semibold",
+          "size": 12,
+          "color": "#073B4C",
+          "anchor": "start"
+        },
+        {
+          "kind": "text",
+          "x": 558,
+          "y": 78,
+          "text": "Invoice",
+          "font": "serif",
+          "size": 28,
+          "color": "#3B4CCA",
+          "anchor": "end"
+        },
+        {
+          "kind": "text",
+          "x": 558,
+          "y": 340,
+          "text": "$5,126.38",
+          "font": "mono-medium",
+          "size": 13,
+          "color": "#3B4CCA",
+          "anchor": "end"
+        },
+        { "kind": "rule", "x1": 54, "y1": 350, "x2": 558, "y2": 350, "width": 0.5, "color": "#CDD8DB" },
+        {
+          "kind": "mark",
+          "text": "OVERDUE",
+          "x": 470,
+          "y": 212,
+          "width": 136,
+          "height": 34,
+          "radius": 6,
+          "degrees": -8,
+          "font": "sans-semibold",
+          "size": 16,
+          "spacing": 2,
+          "stroke": 1.5,
+          "color": "#D23E62"
+        }
+      ]
+    }
+  ]
+}

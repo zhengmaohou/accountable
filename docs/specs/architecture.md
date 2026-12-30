@@ -51,7 +51,9 @@ lefthook.yml                      the git pre-commit hook
 .claude/skills/brand/SKILL.md     the brand skill: fonts, colors and tone
 .mcp.json                         the Playwright MCP server, which ui-check uses
 shared/                           expected-revenue-cases.json, website-cases.json, settings-cases.json, which holds
-                                  the accent colors' cases too, and totals-cases.json, read by both unit test suites
+                                  the accent colors' cases too, and totals-cases.json, read by both unit test suites,
+                                  and paper-cases.json, a page with one item of each kind, which the PDF's tests and
+                                  the preview's both draw
 scripts/
   setup.mjs                       shared setup, used by the scripts below that start things, Node built-ins only. It also
                                   gives the local commands an environment without the Supabase settings (C9)
@@ -131,12 +133,16 @@ backend/accountable/
     schemas.py                    its request and reply models, and the messages for its fields
     rules.py                      what can happen to an invoice: saving a draft, issuing, payments and voiding, and
                                   what it shows as (IN2)
-    router.py                     the invoice routes and their queries, the Money section's figures included
+    router.py                     the invoice routes
+    queries.py                    what the routes read: an invoice with its lines and payments, the list, the Money
+                                  section's figures, and what goes on an invoice's paper. The one place that chooses
+                                  between the settings as they are, for a draft, and what an issued invoice kept (IN13)
     layout.py                     the paper: an invoice laid out in each of the three designs, as pages of text, fills,
-                                  rules and the logo's box (IN19 to IN22, IN24)
+                                  rules, the logo's box and the status mark (IN19 to IN22, IN24)
     pdf.py                        draws a layout as a PDF, and nothing else (IN23)
+    fonts.py                      registers the font files once, and measures a piece of text in one of them
     fonts/                        Instrument Sans, Instrument Serif and JetBrains Mono as TrueType files, with their
-                                  license, for measuring text and for the PDF to carry
+                                  licenses, for measuring text and for the PDF to carry
     sample_data.py                the sample invoices and payments (IN35 to IN37), and the made-up invoice the
                                   Company settings page previews (IN33)
 backend/tests/
@@ -150,7 +156,8 @@ frontend/src/
                                   changed a record and the hooks that save and delete one, saveErrors.ts, which shows a
                                   save's errors beside its fields, useCloseIfUnreadable.ts, and notify.ts, which
                                   shows messages and keeps each to its session
-  components/                     Shell, SignIn, UserMenu, DataTable, RecordPicker, ConfirmDelete, LoadFailed, Chip and
+  components/                     Shell, SignIn, UserMenu, DataTable, RecordPicker, ConfirmDelete, Confirm, which asks
+                                  before a step that isn't a delete, such as issuing, LoadFailed, Chip and
                                   others, RecordLayout: a record page's header, panels, the panels other areas add and
                                   who added and changed it, MoneyInput: a box for dollars and cents with its $, and
                                   Search: the top bar's search box, which knows nothing about any area's records
@@ -175,12 +182,16 @@ frontend/src/
     queries.ts                    the invoices' types, reads and saves
     StatusChip.tsx                the chip for what an invoice shows as
     InvoiceForm.tsx               a draft's form: the deal, Bill to, the lines and their sums
+    draft.ts                      the form's values and checks, its sums as typed, and what a save and a preview send
+    AddLine.tsx                   Add line: a searchable list of the active products with their prices
     Paper.tsx                     draws the pages the backend lays out, for every preview
+    usePreview.ts                 asks for a preview once the typing pauses, and keeps the last pages meanwhile (IN20)
     PaymentDialog.tsx             the Record payment dialog
     panels.tsx                    the Invoices panels on a deal's and an organization's page
     MoneySection.tsx              the dashboard's Money section, with its band and its bars
     SamplePreview.tsx             the sample invoice on the Company settings page
     pages/                        Invoices and Invoice, the second showing a draft's form or an issued invoice
+    test-utils.tsx                what the invoices' unit tests share: made-up settings, deals, products and invoices
 frontend/dist/                    the built frontend, from npm start and Render, git-ignored
 e2e/
 data/                             the local copy's database and what it needs to sign its own tokens, created on first

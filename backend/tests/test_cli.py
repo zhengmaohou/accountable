@@ -1,11 +1,14 @@
 import io
+from datetime import date
 
 import pytest
 from accountable import cli, db, users
 from accountable.company import documents
-from accountable.company.sample_data import SAMPLE_COMPANY
+from accountable.company.sample_data import SAMPLE_COMPANY, sample_logo
 from accountable.company.tables import company_settings
 from accountable.crm.tables import organizations
+from accountable.invoices.tables import invoice_lines, invoice_payments, invoices
+from conftest import insert_row
 from sqlalchemy import func, select, update
 
 # Every table seed and empty delete from: all but the people and the company settings.
@@ -32,7 +35,22 @@ def with_records(make):
     contact = make.contact(organization_id=organization)
     deal = make.deal(organization_id=organization, main_contact_id=contact)
     make.activity(deal_id=deal)
-    make.product()
+    product = make.product()
+    with db.writing() as conn:
+        invoice = insert_row(conn, invoices, deal_id=deal, status="issued", bill_to="Harbor & Pine", number="INV-0001")
+        insert_row(
+            conn,
+            invoice_lines,
+            invoice_id=invoice,
+            product_id=product,
+            position=0,
+            description="Pro license",
+            quantity=1,
+            unit_price_cents=4950,
+        )
+        insert_row(
+            conn, invoice_payments, invoice_id=invoice, paid_on=date(2026, 10, 31), amount_cents=100, method="cash"
+        )
     take_number("quote")
 
 
@@ -41,6 +59,7 @@ EMPTY = {table.name: 0 for table in WIPED}
 
 def test_every_table_but_the_people_and_the_settings_is_wiped():
     assert {"stage_changes", "products", "number_counters"} <= set(EMPTY)  # The check is looking in the right place.
+    assert {"invoices", "invoice_lines", "invoice_payments"} <= set(EMPTY)
     assert {"users", "company_settings"}.isdisjoint(EMPTY)
 
 
@@ -58,7 +77,7 @@ def test_shows_what_will_be_lost_and_needs_yes(with_records, monkeypatch, capsys
     answer(monkeypatch, "yes\n")
     assert cli.main([command]) == 0
     output = capsys.readouterr().out
-    assert "1 organization, 1 contact, 1 deal, 1 activity, 1 product." in output
+    assert "1 organization, 1 contact, 1 deal, 1 activity, 1 product, 1 invoice, 1 invoice payment." in output
     assert "can't be undone" in output
 
 
@@ -67,7 +86,8 @@ def test_counts_read_naturally_when_there_are_several(make, monkeypatch, capsys)
     make.organization()
     answer(monkeypatch, "no\n")
     cli.main(["empty"])
-    assert "2 organizations, 0 contacts, 0 deals, 0 activities, 0 products." in capsys.readouterr().out
+    lost = "2 organizations, 0 contacts, 0 deals, 0 activities, 0 products, 0 invoices, 0 invoice payments."
+    assert lost in capsys.readouterr().out
 
 
 def test_seed_replaces_everything_with_the_sample_data(with_records, monkeypatch):
@@ -81,6 +101,9 @@ def test_seed_replaces_everything_with_the_sample_data(with_records, monkeypatch
         300,
         12,
     )
+    assert after["invoices"] == 33
+    assert 25 <= after["invoice_payments"] <= 45
+    assert after["invoice_lines"] >= 2 * 33
 
 
 def test_empty_removes_every_record(with_records, monkeypatch):
@@ -97,7 +120,9 @@ def test_seed_and_empty_start_each_count_again_at_1(database, command):
 
     assert cli.main([command, "--yes"]) == 0
 
-    assert (take_number("quote"), take_number("invoice")) == ("QT-0001", "INV-0001")
+    # Seed numbers its 30 sample invoices from INV-0001 again, so the next one follows them (IN35).
+    next_invoice = "INV-0031" if command == "seed" else "INV-0001"
+    assert (take_number("quote"), take_number("invoice")) == ("QT-0001", next_invoice)
 
 
 @pytest.mark.parametrize("command", ["seed", "empty"])
@@ -219,6 +244,38 @@ def test_empty_leaves_the_settings_as_they_were(changed_settings):
     assert cli.main(["empty", "--yes"]) == 0
     assert the_settings() == before
     assert {name: before[name] for name in OUR_OWN} == OUR_OWN
+
+
+OUR_LOGO = {"logo": b"our own logo", "logo_type": "image/png", "logo_fingerprint": "ours"}
+
+
+def the_logo() -> dict:
+    with db.reading() as conn:
+        row = conn.execute(select(company_settings)).one()._mapping
+    return {name: row[name] for name in OUR_LOGO}
+
+
+@pytest.fixture
+def our_logo(changed_settings):
+    with db.writing() as conn:
+        conn.execute(update(company_settings).values(**OUR_LOGO))
+
+
+def test_seed_puts_the_sample_logo_back(our_logo):
+    assert cli.main(["seed", "--yes"]) == 0
+    sample = sample_logo()
+    assert the_logo() == {"logo": sample.data, "logo_type": "image/png", "logo_fingerprint": sample.fingerprint}
+
+
+def test_seed_gives_a_company_with_no_logo_the_sample_one(changed_settings):
+    assert the_logo()["logo"] is None
+    assert cli.main(["seed", "--yes"]) == 0
+    assert the_logo()["logo"] == sample_logo().data
+
+
+def test_empty_leaves_the_logo_as_it_was(our_logo):
+    assert cli.main(["empty", "--yes"]) == 0
+    assert the_logo() == OUR_LOGO
 
 
 def test_seed_says_the_settings_will_be_replaced_and_empty_doesnt(with_records, monkeypatch, capsys):

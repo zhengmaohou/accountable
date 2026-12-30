@@ -1,4 +1,4 @@
-import { Package } from "lucide-react";
+import { Package, ReceiptText } from "lucide-react";
 import { useEffect } from "react";
 import { createBrowserRouter } from "react-router";
 import { RouterProvider } from "react-router/dom";
@@ -20,6 +20,11 @@ import { Organizations } from "./crm/pages/Organizations";
 import { Pipeline } from "./crm/pages/Pipeline";
 import { useMeta, type DealDetail, type OrganizationDetail } from "./crm/queries";
 import { crmSearchGroups } from "./crm/searchGroups";
+import { moneySection } from "./invoices/MoneySection";
+import { Invoice } from "./invoices/pages/Invoice";
+import { Invoices } from "./invoices/pages/Invoices";
+import { dealInvoices, organizationInvoices } from "./invoices/panels";
+import { SamplePreview } from "./invoices/SamplePreview";
 import { applyTheme, savedTheme } from "./lib/theme";
 import { Product } from "./products/pages/Product";
 import { Products } from "./products/pages/Products";
@@ -28,8 +33,8 @@ import { productsSearchGroups } from "./products/searchGroups";
 const ICON_SIZE = 17;
 
 // The top bar's sections, area by area. The design reference has icons for the CRM's.
-// Products takes lucide's, drawn as Icon draws its own. A later area adds its own to the
-// end, and the tests count the sections from here.
+// Products and Invoices take lucide's, drawn as Icon draws its own. A later area adds its
+// own to the end, and the tests count the sections from here.
 export const SECTIONS: Section[] = [
   { to: "/", label: "Dashboard", icon: <Icon name="dashboard" size={ICON_SIZE} /> },
   { to: "/organizations", label: "Organizations", icon: <Icon name="organizations" size={ICON_SIZE} /> },
@@ -41,15 +46,20 @@ export const SECTIONS: Section[] = [
     label: "Products",
     icon: <Package size={ICON_SIZE} strokeWidth={1.75} className="flex-none" aria-hidden="true" />,
   },
+  {
+    to: "/invoices",
+    label: "Invoices",
+    icon: <ReceiptText size={ICON_SIZE} strokeWidth={1.75} className="flex-none" aria-hidden="true" />,
+  },
 ];
 
 const SEARCH_GROUPS = [...crmSearchGroups, ...productsSearchGroups];
 
 // What later areas add to the CRM's pages, such as a deal's quotes, an organization's bills
-// or a section of the dashboard. None do yet.
-const DEAL_PANELS: RecordPanel<DealDetail>[] = [];
-const ORGANIZATION_PANELS: RecordPanel<OrganizationDetail>[] = [];
-const DASHBOARD_SECTIONS: DashboardSection[] = [];
+// or a section of the dashboard. Invoices adds its panel to both pages, and its Money section.
+const DEAL_PANELS: RecordPanel<DealDetail>[] = [dealInvoices];
+const ORGANIZATION_PANELS: RecordPanel<OrganizationDetail>[] = [organizationInvoices];
+const DASHBOARD_SECTIONS: DashboardSection[] = [moneySection];
 
 function AppShell() {
   useMeta(); // Fetched early, because it never changes and forms need it straight away.
@@ -70,7 +80,11 @@ const router = createBrowserRouter([
       { path: "/pipeline", element: <Pipeline /> },
       { path: "/products", element: <Products /> },
       { path: "/products/:id", element: <Product /> },
-      { path: "/settings", element: <SettingsPage /> },
+      { path: "/invoices", element: <Invoices /> },
+      { path: "/invoices/new", element: <Invoice /> },
+      { path: "/invoices/:id", element: <Invoice /> },
+      // company/ imports no other area, so the sample invoice beside its Documents panel is handed over here (B21).
+      { path: "/settings", element: <SettingsPage preview={SamplePreview} /> },
       { path: "*", element: <MissingRecord word="page" to="/" section="Dashboard" /> },
     ],
   },

@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, type Query } from "@tanstack/react-query";
 
 import { api } from "./api";
 
@@ -19,10 +19,20 @@ export type Authorship = {
 /** How many records of one kind, in another area, hold a deal or an organization, so it can't be deleted (D4). */
 export type Holding = { noun: string; count: number };
 
-/** A save, after which everything is read again. */
+/**
+ * For a read kept under a fingerprint of what it holds, such as the company's logo. A new
+ * fingerprint is what reads it again, so a save doesn't.
+ */
+export const KEPT_UNTIL_IT_CHANGES = { keptUntilItChanges: true };
+
+function readAgain(query: Query) {
+  return query.meta?.keptUntilItChanges !== true;
+}
+
+/** A save, after which everything is read again, apart from what's kept until it changes. */
 export function useWrite<Input, Result>(write: (input: Input) => Promise<Result>) {
   const client = useQueryClient();
-  return useMutation({ mutationFn: write, onSuccess: () => client.invalidateQueries() });
+  return useMutation({ mutationFn: write, onSuccess: () => client.invalidateQueries({ predicate: readAgain }) });
 }
 
 export function useDeleteImpact<T>(kind: string, id: number) {
@@ -43,7 +53,7 @@ export function useDeleteRecord(kind: string, id: number) {
     mutationFn: () => api<void>(`/${kind}/${id}`, { method: "DELETE" }),
     onSuccess: () =>
       client.invalidateQueries({
-        predicate: (query) => !(query.queryKey[0] === kind && query.queryKey[1] === id),
+        predicate: (query) => readAgain(query) && !(query.queryKey[0] === kind && query.queryKey[1] === id),
       }),
   });
 }

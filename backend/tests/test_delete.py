@@ -4,6 +4,7 @@ import pytest
 from accountable import db, holds, main
 from accountable.crm.tables import activities, contacts, deals, organizations, stage_changes
 from accountable.holds import Hold
+from accountable.invoices.tables import invoices
 from conftest import NOW, TODAY
 from sqlalchemy import func, select
 
@@ -122,8 +123,8 @@ def test_a_won_deal_stays_counted_after_its_organization_and_contact_go(api, mak
     assert dashboard["deals_won_this_month"] == 1
 
 
-# Nothing holds a deal or an organization yet, so these stand in for a later area's records,
-# such as a deal's invoices: a deal's activities, and an organization's contacts and deals.
+# These stand in for a later area's records, such as a deal's invoices, so the tests here need
+# no area: a deal's activities, and an organization's contacts and deals.
 STAND_IN_HOLDS = [
     Hold(activities.c.deal_id, "activity"),
     Hold(contacts.c.organization_id, "contact"),
@@ -136,9 +137,10 @@ def held(local_app):
     local_app.dependency_overrides[holds.app_holds] = lambda: STAND_IN_HOLDS
 
 
-def test_no_area_holds_a_deal_or_an_organization_yet():
-    assert [hold for area in main.AREAS for hold in area.holds] == []
-    assert main.app.state.holds == []
+def test_the_areas_hold_exactly_one_thing_a_deal_through_its_invoices():
+    [hold] = [hold for area in main.AREAS for hold in area.holds]
+    assert (hold.link, hold.noun, hold.held) == (invoices.c.deal_id, "invoice", deals)
+    assert main.app.state.holds == [hold]
 
 
 def test_a_hold_holds_the_table_its_link_points_at():

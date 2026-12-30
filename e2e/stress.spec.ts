@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { APIRequestContext, Page } from "@playwright/test";
 
 import { expect, test } from "./fixtures";
 import { card, column, fillToLimits } from "./helpers";
@@ -16,32 +16,48 @@ function median(readings: number[]) {
   return [...readings].sort((a, b) => a - b)[Math.floor(readings.length / 2)];
 }
 
-test("the dashboard's data arrives in under 200ms", async ({ page, sessionToken }) => {
-  await page.goto("/");
-  await expect(page.getByTestId("revenue-this-month")).toBeVisible();
-  const { readings, statuses } = await page.evaluate(async (token) => {
-    const times: number[] = [];
-    const codes: number[] = [];
-    for (let reading = 0; reading < 5; reading += 1) {
-      const start = performance.now();
-      const reply = await fetch("/api/dashboard", { headers: { Authorization: `Bearer ${token}` } });
-      await reply.json();
-      times.push(performance.now() - start);
-      codes.push(reply.status);
-    }
-    return { readings: times, statuses: codes };
-  }, sessionToken);
-  // A refused read comes back fast too, so only real data counts.
-  expect(statuses).toEqual([200, 200, 200, 200, 200]);
-  console.log(`Dashboard data: ${median(readings).toFixed(1)}ms`);
-  expect(median(readings)).toBeLessThan(200);
-});
+/** Five reads of a route from the page, each timed until its whole reply has arrived. */
+function timedReads(page: Page, token: string, route: string) {
+  return page.evaluate(
+    async ([token, route]) => {
+      const times: number[] = [];
+      const codes: number[] = [];
+      const starts: string[] = [];
+      for (let reading = 0; reading < 5; reading += 1) {
+        const start = performance.now();
+        const reply = await fetch(route, { headers: { Authorization: `Bearer ${token}` } });
+        const body = new Uint8Array(await reply.arrayBuffer());
+        times.push(performance.now() - start);
+        codes.push(reply.status);
+        starts.push(String.fromCharCode(...body.slice(0, 5)));
+      }
+      return { readings: times, statuses: codes, starts };
+    },
+    [token, route],
+  );
+}
+
+for (const [name, route] of [
+  ["the dashboard's data", "/api/dashboard"],
+  ["the Money section's data", "/api/invoices/money"],
+]) {
+  test(`${name} arrives in under 200ms`, async ({ page, sessionToken }) => {
+    await page.goto("/");
+    await expect(page.getByTestId("revenue-this-month")).toBeVisible();
+    const { readings, statuses } = await timedReads(page, sessionToken, route);
+    // A refused read comes back fast too, so only real data counts.
+    expect(statuses).toEqual([200, 200, 200, 200, 200]);
+    console.log(`${route}: ${median(readings).toFixed(1)}ms`);
+    expect(median(readings)).toBeLessThan(200);
+  });
+}
 
 for (const [name, path] of [
   ["Organizations", "/organizations"],
   ["Contacts", "/contacts"],
   ["Deals", "/deals"],
   ["Products", "/products"],
+  ["Invoices", "/invoices"],
 ]) {
   test(`${name} opens in under a second`, async ({ page }) => {
     const readings: number[] = [];
@@ -93,6 +109,67 @@ test("typing at full speed loses no characters", async ({ page }) => {
   await expect(search).toHaveValue(text);
   await expect(page.locator("tbody tr")).toHaveCount(1);
   await expect(page).toHaveURL(/q=contact/);
+});
+
+// The limits data's longest invoice: issued, with the 100 lines an invoice can have at most.
+const LONGEST_INVOICE = 3;
+
+/** A draft with the longest invoice's 100 lines, to type in. Its lines take a product still on the price list. */
+async function addLongestDraft(request: APIRequestContext) {
+  const longest = await (await request.get(`/api/invoices/${LONGEST_INVOICE}`)).json();
+  expect(longest.lines).toHaveLength(100);
+  const products: { id: number; active: boolean }[] = await (await request.get("/api/products")).json();
+  const { id: product_id } = products.find((product) => product.active)!;
+  const lines = longest.lines.map((line: object) => ({ ...line, product_id }));
+  const added = await request.post("/api/invoices", {
+    data: { deal_id: longest.deal.id, bill_to: longest.bill_to, lines },
+  });
+  expect(added.status()).toBe(201);
+  return (await added.json()).id as number;
+}
+
+/** From a keystroke in the first line's description to the preview saying it, the 150ms pause included. */
+async function previewTime(page: Page, text: string) {
+  return page.evaluate(async (value) => {
+    const input = document.querySelector<HTMLInputElement>('[aria-label="Line 1"] input[aria-label="Description"]')!;
+    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    const words = document.querySelector('section[aria-label="Preview"]')!.getElementsByTagName("text");
+    const shown = () => [...words].some((word) => word.textContent === value);
+    const start = performance.now();
+    setValue.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    while (!shown()) {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      if (performance.now() - start > 3000) break;
+    }
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    return performance.now() - start;
+  }, text);
+}
+
+test("a 100-line draft's preview follows a keystroke within 300ms", async ({ page, request }) => {
+  const draft = await addLongestDraft(request);
+  await page.goto(`/invoices/${draft}`);
+  const preview = page.getByRole("region", { name: "Preview" });
+  await expect(preview.getByLabel(/^Draft invoice, page 1 of \d+$/)).toBeVisible();
+  expect(await preview.getByRole("img").count()).toBeGreaterThan(2); // 100 lines run onto several pages.
+  const readings: number[] = [];
+  for (const text of ["Timed 1", "Timed 12", "Timed 123", "Timed 12", "Timed 1"]) {
+    readings.push(await previewTime(page, text));
+    await expect(preview.getByText(text, { exact: true })).toBeVisible(); // It really did follow.
+  }
+  console.log(`100-line preview: ${median(readings).toFixed(1)}ms`);
+  expect(median(readings)).toBeLessThan(300);
+});
+
+test("a 100-line invoice's PDF arrives in under a second", async ({ page, sessionToken }) => {
+  await page.goto("/");
+  await expect(page.getByTestId("revenue-this-month")).toBeVisible();
+  const { readings, statuses, starts } = await timedReads(page, sessionToken, `/api/invoices/${LONGEST_INVOICE}/pdf`);
+  expect(statuses).toEqual([200, 200, 200, 200, 200]);
+  expect(starts).toEqual(["%PDF-", "%PDF-", "%PDF-", "%PDF-", "%PDF-"]);
+  console.log(`100-line PDF: ${median(readings).toFixed(1)}ms`);
+  expect(median(readings)).toBeLessThan(1000);
 });
 
 /** From a keystroke in the top bar's search to its results on screen, the 150ms pause included. */

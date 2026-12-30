@@ -1,4 +1,5 @@
-"""Fills a database to the Q1 limits: 1,000 contacts, 500 deals, 5,000 activities and 500 products.
+"""Fills a database to the Q1 limits: 1,000 contacts, 500 deals, 5,000 activities, 500 products, and
+500 invoices with 1,500 lines and 1,000 payments.
 
 Run on its own, it replaces everything in the ACCOUNTABLE_DB database, for the
 end-to-end stress tests. It refuses to touch the real data folder.
@@ -6,8 +7,10 @@ end-to-end stress tests. It refuses to touch the real data folder.
 
 import os
 import sys
-from datetime import date, timedelta
+from collections.abc import Sequence
+from datetime import date, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 from sqlalchemy import Connection, insert
 
@@ -16,6 +19,11 @@ CONTACTS = 1000
 DEALS = 500
 ACTIVITIES = 5000
 PRODUCTS = 500
+INVOICES = 500
+INVOICE_LINES = 1500
+PAYMENTS = 1000
+LONGEST_INVOICE = 100
+"""One invoice has this many lines, the most an invoice can, so its paper runs onto further pages."""
 
 # Won and Lost get long columns, the worst case for dragging.
 STAGE_SHARE = (
@@ -119,8 +127,8 @@ def fill(conn: Connection, today: date) -> None:
         )
     conn.execute(insert(activities), rows)
 
-    conn.execute(
-        insert(products),
+    product_ids = conn.scalars(
+        insert(products).returning(products.c.id, sort_by_parameter_order=True),
         [
             {
                 "name": f"Product {number:03d} for a long stretch of work",
@@ -132,7 +140,110 @@ def fill(conn: Connection, today: date) -> None:
             }
             for number in range(PRODUCTS)
         ],
-    )
+    ).all()
+
+    won = [deal_id for deal_id, stage in zip(deal_ids, STAGE_SHARE, strict=True) if stage == "won"]
+    fill_invoices(conn, today, now, won, product_ids)
+
+
+# What each invoice in every ten is: a draft, a void one, one with nothing paid, two part paid and five paid.
+KINDS = ["draft", "void", "unpaid", "part_paid", "part_paid", "paid", "paid", "paid", "paid", "paid"]
+LONGEST = 2
+"""The first invoice with nothing paid has the most lines, so it has a preview and a PDF to time."""
+
+
+def line_counts() -> list[int]:
+    """One invoice of 100 lines, and two or three on each of the rest, 1,500 in all."""
+    short = INVOICES - 1
+    threes = INVOICE_LINES - LONGEST_INVOICE - 2 * short
+    counts = [3 if number < threes else 2 for number in range(short)]
+    return [*counts[:LONGEST], LONGEST_INVOICE, *counts[LONGEST:]]
+
+
+def payment_shares(kind: str, paid_rank: int) -> list[int]:
+    """How an invoice is paid, as shares of its total in percent: 1,000 payments in all."""
+    if kind == "part_paid":
+        return [30, 20]
+    if kind == "paid":
+        return [25, 25, 25, 25] if paid_rank < 50 else [40, 30, 30]
+    return []
+
+
+def fill_invoices(conn: Connection, today: date, now: datetime, won: Sequence[int], product_ids: Sequence[int]) -> None:
+    """Put straight in the tables, as the other records are, adding up as the rules would have made them."""
+    from accountable import users, who
+    from accountable.company import sample_data as company_samples
+    from accountable.company import tax
+    from accountable.company.tables import number_counters
+    from accountable.invoices.tables import invoice_lines, invoice_payments, invoices
+
+    company_samples.fill(conn, now)
+    rate = 8875  # The sample company's 8.875%, in thousandths of a percent.
+    invoice_rows, line_rows, payment_rows = [], [], []
+    issued = paid_rank = 0
+    for number, lines in enumerate(line_counts()):
+        kind = KINDS[number % len(KINDS)]
+        priced = [(1 + (number + line) % 5, 5000 + (number * 37 + line * 911) % 200_000) for line in range(lines)]
+        subtotal = sum(quantity * cents for quantity, cents in priced)
+        total = subtotal + tax.tax_on(subtotal, rate)
+        # Spread over the whole of the last 12 months, so every month has payments and every late block has invoices.
+        issued_on = today - timedelta(days=number * 7 % 361)
+        row: dict[str, Any] = {
+            "id": number + 1,
+            "deal_id": won[number % len(won)],
+            "status": "draft",
+            "bill_to": f"Organization {number % ORGANIZATIONS:03d} and Partners Holdings\nContact {number:04d}",
+            **who.added(users.teammate(number), now),
+        }
+        if kind != "draft":
+            issued += 1
+            row |= {
+                "status": {"void": "void", "paid": "paid"}.get(kind, "issued"),
+                "number": f"INV-{issued:04d}",
+                "issued_on": issued_on,
+                "due_on": issued_on + timedelta(days=30),
+                "company_name": company_samples.SAMPLE_COMPANY["company_name"],
+                "company_address": company_samples.SAMPLE_COMPANY["address"],
+                "tax_label": "Sales tax",
+                "tax_rate": rate,
+                "subtotal_cents": subtotal,
+                "tax_cents": total - subtotal,
+                "total_cents": total,
+            }
+        invoice_rows.append(row)
+        line_rows += [
+            {
+                "invoice_id": number + 1,
+                "product_id": product_ids[(number + line) % len(product_ids)],
+                "position": line,
+                "description": f"Line {line + 1} of invoice {number}, long enough to be cut short in a column",
+                "quantity": quantity,
+                "unit_price_cents": cents,
+            }
+            for line, (quantity, cents) in enumerate(priced)
+        ]
+        shares = payment_shares(kind, paid_rank)
+        paid_rank += kind == "paid"
+        left = total
+        for step, share in enumerate(shares):
+            last_of_all = kind == "paid" and step == len(shares) - 1
+            amount = left if last_of_all else total * share // 100
+            left -= amount
+            payment_rows.append(
+                {
+                    "invoice_id": number + 1,
+                    "paid_on": min(issued_on + timedelta(days=5 * (step + 1)), today),
+                    "amount_cents": amount,
+                    "method": ("bank_transfer", "card", "check", "cash", "other")[(number + step) % 5],
+                    "reference": f"Reference {number}-{step}" if step % 2 else None,
+                    **who.added(users.teammate(number + step), now),
+                }
+            )
+    blank = {name: None for row in invoice_rows for name in row}
+    conn.execute(insert(invoices), [{**blank, **row} for row in invoice_rows])
+    conn.execute(insert(invoice_lines), line_rows)
+    conn.execute(insert(invoice_payments), payment_rows)
+    conn.execute(insert(number_counters).values(kind="invoice", last_number=issued))
 
 
 def main() -> int:

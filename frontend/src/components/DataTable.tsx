@@ -80,11 +80,19 @@ export type HiddenRows<T> = {
   hiddenMatch: (count: number) => string;
 };
 
-/** A table gives Delete or another button for each row, never both. */
-type SecondButton<T> =
-  { onDelete: (row: T) => void; rowAction?: never } | { rowAction: (row: T) => RowAction; onDelete?: never };
+/**
+ * A table gives Edit with Delete or another button for each row, never both of those. Or it gives
+ * none, where what can be done to a record depends on its status and its page has the buttons (IN25).
+ */
+type RowButtons<T> =
+  | { onEdit: (row: T) => void; onDelete: (row: T) => void; rowAction?: never }
+  | { onEdit: (row: T) => void; rowAction: (row: T) => RowAction; onDelete?: never }
+  | { onEdit?: never; onDelete?: never; rowAction?: never };
 
-type Props<T extends RowData> = SecondButton<T> & {
+/** What a table with no rows yet says, and the words on its button, where the usual ones don't fit. */
+export type EmptyWords = { message: string; addLabel: string };
+
+type Props<T extends RowData> = RowButtons<T> & {
   /** Singular and plural words for the messages, such as "organization". */
   noun: string;
   rows: T[] | undefined;
@@ -97,7 +105,7 @@ type Props<T extends RowData> = SecondButton<T> & {
   rowName: (row: T) => string;
   rowHref: (row: T) => string;
   onAdd: () => void;
-  onEdit: (row: T) => void;
+  empty?: EmptyWords;
   /** Filters that sit beside the search box, already applied to rows. */
   filters?: (update: (change: AddressChange) => void) => ReactNode;
   /** True when rows is narrowed by those filters. */
@@ -216,12 +224,14 @@ type NoRowsProps = {
   /** True when a search or filter is narrowing the rows. */
   narrowed: boolean;
   hiddenNote: HiddenNote | null;
+  /** The table's own words for having no rows yet, in place of the usual ones. */
+  empty: EmptyWords | undefined;
   onAdd: () => void;
   onClear: () => void;
 };
 
 /** What shows in place of rows: a space while loading, an invitation, or that nothing matches. */
-function NoRows({ noun, rows, error, matching, narrowed, hiddenNote, onAdd, onClear }: NoRowsProps) {
+function NoRows({ noun, rows, error, matching, narrowed, hiddenNote, empty, onAdd, onClear }: NoRowsProps) {
   if (rows === undefined) return error ? null : <div className="h-40" aria-busy="true" />;
   if (matching > 0) return null;
   const showHidden = hiddenNote && (
@@ -242,10 +252,11 @@ function NoRows({ noun, rows, error, matching, narrowed, hiddenNote, onAdd, onCl
     );
   }
   if (rows.length > 0) return hiddenNote && <EmptyState message={hiddenNote.allHidden}>{showHidden}</EmptyState>;
+  const { message, addLabel } = empty ?? { message: `No ${noun}s yet. Add the first one.`, addLabel: `Add ${noun}` };
   return (
-    <EmptyState message={`No ${noun}s yet. Add the first one.`}>
+    <EmptyState message={message}>
       <button type="button" className="btn btn-primary" onClick={onAdd}>
-        Add {noun}
+        {addLabel}
       </button>
     </EmptyState>
   );
@@ -297,18 +308,21 @@ function Pager({ page, lastPage, matching, onPrevious, onNext }: PagerProps) {
   );
 }
 
+/** A row's two buttons: Edit, and Delete or the table's own. */
+type Buttons = { onEdit: () => void; second: { label: string; icon: ReactNode; onClick: () => void } };
+
 type TableRowProps<T extends RowData> = {
   row: Row<typeof features, T>;
   cells: Map<string, TableColumn<T>>;
   href: string;
   name: string;
-  second: { label: string; icon: ReactNode; onClick: () => void };
-  onEdit: () => void;
+  /** Left out by a table whose rows have no buttons. */
+  buttons?: Buttons;
   /** Called if this row leaves the table while it has focus, so focus is never left on nothing (Q3). */
   onLeaveWithFocus: () => void;
 };
 
-function TableRow<T extends RowData>({ row, cells, href, name, second, onEdit, onLeaveWithFocus }: TableRowProps<T>) {
+function TableRow<T extends RowData>({ row, cells, href, name, buttons, onLeaveWithFocus }: TableRowProps<T>) {
   const navigate = useNavigate();
   const element = useRef<HTMLTableRowElement>(null);
 
@@ -328,7 +342,7 @@ function TableRow<T extends RowData>({ row, cells, href, name, second, onEdit, o
         return (
           <td
             key={cell.id}
-            className={`truncate px-2.5 first:rounded-l-[10px] ${column.numeric ? "num text-right text-[13px]" : ""}`}
+            className={`truncate px-2.5 first:rounded-l-[10px] ${buttons ? "" : "last:rounded-r-[10px]"} ${column.numeric ? "num text-right text-[13px]" : ""}`}
           >
             {index === 0 ? (
               <Link
@@ -344,31 +358,48 @@ function TableRow<T extends RowData>({ row, cells, href, name, second, onEdit, o
           </td>
         );
       })}
-      <td className="rounded-r-[10px] pr-1 text-right whitespace-nowrap">
-        <button
-          type="button"
-          aria-label={`Edit ${name}`}
-          className="icon-btn"
-          onClick={(event) => {
-            event.stopPropagation();
-            onEdit();
-          }}
-        >
-          <Pencil size={16} aria-hidden="true" />
-        </button>
-        <button
-          type="button"
-          aria-label={`${second.label} ${name}`}
-          className="icon-btn"
-          onClick={(event) => {
-            event.stopPropagation();
-            second.onClick();
-          }}
-        >
-          {second.icon}
-        </button>
-      </td>
+      {buttons && <RowButtonsCell name={name} buttons={buttons} />}
     </tr>
+  );
+}
+
+/** The heading over the rows' buttons, for a table that has them. */
+function buttonsHeading(hasButtons: boolean) {
+  return (
+    hasButtons && (
+      <th scope="col" className="w-[84px]">
+        <span className="sr-only">Actions</span>
+      </th>
+    )
+  );
+}
+
+function RowButtonsCell({ name, buttons: { onEdit, second } }: { name: string; buttons: Buttons }) {
+  return (
+    <td className="rounded-r-[10px] pr-1 text-right whitespace-nowrap">
+      <button
+        type="button"
+        aria-label={`Edit ${name}`}
+        className="icon-btn"
+        onClick={(event) => {
+          event.stopPropagation();
+          onEdit();
+        }}
+      >
+        <Pencil size={16} aria-hidden="true" />
+      </button>
+      <button
+        type="button"
+        aria-label={`${second.label} ${name}`}
+        className="icon-btn"
+        onClick={(event) => {
+          event.stopPropagation();
+          second.onClick();
+        }}
+      >
+        {second.icon}
+      </button>
+    </td>
   );
 }
 
@@ -383,6 +414,7 @@ export function DataTable<T extends RowData>({
   rowName,
   rowHref,
   onAdd,
+  empty,
   onEdit,
   onDelete,
   rowAction,
@@ -516,9 +548,12 @@ export function DataTable<T extends RowData>({
 
   const cells = new Map(columns.map((column) => [column.id, column]));
 
-  function secondButton(row: T) {
-    if (rowAction) return rowAction(row);
-    return { label: "Delete", icon: <Trash2 size={16} aria-hidden="true" />, onClick: () => onDelete!(row) };
+  function buttonsFor(row: T): Buttons | undefined {
+    if (!onEdit) return undefined;
+    const second = rowAction
+      ? rowAction(row)
+      : { label: "Delete", icon: <Trash2 size={16} aria-hidden="true" />, onClick: () => onDelete!(row) };
+    return { onEdit: () => onEdit(row), second };
   }
 
   const hiddenNote: HiddenNote | null =
@@ -548,6 +583,7 @@ export function DataTable<T extends RowData>({
           matching={matching}
           narrowed={search !== "" || filtered}
           hiddenNote={hiddenNote}
+          empty={empty}
           onAdd={onAdd}
           onClear={clearSearch}
         />
@@ -578,9 +614,7 @@ export function DataTable<T extends RowData>({
                     </th>
                   );
                 })}
-                <th scope="col" className="w-[84px]">
-                  <span className="sr-only">Actions</span>
-                </th>
+                {buttonsHeading(onEdit !== undefined)}
               </tr>
             </thead>
             <tbody>
@@ -591,8 +625,7 @@ export function DataTable<T extends RowData>({
                   cells={cells}
                   href={rowHref(row.original)}
                   name={rowName(row.original)}
-                  second={secondButton(row.original)}
-                  onEdit={() => onEdit(row.original)}
+                  buttons={buttonsFor(row.original)}
                   onLeaveWithFocus={focusSearchBox}
                 />
               ))}

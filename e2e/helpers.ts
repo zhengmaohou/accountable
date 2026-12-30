@@ -39,6 +39,7 @@ export const SECTIONS = [
   { path: "/deals", name: "Deals" },
   { path: "/pipeline", name: "Pipeline" },
   { path: "/products", name: "Products" },
+  { path: "/invoices", name: "Invoices" },
 ];
 
 function database(command: "seed" | "empty") {
@@ -144,6 +145,38 @@ export async function addProduct(request: APIRequestContext, name: string, value
     if (!reply.ok()) throw new Error(`Archiving ${name} failed: ${reply.status()} ${await reply.text()}`);
   }
   return product;
+}
+
+export type InvoiceLine = { product_id: number; description: string; quantity: number; unit_price_cents: number };
+export type Invoice = {
+  id: number;
+  number: string | null;
+  status: string;
+  deal: { id: number; name: string };
+  organization: { id: number; name: string } | null;
+  total_cents: number;
+  paid_cents: number;
+  balance_cents: number | null;
+};
+
+/**
+ * A won deal with an invoice: a draft unless it's to be issued, with one line of $1,000.00 unless
+ * the lines are given. Issuing needs the company's name, which the sample settings have.
+ */
+export async function addInvoice(
+  request: APIRequestContext,
+  name: string,
+  { issued = false, lines }: { issued?: boolean; lines?: InvoiceLine[] } = {},
+) {
+  const linked = await addLinkedDeal(request, name, { stage: "won", close_date: isoDay(0) });
+  const product = lines ? undefined : await addProduct(request, `${name} work`, { unit_price_cents: 100000 });
+  const draft = await post<Invoice>(request, "/invoices", {
+    deal_id: linked.deal.id,
+    bill_to: `${name} Ltd\nAccounts payable`,
+    lines: lines ?? [{ product_id: product!.id, description: product!.name, quantity: 1, unit_price_cents: 100000 }],
+  });
+  const invoice = issued ? await post<Invoice>(request, `/invoices/${draft.id}/issue`, {}) : draft;
+  return { ...linked, invoice };
 }
 
 /** An organization, a contact and a deal, for tests that need one of each. */

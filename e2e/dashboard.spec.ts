@@ -296,16 +296,21 @@ test.describe("with the sample data", () => {
     await expect(funnel.locator(".recharts-tooltip-wrapper")).toContainText("reached New");
   });
 
-  test("the dashboard fits 1440 by 900 with no page scrolling", async ({ page }) => {
+  test("the dashboard's own part fits 1440 by 900, and the page scrolls on to what other areas add", async ({
+    page,
+  }) => {
     await page.goto("/");
     await expect(page.getByTestId("revenue-this-month")).toBeVisible();
+    // The Money section comes straight after the dashboard's own part (H10), so where it starts is where that ends.
+    const added = page.getByRole("heading", { level: 2, name: "Money" }).locator("xpath=..");
+    await expect(added).toBeAttached();
     const sizes = await page.evaluate(() => ({
-      height: document.documentElement.scrollHeight,
       windowHeight: window.innerHeight,
       width: document.documentElement.scrollWidth,
       windowWidth: window.innerWidth,
     }));
-    expect(sizes.height).toBeLessThanOrEqual(sizes.windowHeight);
+    const ownPartEnds = (await added.boundingBox())!.y;
+    expect(ownPartEnds).toBe(sizes.windowHeight);
     expect(sizes.width).toBeLessThanOrEqual(sizes.windowWidth);
   });
 

@@ -15,7 +15,8 @@ from sqlalchemy import insert, select
 from sqlalchemy.exc import IntegrityError
 
 SETTINGS = "/api/settings"
-CASES = json.loads((Path(__file__).resolve().parents[2] / "shared" / "settings-cases.json").read_text())
+# Read as UTF-8, as the frontend reads it, whatever this computer's own encoding is: the cases hold full-width digits.
+CASES = json.loads((Path(__file__).resolve().parents[2] / "shared" / "settings-cases.json").read_text(encoding="utf-8"))
 ALEX, DANA = TEAMMATES[0], TEAMMATES[1]
 SAVED_AT = "2026-10-31T15:00:00Z"  # conftest's NOW, as replies write it
 
@@ -29,6 +30,11 @@ PREFIX_MESSAGES = {
         "characters": "Use up to 10 letters, digits and hyphens",
     },
 }
+COLOR_MESSAGES = {
+    "color": "Enter a color such as #3B4CCA",
+    "light": "Choose a darker color. This one would be hard to read on white",
+}
+DESIGN_MESSAGE = "Choose a design"
 
 EVERY_FIELD = {
     "company_name": "Plainsong Systems",
@@ -40,6 +46,8 @@ EVERY_FIELD = {
     "payment_terms_days": 14,
     "quote_prefix": "EST-",
     "invoice_prefix": "BILL-",
+    "design": "minimal",
+    "accent_color": "#3B4CCA",
 }
 
 # What JSON can send as the rate that isn't text, and what each gets.
@@ -106,13 +114,17 @@ def test_a_database_nobody_has_saved_has_the_defaults_and_no_one_recorded(api):
         "payment_terms_days": 30,
         "quote_prefix": "QT-",
         "invoice_prefix": "INV-",
+        "design": "classic",
+        "accent_color": "#073B4C",
+        "logo": None,
         "updated_by": None,
     }
 
 
 def test_a_save_keeps_every_field_and_says_who_saved_it_and_when(api):
     settings = saved(api.patch(SETTINGS, json=EVERY_FIELD))
-    assert settings == {**EVERY_FIELD, "updated_at": SAVED_AT, "updated_by": {"id": ALEX.id, "name": ALEX.name}}
+    who = {"updated_at": SAVED_AT, "updated_by": {"id": ALEX.id, "name": ALEX.name}}
+    assert settings == {**EVERY_FIELD, "logo": None, **who}
     assert saved(api.get(SETTINGS)) == settings
 
 
@@ -381,3 +393,40 @@ def test_a_second_row_cant_be_added(database, values):
         conn.execute(insert(company_settings).values(company_name="Another", **values))
     with db.reading() as conn:
         assert len(conn.execute(select(company_settings)).all()) == 1
+
+
+# How invoices look: the design and the accent color (B18, B19)
+
+
+@pytest.mark.parametrize("design", ["classic", "modern", "minimal"])
+def test_each_design_is_saved(named, design):
+    assert saved(named.patch(SETTINGS, json={"design": design}))["design"] == design
+    assert stored()["design"] == design
+
+
+@pytest.mark.parametrize("design", ["", "Classic", "fancy", " modern", None, 3, ["modern"]])
+def test_a_design_that_isnt_one_of_the_three_is_refused(named, design):
+    assert error_fields(named.patch(SETTINGS, json={"design": design})) == {"design": DESIGN_MESSAGE}
+    assert stored()["design"] == "classic"
+
+
+@pytest.mark.parametrize("typed, kept", CASES["accent_colors"]["accepted"])
+def test_each_accepted_accent_color_is_saved_in_capitals(named, typed, kept):
+    assert saved(named.patch(SETTINGS, json={"accent_color": typed}))["accent_color"] == kept
+    assert stored()["accent_color"] == kept
+
+
+@pytest.mark.parametrize("typed, kind", CASES["accent_colors"]["refused"])
+def test_each_refused_accent_color_gets_its_message(named, typed, kind):
+    assert error_fields(named.patch(SETTINGS, json={"accent_color": typed})) == {"accent_color": COLOR_MESSAGES[kind]}
+    assert stored()["accent_color"] == "#073B4C"
+
+
+@pytest.mark.parametrize("sent", [None, 7, True, ["#073B4C"]], ids=str)
+def test_an_accent_color_that_isnt_text_is_refused(named, sent):
+    assert error_fields(named.patch(SETTINGS, json={"accent_color": sent})) == {"accent_color": COLOR_MESSAGES["color"]}
+
+
+@pytest.mark.parametrize("color, contrast", CASES["accent_colors"]["contrasts"])
+def test_the_contrast_against_white_is_worked_out_as_wcag_does(color, contrast):
+    assert f"{schemas.contrast_on_white(color):.2f}" == contrast

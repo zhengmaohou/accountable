@@ -568,6 +568,37 @@ Not settled, and not checked:
 - **The clearing steps under Running Accountable, below, are as they were.** They describe the app as it is. The build has to add the invoices' three tables and the settings' design, accent color and logo to them (C11).
 - **Merging.** The migration is written as `0007`, which quotes and bills will each use too, so the later ones renumber. All three branches add a section to the top bar, and bills adds a Money section of its own.
 
+## Invoices: build
+
+Invoices and payments are built on the `invoices` branch, to `docs/changes/invoices/plan.md`, in its order of work. The plan's commit was taken as the owner's yes to its two picks: ReportLab for the PDF, and one named exception in `frontend/src/colors.test.ts` for the message "Enter a color such as #3B4CCA".
+
+- **Backend:** `backend/accountable/invoices/` holds the tables, the rules, the routes and their reads, the paper's layout in three designs, the PDF, the fonts and the sample invoices. Migration `0007` adds `invoices`, `invoice_lines` and `invoice_payments`, and five columns to the settings' row: `design`, `accent_color`, `logo`, `logo_type` and `logo_fingerprint`. `company/logo.py` checks an uploaded logo, and `GET /settings/logo` sends it. `api.py` names a field inside a list by its path, such as `lines.2.quantity`.
+- **Frontend:** `frontend/src/invoices/` holds the Invoices table, a draft's form with its live preview, an issued invoice's page with its payments, the panels on a deal's and an organization's page, the dashboard's Money section and the settings' sample invoice. The Company settings page has the Documents panel. `components/Confirm.tsx` asks before issuing, `DataTable` can have rows with no buttons and its own words when empty, and `lib/saveErrors.ts` puts a list field's message beside its line.
+- **New dependencies:** `reportlab` and `pillow`, with `charset-normalizer`, which ReportLab needs. The font files in `backend/accountable/invoices/fonts/` came from the Instrument Sans, Instrument Serif and JetBrains Mono projects on GitHub, with their OFL licenses beside them.
+- **Phase 1's measurements,** before anything was built on them: ReportLab registers the five fonts in under 20ms, lays out 100 lines in 5ms and writes a four-page PDF in 22ms. Chrome's text widths match ReportLab's to 0.01 points with kerning and ligatures off, and differ by up to 4.7 points a line with kerning on, so the preview turns both off (IN20).
+
+What differs from the plan, each decided during the build:
+
+- **The reads moved out of `router.py`** into `invoices/queries.py`, so the preview and the PDF share one read and stay inside the query budgets in `test_limits.py`. `invoices/fonts.py`, and `draft.ts`, `AddLine.tsx`, `usePreview.ts` and `test-utils.tsx` in the frontend, are files the plan didn't list. So is `backend/tests/invoice_helpers.py`.
+- **A status mark is one item of the paper,** with a `stroke` for its outline's width, which the plan's example left out. `docs/specs/backend.md` now says what a mark holds.
+- **The company's details have a most they show on paper:** two lines for the name, eight for the address, two each for the email and the phone, three for the tax label. The spec gave the address's only. Without the rest, a very long name or tax label could push the page's contents off it (IN24).
+- **The void sample invoice's replacement is issued later than its deal's win,** within the last 30 days. IN35 said every sample invoice is issued within a few days of its win, and IN36 couldn't then hold on the last days of a long month. `docs/specs/invoices.md` says so now.
+- **Words the spec didn't give:** "Choose a product from the price list", "This product is archived. Choose an active one", "Choose how it was paid", "Choose a design", "Invoice not found", "Payment not found", "There's no logo.", and "Void. It owes nothing." in a void invoice's Balance panel.
+- **A save elsewhere doesn't read the logo again.** `lib/records.ts` leaves a read marked as kept until it changes alone, so the logo, up to 1 MB, is fetched once and again only when the settings' fingerprint changes.
+- **Existing tests that changed:** the dashboard's "fits 1440 by 900" test now checks that the dashboard's own part fits, since the page scrolls on to Money (H10). The settings' fit test checks the first three panels, as `settings.md` says. The tab-order tests count the new section and the Documents panel's controls. One menu test counted six sections by hand and now reads the shared list. `test_every_route.py` allows `GET /settings/logo` its 404 on an empty database, and `test_company_settings.py` reads the shared cases as UTF-8, which Windows doesn't assume.
+- **The sample data tests seed each day in two steps,** the CRM, products and company first and the invoices when an invoice test first asks, each kept for the file's other tests. Filling both for one test took 0.7 seconds alone, which is over a second inside the check.
+
+Checked by hand, on a temporary database, in Chrome at 1280 by 720 and 1440 by 900: the Invoices table, a draft, an issued, a part-paid, an overdue invoice, the Money section and the Documents panel, in light and dark mode, with no console errors. The PDF of a three-line invoice in each design, with the sample logo, and of a 100-line one, which runs to five numbered pages with the headings repeated and the totals together. The keyboard alone from New invoice to an issued invoice. The app was stopped by its own process ID after, and ports 5173 and 8765 are free.
+
+`npm run check` passes on this branch: 5,466 tests, of which 3,686 backend, 1,477 frontend, 290 end-to-end and 13 speed. It took 35m 33s, most of it waiting for turns behind another worktree's run. Alone, the speed tests gave 10ms for the Money section's data, 136ms for the Invoices table, 210ms for a 100-line draft's preview after a keystroke, and 77ms for its PDF. No unit test this branch adds was on the list of those taking a second or more. One harness test, `scripts/test-runs.test.mjs` "says why it's waiting once the reason lasts", failed once in an earlier quick check while another run was busy, and passed in the full check. It waits 100ms for something to settle, and this branch doesn't touch it.
+
+Not done, and why:
+
+- **The paper printed, for each design, color and logo,** is the owner's check in `docs/specs/testing.md`.
+- **ReportLab and the fonts on Render** are proven only by a PDF downloaded from the shared app. No agent runs `npm start`. The first `npm start` or deploy after this merges runs migration `0007` on the team's database, and nothing takes it back.
+- **The ui-check and the independent review** come after the build, as the plan says.
+- **Two PDF libraries.** The quotes branch uses fpdf2 and pypdf. Both will be on `main` until quotes are drawn by the invoices' layout.
+
 ## Running Accountable
 
 Accountable runs two ways:
@@ -602,7 +633,9 @@ It opens on a sign-in screen listing four made-up teammates: Alex Rivera, Dana W
 
 If it says a port is in use, Accountable is probably already running in another window.
 
-Products is the price list: what the business sells, each with a unit price in dollars and cents. Archive takes a product off the list without deleting it. Tick Show archived to see archived products, and Restore puts one back. The search box in the top bar finds organizations, contacts, deals and active products by any part of their name. The round button at the top right, with your initials, opens a menu with your name, the theme, Company settings and Sign out. Company settings holds the business's details for its quotes and invoices, which come later: its name, address, email and phone, the sales tax, the payment terms, and the prefixes for quote and invoice numbers. The whole team shares one set. The theme can be Light, Dark, or System, which follows your computer's own setting as it changes. This browser remembers your choice.
+Products is the price list: what the business sells, each with a unit price in dollars and cents. Archive takes a product off the list without deleting it. Tick Show archived to see archived products, and Restore puts one back. The search box in the top bar finds organizations, contacts, deals and active products by any part of their name. The round button at the top right, with your initials, opens a menu with your name, the theme, Company settings and Sign out. Company settings holds the business's details for its invoices, and for quotes, which come later: its name, address, email and phone, the sales tax, the payment terms, and the prefixes for quote and invoice numbers. Its Documents panel sets how invoices look: one of three designs, an accent color and a logo, with a sample invoice beside them that follows each choice. The whole team shares one set. The theme can be Light, Dark, or System, which follows your computer's own setting as it changes. This browser remembers your choice.
+
+Invoices is where the business bills for a deal it has won. New invoice, there or on a won deal's page, starts a draft: choose the deal, check who it's billed to, and add lines from the price list, changing any description, quantity or price. The paper beside the form shows it as the customer will see it. Issue invoice gives it the next number and fixes it for good, and Download PDF saves it to send. Record payment takes what the customer pays, in one payment or several, until it shows as Paid. An invoice made by mistake can be voided while it has no payments. The dashboard's Money section, below the sales charts, shows what customers owe, how late it is and what has been paid each month.
 
 ### Stop it
 
@@ -671,16 +704,18 @@ The first start against an empty Supabase project builds the tables and fills th
 
 #### Clear the sample data
 
-When the team is ready to type in its own records, run this in Supabase's SQL Editor. It removes every organization, contact, deal, activity, stage change and product, and starts the counts that number quotes and invoices again at 1. It also resets the company settings, so the made-up company is gone: no company name, address, email or phone, Sales tax at 0%, payment terms of 30 days, QT- and INV- as the prefixes, and nobody shown as having changed them. It leaves the people and the tables in place. It's one transaction, so if any part fails, nothing changes.
+When the team is ready to type in its own records, run this in Supabase's SQL Editor. It removes every organization, contact, deal, activity, stage change, product, invoice and payment, and starts the counts that number quotes and invoices again at 1. It also resets the company settings, so the made-up company is gone: no company name, address, email or phone, Sales tax at 0%, payment terms of 30 days, QT- and INV- as the prefixes, the Classic design in Midnight with no logo, and nobody shown as having changed them. It leaves the people and the tables in place. It's one transaction, so if any part fails, nothing changes.
 
 ```sql
 begin;
-truncate table activities, stage_changes, deals, contacts, organizations, products, number_counters;
+truncate table invoice_payments, invoice_lines, invoices, activities, stage_changes, deals, contacts,
+  organizations, products, number_counters;
 update company_settings set
   company_name = default, address = default, email = default, phone = default,
   tax_label = default, tax_rate = default, payment_terms_days = default,
-  quote_prefix = default, invoice_prefix = default, updated_by = default,
-  updated_at = now() at time zone 'utc';
+  quote_prefix = default, invoice_prefix = default,
+  design = default, accent_color = default, logo = default, logo_type = default, logo_fingerprint = default,
+  updated_by = default, updated_at = now() at time zone 'utc';
 commit;
 ```
 

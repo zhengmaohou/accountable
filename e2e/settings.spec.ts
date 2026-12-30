@@ -170,11 +170,24 @@ test("the API refuses them too", async ({ request }) => {
   expect(await (await request.get("/api/settings")).json()).toEqual(before);
 });
 
-test("the form fits at 1280 by 720, Enter in the address adds a line, and Enter in a box saves", async ({ page }) => {
+/** The panels above Documents, which fit a 1280 by 720 window without scrolling. */
+async function expectPanelsFit(page: Page) {
+  for (const name of ["Company", "Tax", "Quotes and invoices"]) {
+    await expect(page.getByRole("region", { name, exact: true }), name).toBeInViewport({ ratio: 1 });
+  }
+}
+
+test("the first three panels fit at 1280 by 720, Enter in the address adds a line, and Enter in a box saves", async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await openSettings(page);
+  await expectPanelsFit(page);
+  // The page scrolls on to Documents and the button, and never sideways.
+  await expect(saveButton(page)).not.toBeInViewport();
+  await saveButton(page).scrollIntoViewIfNeeded();
   await expect(saveButton(page)).toBeInViewport({ ratio: 1 });
-  expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeLessThanOrEqual(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
 
   const saves = countSaves(page);
   await box(page, "Address").click();
@@ -189,5 +202,5 @@ test("the form fits at 1280 by 720, Enter in the address adds a line, and Enter 
   const reply = await saved;
   expect((await reply.json()).address).toBe(`${SAMPLE_COMPANY.Address}\nUSA`);
   await expect(page.getByText("Settings saved.")).toBeVisible();
-  await expect(saveButton(page)).toBeInViewport({ ratio: 1 });
+  await expectPanelsFit(page);
 });

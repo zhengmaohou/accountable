@@ -1,5 +1,5 @@
 """What the company settings give the areas that make documents, quotes and invoices: the
-settings as saved, and each document's number (B15). The layout rules let any area import
+settings as saved without the logo's bytes, the logo, and each document's number (B15). The layout rules let any area import
 company/, so these are for them.
 """
 
@@ -7,6 +7,7 @@ from typing import Literal
 
 from sqlalchemy import Connection, Row, insert, select, update
 
+from accountable.company.logo import Logo
 from accountable.company.tables import company_settings, number_counters
 
 DocumentKind = Literal["quote", "invoice"]
@@ -17,11 +18,21 @@ DIGITS = 4
 
 _the_row = company_settings.c.id == 1
 
+WITHOUT_LOGO = [column for column in company_settings.c if column is not company_settings.c.logo]
+"""Every setting but the logo's bytes, which only logo() below and GET /settings/logo read (B20)."""
+
 
 def current_settings(conn: Connection) -> Row:
     """The settings as saved: the company's details, the tax label, the tax rate in thousandths
-    of a percent as the table keeps it (B7), the payment terms and the two prefixes."""
-    return conn.execute(select(company_settings).where(_the_row)).one()
+    of a percent as the table keeps it (B7), the payment terms, the two prefixes, and the look
+    of the company's documents: the design, the accent color and which logo there is, but not its bytes."""
+    return conn.execute(select(*WITHOUT_LOGO).where(_the_row)).one()
+
+
+def logo(conn: Connection) -> Logo | None:
+    """The company's logo, for an area that draws it on a document, or None with no logo."""
+    row = conn.execute(select(company_settings.c.logo, company_settings.c.logo_type).where(_the_row)).one()
+    return None if row.logo is None else Logo(data=row.logo, type=row.logo_type)
 
 
 def take_number(conn: Connection, kind: DocumentKind) -> str:
