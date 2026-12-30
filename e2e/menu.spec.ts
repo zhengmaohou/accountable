@@ -1,7 +1,7 @@
 import type { Locator, Page, Route } from "@playwright/test";
 
 import { expect, test } from "./fixtures";
-import { SIGNED_IN, addLinkedDeal, card, chooseTeammate, column, isoDay, resetToSampleData } from "./helpers";
+import { SECTIONS, SIGNED_IN, addLinkedDeal, card, chooseTeammate, column, isoDay, resetToSampleData } from "./helpers";
 
 test.beforeAll(resetToSampleData);
 
@@ -17,7 +17,6 @@ const RAISED = { light: "rgb(255, 255, 255)", dark: "rgb(18, 64, 79)" };
 const FOCUS = { light: "rgb(17, 138, 178)", dark: "rgb(76, 179, 214)" };
 const MARIGOLD = "rgb(255, 193, 69)";
 const MIDNIGHT = "rgb(7, 59, 76)";
-const SECTIONS = ["/", "/organizations", "/contacts", "/deals", "/pipeline", "/products"];
 const SEARCH_BOX = "Search organizations, contacts, deals and products";
 
 /** Named for the person once the backend says who's signed in, and plain "Menu" until then. */
@@ -242,7 +241,7 @@ test("the menu is on every screen and works there", async ({ page, request, expe
   await request.delete(`/api/deals/${gone.id}`);
 
   const screens: [string, RegExp | string][] = [
-    ...SECTIONS.map((path): [string, RegExp] => [path, /^(Dashboard|Organizations|Contacts|Deals|Pipeline|Products)$/]),
+    ...SECTIONS.map(({ path, name }): [string, string] => [path, name]),
     [`/deals/${deal.id}`, "Menu everywhere"],
     [`/deals/${gone.id}`, "This deal no longer exists"],
     ["/nothing-here", "This page no longer exists"],

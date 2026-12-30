@@ -3,7 +3,7 @@ import { toast } from "sonner";
 import { describe, expect, it, vi } from "vitest";
 
 import { todayIso } from "../../lib/dates";
-import { META, mockApi, renderApp, user } from "../../test-utils";
+import { META, fill, mockApi, renderApp, user } from "../../test-utils";
 import type { Deal } from "../queries";
 import { DealForm } from "./DealForm";
 
@@ -58,8 +58,7 @@ describe("a deal's value", () => {
     const calls = api({ "PATCH /deals/5": DEAL });
     renderApp(<DealForm record={DEAL} onClose={vi.fn()} />);
     await ready();
-    await user().clear(field("Value"));
-    await user().type(field("Value"), "1,000,000,000,001");
+    fill(field("Value"), "1,000,000,000,001");
     await user().click(screen.getByRole("button", { name: "Save deal" }));
     expect(await screen.findByText("Keep the value to $1 trillion or less")).toBeTruthy();
     expect(calls.filter((call) => call.method === "PATCH")).toHaveLength(0);
@@ -111,7 +110,7 @@ describe("adding a deal", () => {
     api();
     renderApp(<DealForm onClose={vi.fn()} />);
     await ready();
-    await user().type(field("Value"), value);
+    fill(field("Value"), value);
     await user().click(screen.getByRole("button", { name: "Save deal" }));
     expect(await screen.findByText("Enter a whole number of dollars, zero or more")).toBeTruthy();
   });
@@ -120,8 +119,7 @@ describe("adding a deal", () => {
     api();
     renderApp(<DealForm onClose={vi.fn()} />);
     await ready();
-    await user().clear(field("Probability"));
-    await user().type(field("Probability"), value);
+    fill(field("Probability"), value);
     await user().click(screen.getByRole("button", { name: "Save deal" }));
     expect(await screen.findByText("Enter a whole number from 0 to 100")).toBeTruthy();
   });
@@ -131,11 +129,11 @@ describe("adding a deal", () => {
     const onClose = vi.fn();
     renderApp(<DealForm onClose={onClose} />);
     await ready();
-    await user().type(field("Name"), "New deal");
+    fill(field("Name"), "New deal");
     await choose("Organization", "Harbor & Pine");
     await choose("Main contact", /Sam Carter/);
-    await user().type(field("Value"), "$48,000");
-    await user().type(field("Close date"), "2026-12-01");
+    fill(field("Value"), "$48,000");
+    fill(field("Close date"), "2026-12-01");
     await user().click(screen.getByRole("button", { name: "Save deal" }));
 
     await waitFor(() => expect(onClose).toHaveBeenCalled());
@@ -154,8 +152,7 @@ describe("adding a deal", () => {
     const calls = api();
     renderApp(<DealForm record={{ ...DEAL, stage: "won", close_date: "2020-01-01" }} onClose={vi.fn()} />);
     await ready();
-    await user().clear(field("Close date"));
-    await user().type(field("Close date"), "2999-01-01");
+    fill(field("Close date"), "2999-01-01");
     await user().click(screen.getByRole("button", { name: "Save deal" }));
     expect(await screen.findByText("A won or lost deal can't have a close date in the future")).toBeTruthy();
     expect(calls.some((call) => call.method === "PATCH")).toBe(false);
@@ -165,8 +162,7 @@ describe("adding a deal", () => {
     const calls = api({ "PATCH /deals/5": DEAL });
     renderApp(<DealForm record={DEAL} onClose={vi.fn()} />);
     await ready();
-    await user().clear(field("Close date"));
-    await user().type(field("Close date"), "2999-01-01");
+    fill(field("Close date"), "2999-01-01");
     await user().click(screen.getByRole("button", { name: "Save deal" }));
     await waitFor(() => expect(calls.some((call) => call.method === "PATCH")).toBe(true));
   });
@@ -181,8 +177,8 @@ describe("adding a deal", () => {
     const onClose = vi.fn();
     renderApp(<DealForm defaultStage="won" defaultOrganizationId={1} defaultContactId={11} onClose={onClose} />);
     await ready();
-    await user().type(field("Name"), "Won deal");
-    await user().type(field("Value"), "100");
+    fill(field("Name"), "Won deal");
+    fill(field("Value"), "100");
     await user().click(screen.getByRole("button", { name: "Save deal" }));
     expect(await screen.findByText("That's too large")).toBeTruthy();
     expect(onClose).not.toHaveBeenCalled();
@@ -255,7 +251,7 @@ describe("a contact added from the picker", () => {
     expect(screen.getByText("Choose an organization", { selector: "p" })).toBeTruthy();
 
     await user().click(picker("Main contact"));
-    await user().type(await screen.findByPlaceholderText("Search contacts"), "Brand new");
+    fill(await screen.findByPlaceholderText("Search contacts"), "Brand new");
     await user().click(await screen.findByRole("option", { name: /Add "Brand new"/ }));
     const form = await screen.findByRole("dialog", { name: "Add contact" });
     await user().click(within(form).getByRole("combobox", { name: "Organization" }));
@@ -304,10 +300,8 @@ describe("changing the stage", () => {
     renderApp(<DealForm record={DEAL} onClose={vi.fn()} />);
     await ready();
     await user().selectOptions(screen.getByLabelText("Stage"), "won");
-    await user().clear(field("Probability"));
-    await user().type(field("Probability"), "90");
-    await user().clear(field("Close date"));
-    await user().type(field("Close date"), "2026-10-20");
+    fill(field("Probability"), "90");
+    fill(field("Close date"), "2026-10-20");
     await user().click(screen.getByRole("button", { name: "Save deal" }));
 
     await waitFor(() => expect(calls.some((call) => call.method === "PATCH")).toBe(true));
@@ -322,8 +316,7 @@ describe("a close date that's been typed", () => {
   const WON: Deal = { ...DEAL, stage: "won", probability: 100, close_date: "2026-10-01" };
 
   async function typeDate(date: string) {
-    await user().clear(field("Close date"));
-    await user().type(field("Close date"), date);
+    fill(field("Close date"), date);
   }
 
   async function stage(name: string) {
@@ -425,8 +418,8 @@ describe("a close date that's been typed", () => {
 
 describe("what else has been typed", () => {
   async function typeTheBasics() {
-    await user().type(field("Name"), "Typed name");
-    await user().type(field("Value"), "1234");
+    fill(field("Name"), "Typed name");
+    fill(field("Value"), "1234");
   }
 
   it("stays when the stage changes", async () => {
@@ -444,7 +437,7 @@ describe("what else has been typed", () => {
     renderApp(<DealForm onClose={vi.fn()} />);
     await ready();
     await typeTheBasics();
-    await user().type(field("Close date"), "2027-03-15");
+    fill(field("Close date"), "2027-03-15");
     await choose("Organization", /Harbor/);
     expect(field("Name").value).toBe("Typed name");
     expect(field("Value").value).toBe("1234");
@@ -475,7 +468,7 @@ describe("what else has been typed", () => {
     await ready();
     await typeTheBasics();
     await user().click(picker("Organization"));
-    await user().type(await screen.findByPlaceholderText("Search organizations"), "Brand new");
+    fill(await screen.findByPlaceholderText("Search organizations"), "Brand new");
     await user().click(await screen.findByRole("option", { name: /Add "Brand new"/ }));
     await user().click(await screen.findByRole("button", { name: "Save organization" }));
     await waitFor(() => expect(screen.queryByRole("button", { name: "Save organization" })).toBeNull());
@@ -487,8 +480,7 @@ describe("what else has been typed", () => {
     api();
     renderApp(<DealForm record={DEAL} onClose={vi.fn()} />);
     await ready();
-    await user().clear(field("Probability"));
-    await user().type(field("Probability"), "55");
+    fill(field("Probability"), "55");
     await user().selectOptions(screen.getByLabelText("Stage"), "qualified");
     expect(field("Probability").value).toBe("20");
   });

@@ -38,5 +38,5 @@ Part of the [spec](../spec.md), which has the summary, the terms, the quality ru
 
 ### Requests
 
-- The API accepts only JSON request bodies.
+- The API accepts only JSON request bodies. A POST or PATCH that doesn't say it's JSON gets a 415, even one with no body, so the frontend says so on every one ([Frontend](frontend.md)).
 - Website links must be `http` or `https`, so a saved value can't run a script when clicked.

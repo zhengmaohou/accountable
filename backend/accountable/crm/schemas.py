@@ -6,6 +6,7 @@ from typing import Annotated, Literal
 from pydantic import MISSING, AfterValidator, BaseModel, Field, StrictBool, StrictInt
 
 from accountable import api
+from accountable.holds import Holding
 from accountable.users import Person
 from accountable.who import Authorship
 
@@ -13,9 +14,10 @@ Stage = Literal["new", "qualified", "proposal", "negotiation", "won", "lost"]
 Status = Literal["lead", "qualified", "customer"]
 ActivityType = Literal["note", "call", "email"]
 
-# The most characters in a one-line box, such as a name, and in notes and descriptions.
-MAX_LINE = 200
-MAX_NOTES = 10_000
+# The most characters in a one-line box, such as a name, and in notes and descriptions,
+# from the top level, where every area's are.
+MAX_LINE = api.MAX_LINE
+MAX_NOTES = api.MAX_NOTES
 
 FIELD_MESSAGES = {
     "name": api.NAME_MESSAGE,
@@ -117,6 +119,7 @@ class OrganizationDetail(Organization, Authorship):
 class OrganizationImpact(BaseModel):
     contacts: int
     deals: int
+    held_by: list[Holding]
 
 
 # Contacts
@@ -226,6 +229,7 @@ class DealImpact(BaseModel):
     stage_changes: int
     won: bool
     value: int
+    held_by: list[Holding]
 
 
 # Activities and timelines

@@ -453,11 +453,59 @@ Left as they are, each for a reason:
 
 - **Two runs' end-to-end tests at the same moment** each see the same free memory, so together they can still run short. The owner's Day 2 build ran them one run at a time. This branch keeps the course's way, which shares the workers out, because the next Prepare step, where test runs take turns, changes it again.
 - **The unit tests that start a Node process** have the usual 5 seconds here, where the owner's Day 2 build gave them 30 for a busy computer. None failed, so nothing was loosened. The same step will show whether they need it.
-- **Unit tests at a second or more.** Alone, `npm run check:quick` lists 11 on this computer, the slowest at 2.2 seconds, all from before this change. Each of the three intents says every unit test, old and new, runs in under a second on this computer, so each developer's agent would meet the same list. That's for the project owner to settle once, before the three start.
+- **Unit tests at a second or more.** Alone, `npm run check:quick` lists 11 on this computer, the slowest at 2.2 seconds, all from before this change. Each of the three intents says every unit test, old and new, runs in under a second on this computer, so each developer's agent would meet the same list. The owner settled it in the next step: [Prepare: shared code for quotes, invoices and bills](#prepare-shared-code-for-quotes-invoices-and-bills) quickens them once.
 
 Each fix was seen to be needed first. Before any change, `npm run check:quick` failed Prettier, ESLint, the secrets check and the three unit tests, and the three end-to-end files failed six tests, passed 25 and left ten servers running on ports from 20019, which were stopped by their process IDs. The new end-to-end test got a 200 where it expects a 400, after 1.8 seconds, before the Vite server refused such paths. The new tests of the workers got 13 where they expect 6, before the workers fitted the memory.
 
 `npm run check` passes on this Windows computer: 3,686 tests in 6m 02s, of which 2,291 backend, 1,112 frontend, 274 end-to-end and 9 speed, with nothing left running and no folder left behind. Its summary said another test run was busy beside its unit tests, most likely the quick check that ends the coding agent's turn, and listed 20 unit tests at a second or more.
+
+## Prepare: shared code for quotes, invoices and bills
+
+Done on the `prepare` branch, after the Windows fixes above, before three developers build quotes, invoices and bills side by side. It makes once what two or more of them would each have made or changed in shared code. Most of it is the course's own Prepare commit, `c96044e` on `week2day3-intents`, which was made on this same code and makes the choices the project owner agreed here. It was applied to this branch, read through, fitted to Windows and added to. The PDFs and the dashboard's Money section stay with the features, to be brought together after the merges. Only what lets each feature add its part without changing the same shared files is here. The app does what it did, apart from the top bar below 1536px wide, which the owner agreed.
+
+From the course's commit:
+
+- **Imports between areas go one way:** a later area may import the CRM's and the products' tables and the CRM's stage rules on the backend, and their `queries.ts` and the CRM's `deals.ts` on the frontend, and any area may import `company/`. The CRM and products never import a later area, and later areas never import each other. `test_layout.py` reads imports with `ast`, so it can tell `crm.tables` from `crm.routers`.
+- **One list of areas in `main.py`:** each area's routers, field messages, search kinds and holds, so a later area joins with one entry. A field error gets the messages of the area its route starts with, and `test_layout.py` checks no two areas' routes start with the same word. Routes outside any area, such as `/api/search`, now get no area's messages, where they used to get the CRM's. None of their fields is one the CRM's messages name, so every message is the same.
+- **Held records (D4):** an area says which of its columns hold a deal or an organization, as a `Hold` in `holds.py`. The CRM's delete routes refuse a held record with a 409, and list what holds it in `delete-impact`'s new `held_by`, always empty for now. Its dialog then says what holds it and offers only Close.
+- **Panels and sections (R7, H10):** `App.tsx` hands the deal and organization pages the panels later areas add, and the dashboard the sections, each list empty for now. None of the Money section is built.
+- **The top bar (N1):** `App.tsx` gives the shell its sections. Below 1536px wide the links drop their icons and have 8px either side rather than 12px, so nine fit at every width from 1280px.
+- **Quote and invoice numbers (B15):** `number_counters`, from migration `0006`, and `take_number` in `company/documents.py`, with `current_settings` for the details and tax. `npm run seed`, `npm run empty` and the clearing steps start each count again at 1.
+- **Sums (B16, B17):** `company/tax.py` and `company/tax.ts`, with `shared/totals-cases.json`. Quantities are whole numbers from 1 to a million, and a subtotal is at most $1 trillion.
+- **Seed and empty:** the wipe takes every table but the people's and the settings' from the metadata, each before the tables it points at, so a later area's tables are wiped without anyone listing them. Each area's `tables.py` gives the records the message counts, as `RECORDS`.
+- **Downloads:** `download()` in `lib/api.ts`, with the token in its header. Nothing downloads a file yet, and no PDF is made.
+- **Charts:** `ChartTooltip`, `useSize`, the axes' text and `niceTop` moved to `components/charts/`, and the 12 months to `months.py`.
+- **Status chips:** `visual-design.md` agrees each document status's chip, all from tones `Chip.tsx` already has.
+
+Added here, because all three features would each have met them:
+
+- **No list of areas or count of sections to keep in step.** The two layout tests check that the first areas are found, not the exact list, so a new area edits neither. The tests that counted six sections, in `App.test.tsx`, `quality.spec.ts`, `settings.spec.ts`, `start.spec.ts` and `menu.spec.ts`, now take the sections from `SECTIONS` in `App.tsx` or in `e2e/helpers.ts`. Two branches that each changed a 6 to a 7 would have merged cleanly and both been wrong.
+- **Saves with nothing to send.** The backend refuses a POST or PATCH that doesn't say it's JSON, with a 415, and `api()` only said so when it had a body. A button that only marks a record, such as Mark sent or Issue, would have failed in the browser while the backend's tests, which always send a body, passed. `api()` now says so on every POST and PATCH.
+- **A box for dollars and cents:** `components/MoneyInput.tsx`, taken out of the product form, which uses it.
+- **Text limits:** the 200 and 10,000 characters moved from `crm/schemas.py`, which a later area may not import, to `api.py`.
+- **Months in sample data:** `add_months` moved from `crm/sample_data.py` to `sample.py`.
+- **Requirement ids:** `docs/spec.md` gives quotes QT, invoices IN and bills BL, since Q and B are taken.
+- **Unit tests under a second:** every intent says every unit test, old and new, runs in under a second on this computer, and `npm run check:quick` listed 11 old ones over it. The table and form tests that topped the list now read rows straight from the page, find a button by its words, and put a box's text in at once with `fill` in `test-utils.tsx`. The list is down to four kinds that can't get there as they are, named in `docs/specs/testing.md`, and `AGENTS.md` says they aren't a change's to quicken. The fourth, the test in `test_products.py` that goes through every Unicode character, was the agent's call to leave: working the keys out all at once was tried and was slower.
+
+Fitted to Windows: the frontend layout test compares paths with the same slashes on every system, as its older checks do since the fixes above.
+
+Checked here, on this Windows computer:
+
+- **The top bar,** in headless Chrome with three links added in the page for Quotes, Invoices and Bills, and the widest date, Nov 30, 2026. At 1280 nine sit on one line with 44px to spare and no scrollbar, which is the course's 29px with a 15px scrollbar. At 1440 they have 204px, at 1535 299px, and at 1536, with their icons, 12px. Nothing runs over at any of them.
+- **The layout rules,** with a made-up later area on each side. The backend's test let it import `crm.tables` and `crm.rules` and failed it for `crm.routers`. The frontend's let it import `crm/queries.ts` and `crm/deals.ts` and failed it for `crm/StageChip.tsx`. Both still found the first areas with the made-up one there.
+- **Each test added here was seen to fail first:** a POST and a PATCH with nothing to send had no content type, `MoneyInput` didn't exist, and `sample.py` had no `add_months`.
+
+Not checked here:
+
+- **Postgres.** The course's commit says its migration was run on a throwaway Postgres 16. Here only the tests ran, which write the migrations out for Postgres without a database.
+- **The course's own tests against broken code.** They were run and pass, but weren't each seen to fail again here.
+
+For the three developers:
+
+- **Migrations:** each feature's migration will be the next after `0006`, so the second and third to merge renumber theirs, which `test_the_migrations_have_one_head` makes sure of.
+- **`0006` adds `number_counters`, with no rows,** to any database the app next starts on, the local copy's and the team's included.
+
+`npm run check` passes on this Windows computer: 3,839 tests in 5m 34s, of which 2,376 backend, 1,179 frontend, 275 end-to-end and 9 speed, with nothing left running. Its list of unit tests at a second or more had five, all of the four known kinds.
 
 ## Running Accountable
 
@@ -562,11 +610,11 @@ The first start against an empty Supabase project builds the tables and fills th
 
 #### Clear the sample data
 
-When the team is ready to type in its own records, run this in Supabase's SQL Editor. It removes every organization, contact, deal, activity, stage change and product. It also resets the company settings, so the made-up company is gone: no company name, address, email or phone, Sales tax at 0%, payment terms of 30 days, QT- and INV- as the prefixes, and nobody shown as having changed them. It leaves the people and the tables in place. It's one transaction, so if any part fails, nothing changes.
+When the team is ready to type in its own records, run this in Supabase's SQL Editor. It removes every organization, contact, deal, activity, stage change and product, and starts the counts that number quotes and invoices again at 1. It also resets the company settings, so the made-up company is gone: no company name, address, email or phone, Sales tax at 0%, payment terms of 30 days, QT- and INV- as the prefixes, and nobody shown as having changed them. It leaves the people and the tables in place. It's one transaction, so if any part fails, nothing changes.
 
 ```sql
 begin;
-truncate table activities, stage_changes, deals, contacts, organizations, products;
+truncate table activities, stage_changes, deals, contacts, organizations, products, number_counters;
 update company_settings set
   company_name = default, address = default, email = default, phone = default,
   tax_label = default, tax_rate = default, payment_terms_days = default,

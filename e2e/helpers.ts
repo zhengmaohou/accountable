@@ -28,6 +28,19 @@ export const SESSION_KEY = "accountable-session";
 /** The made-up teammate each test starts signed in as, unless it says otherwise. */
 export const SIGNED_IN = { id: "teammate-alex-rivera", name: "Alex Rivera" };
 
+/**
+ * The top bar's sections, in its order. A later area adds its own here, and the tests that
+ * walk, count or name the sections follow, so none of them holds a number to keep in step.
+ */
+export const SECTIONS = [
+  { path: "/", name: "Dashboard" },
+  { path: "/organizations", name: "Organizations" },
+  { path: "/contacts", name: "Contacts" },
+  { path: "/deals", name: "Deals" },
+  { path: "/pipeline", name: "Pipeline" },
+  { path: "/products", name: "Products" },
+];
+
 function database(command: "seed" | "empty") {
   execFileSync("uv", ["run", "--no-sync", "python", "-m", "accountable.cli", command, "--yes"], {
     cwd: ROOT,

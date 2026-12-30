@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { Field } from "../components/Field";
 import { FormDialog } from "../components/FormDialog";
+import { MoneyInput } from "../components/MoneyInput";
 import { parsePrice, priceText } from "../lib/money";
 import { useNotify } from "../lib/notify";
 import { showSaveError } from "../lib/saveErrors";
@@ -74,18 +75,7 @@ export function ProductForm({ record, onClose }: { record?: Product; onClose: ()
         <textarea id="product-description" rows={4} className="input" {...register("description")} />
       </Field>
       <Field label="Unit price" htmlFor="product-price" error={errors.unit_price_cents?.message}>
-        <div className="relative">
-          <span aria-hidden="true" className="num pointer-events-none absolute top-[9px] left-3 text-muted">
-            $
-          </span>
-          <input
-            id="product-price"
-            inputMode="decimal"
-            className="input num pl-7"
-            aria-invalid={!!errors.unit_price_cents}
-            {...register("unit_price_cents")}
-          />
-        </div>
+        <MoneyInput id="product-price" aria-invalid={!!errors.unit_price_cents} {...register("unit_price_cents")} />
       </Field>
     </FormDialog>
   );

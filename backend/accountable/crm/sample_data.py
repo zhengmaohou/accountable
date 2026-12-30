@@ -5,7 +5,6 @@ can't contradict the rules. All names, addresses and websites are made up, and
 addresses use the reserved .example domain.
 """
 
-import calendar
 from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Any
@@ -15,7 +14,7 @@ from sqlalchemy import Connection, insert
 from accountable import who
 from accountable.crm import rules
 from accountable.crm.tables import activities, contacts, organizations
-from accountable.sample import moment, put_down_to
+from accountable.sample import add_months, moment, put_down_to
 from accountable.users import add_missing_teammates, teammate
 
 # name, website slug, industry
@@ -319,13 +318,6 @@ class Walk:
     close_date: date
     stages: list[str]
     last_step: date
-
-
-def add_months(day: date, months: int, day_of_month: int | None = None) -> date:
-    index = day.year * 12 + day.month - 1 + months
-    year, month = index // 12, index % 12 + 1
-    wanted = day.day if day_of_month is None else day_of_month
-    return date(year, month, min(wanted, calendar.monthrange(year, month)[1]))
 
 
 def path_to(stage: str) -> list[str]:

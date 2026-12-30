@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render } from "@testing-library/react";
+import { fireEvent, render } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { MemoryRouter } from "react-router";
@@ -91,6 +91,14 @@ export function renderApp(ui: ReactNode) {
 export function user() {
   // Radix sets pointer-events on the body while a dialog is open.
   return userEvent.setup({ pointerEventsCheck: 0 });
+}
+
+/**
+ * Puts text in a box in one go, as pasting does, in place of what was there. Typing it key
+ * by key takes a tenth of a second or more, so tests that aren't about typing use this.
+ */
+export function fill(box: HTMLElement, text: string) {
+  fireEvent.change(box, { target: { value: text } });
 }
 
 // The board's layout. jsdom lays nothing out, so dnd-kit would find every card and
