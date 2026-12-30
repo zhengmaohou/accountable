@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type CSSProperties } from "react";
 import { useNavigate } from "react-router";
 
 import { DataTable, type TableColumn } from "../../components/DataTable";
@@ -89,6 +89,19 @@ const COLUMNS: TableColumn<ShownQuote>[] = [
   },
 ];
 
+const HEADLINE_PX = 24;
+/** How wide each character of an amount is in JetBrains Mono, as a share of its size. */
+const CHARACTER_WIDTH_EM = 0.6;
+
+/**
+ * A figure's amount is at the headline size, or only as much smaller as fits its button, so a
+ * total in the millions is never cut short at 1280 wide (QT30). cqw is a hundredth of the
+ * button's width, which the amount's characters share out.
+ */
+function amountSize(amount: string): CSSProperties {
+  return { fontSize: `min(${HEADLINE_PX}px, calc(100cqw / ${amount.length * CHARACTER_WIDTH_EM}))` };
+}
+
 /** Every quote, with the figures for each status above the table, which are its filters too (QT29, QT30). */
 export function Quotes() {
   const quotes = useQuotes();
@@ -127,13 +140,16 @@ export function Quotes() {
               type="button"
               aria-pressed={on}
               onClick={() => choose(figure.status)}
-              className={`flex min-w-0 flex-1 flex-col rounded-control px-3 py-2 text-left ${on ? "bg-sea-green text-midnight" : "hover:bg-page"}`}
+              className={`@container flex min-w-0 flex-1 flex-col rounded-control px-3 py-2 text-left ${on ? "bg-sea-green text-midnight" : "hover:bg-page"}`}
             >
               <span className="flex items-baseline gap-1.5 text-[13px] leading-[18px] font-semibold">
                 {figure.name}
                 <span className="num font-normal">{all ? figure.count : ""}</span>
               </span>
-              <span className="num w-full truncate text-[24px] leading-[30px] font-medium tracking-[-0.02em]">
+              <span
+                className="num w-full leading-[30px] font-medium tracking-[-0.02em] whitespace-nowrap"
+                style={amountSize(price(figure.value))}
+              >
                 {all ? price(figure.value) : ""}
               </span>
             </button>

@@ -304,6 +304,73 @@ test("the sample quotes fill the Quotes section and the panels on a deal and its
   await expect(quotesPanel(page).getByRole("link", { name: "New quote" })).toHaveCount(0);
 });
 
+test("the figures above the Quotes table show their whole amounts at 1280 by 720", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto("/quotes");
+  const figures = page.getByRole("group", { name: "Filter by status" }).getByRole("button");
+  // The sample quotes come to over a million dollars, the longest amount the six have to fit.
+  await expect(figures.first()).toContainText(/\$\d,\d{3},\d{3}\.\d{2}/);
+  // How far each amount runs past the room its button gives it. None may be cut short.
+  const cutShortBy = await figures.evaluateAll((buttons) =>
+    buttons.map((button) => {
+      const amount = button.lastElementChild!;
+      return amount.scrollWidth - amount.clientWidth;
+    }),
+  );
+  expect(cutShortBy).toEqual([0, 0, 0, 0, 0, 0]);
+  for (const amount of await figures.locator(":scope > span:last-child").all()) {
+    await expect(amount).not.toHaveCSS("text-overflow", "ellipsis");
+  }
+});
+
+/** How far the page itself can scroll, which is nothing when it fits the window. */
+function pageScrollsBy(page: Page): Promise<number> {
+  return page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
+}
+
+test("a sent quote's page doesn't scroll, because its sheet scrolls by itself", async ({ page, request }) => {
+  const { deal } = await addLinkedDeal(request, "One scrollbar", { stage: "proposal" });
+  const sent = await addSentQuote(request, deal.id);
+
+  for (const size of [
+    { width: 1280, height: 720 },
+    { width: 1440, height: 900 },
+  ]) {
+    const at = `at ${size.width} by ${size.height}`;
+    await page.setViewportSize(size);
+    await page.goto(`/quotes/${sent.id}`);
+    await expect(sheet(page).getByTestId("company")).toBeInViewport({ ratio: 1 });
+    // The sheet is taller than the window, so its foot starts out of view.
+    const foot = sheet(page).getByTestId("foot");
+    await expect(foot, at).not.toBeInViewport();
+    expect(await pageScrollsBy(page), `how far the page scrolls ${at}`).toBe(0);
+
+    await foot.scrollIntoViewIfNeeded();
+    await expect(foot, at).toBeInViewport({ ratio: 1 });
+    await expect(heading(page, sent.number), at).toBeInViewport({ ratio: 1 });
+  }
+});
+
+test("a long draft's form scrolls by itself, under its title and buttons and beside the preview", async ({
+  page,
+  request,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  const { deal } = await addLinkedDeal(request, "Long form", { stage: "proposal" });
+  const draft = await addQuote(request, deal.id, [...THREE_LINES, ...THREE_LINES, ...THREE_LINES]);
+  await page.goto(`/quotes/${draft.id}`);
+  await expect(line(page, 1, "Standard license, per user per year")).toBeVisible();
+  const addProduct = page.getByRole("button", { name: "Add product" });
+  await expect(addProduct).not.toBeInViewport();
+
+  await addProduct.scrollIntoViewIfNeeded();
+  await expect(addProduct).toBeInViewport({ ratio: 1 });
+  expect(await pageScrollsBy(page)).toBe(0);
+  await expect(heading(page, draft.number)).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("button", { name: "Save quote" })).toBeInViewport({ ratio: 1 });
+  await expect(sheet(page).getByTestId("company")).toBeInViewport({ ratio: 1 });
+});
+
 test("a deal with quotes can't be deleted, and its dialog says how many", async ({ page, request }) => {
   const { deal } = await addLinkedDeal(request, "Held deal", { stage: "proposal" });
   await addQuote(request, deal.id);

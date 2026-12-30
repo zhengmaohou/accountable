@@ -125,7 +125,7 @@ A move the table doesn't allow is refused, in these words:
 
 ### Quotes table
 
-Laid out like the other tables ([Screens](records.md#screens)): the page title with New quote beside it, then the figures, then the search box, then the table on a panel. The figures sit on one panel across the page, as six buttons side by side, each with the status's name in the label style, its count, and its total value in JetBrains Mono at the headline figure size. They follow Contacts' status filter: the chosen one is Sea Green with Midnight text, as the current section is, and the others take the page color on hover. Money and dates in the table are in JetBrains Mono, as in other tables, and so is the number. Status is a chip in the tones in [Visual design](visual-design.md#stage-chip-and-chart-colors).
+Laid out like the other tables ([Screens](records.md#screens)): the page title with New quote beside it, then the figures, then the search box, then the table on a panel. The figures sit on one panel across the page, as six buttons side by side, each with the status's name in the label style, its count, and its total value in JetBrains Mono at the headline figure size. A total too long for its button at that size, such as one in the millions at 1280 wide, is drawn only as much smaller as fits, and is never cut short. They follow Contacts' status filter: the chosen one is Sea Green with Midnight text, as the current section is, and the others take the page color on hover. Money and dates in the table are in JetBrains Mono, as in other tables, and so is the number. Status is a chip in the tones in [Visual design](visual-design.md#stage-chip-and-chart-colors).
 
 ```
 Quotes  [New quote]
@@ -156,7 +156,9 @@ Copy to new draft shows only while the deal is open (QT21). A new draft has Save
 Below, two columns of panels on the page background, as on the record pages:
 
 - **Left, 480px:** the details panel: Date, then Valid until on any quote but a draft, whose form has it, then Sent, Accepted or Declined, as each applies, with R6's lines at its foot in muted ink. On a draft, the form follows in its own panel: Valid until, as a date box, then "Lines" as a section heading, then each line in turn, then Add product. Each line shows its name in semibold, its description box, two lines tall and growing as lines are typed, then Quantity, a short box, Unit price, with `$` at its start and its figures in JetBrains Mono, and the line's amount in JetBrains Mono, with an icon button at the end to remove it, labeled for screen readers such as "Remove Annual support plan". Lines are separated by space, not lines. Add product opens a searchable list, built with `cmdk` and Radix Popover like the record pickers, with each product's price in JetBrains Mono in muted ink.
-- **Right, the rest of the width:** the preview, which is the [Quote document](#quote-document) at the column's width. It stays in view while the form scrolls, and scrolls by itself if it's taller than the window.
+- **Right, the rest of the width:** the preview, which is the [Quote document](#quote-document) at the column's width.
+
+The page is as tall as the window, so the page itself doesn't scroll. Each column scrolls by itself when it's taller than the room it has, under the title and buttons, which stay in view. So the preview stays in view while a long form scrolls, and a quote that has no form has one scrollbar, the preview's. Each column's scrollbar is thin and in the line color. In a window under 720px tall the page scrolls too, rather than squeeze the columns.
 
 Enter in a one-line box saves, and in a description box it starts a new line. The dialogs for Mark as sent, Accept, Decline and the deal picker are the app's usual dialogs, and their main buttons read Mark as sent, Accept quote, Decline quote and Continue. Decline isn't a Delete, so its button isn't Raspberry. At 1280 by 720, the title, buttons and first line fit without scrolling.
 

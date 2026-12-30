@@ -160,12 +160,29 @@ function Header({ title, isNumber, chip, deal, note, children }: HeaderProps) {
   );
 }
 
-/** The details and, on a draft, the form, 480px wide, beside the preview, which stays in view as they scroll. */
+/**
+ * A quote's page is as tall as the window under the top bar, 68px, so the page itself doesn't
+ * scroll: its two columns do, each by itself, under the title and buttons. Below 720px tall,
+ * the smallest window the app is designed for, the page scrolls too, rather than squeeze them.
+ */
+function Page({ children }: { children: ReactNode }) {
+  return <div className="flex h-[calc(100vh-68px)] min-h-[652px] flex-col">{children}</div>;
+}
+
+const SCROLLS_BY_ITSELF =
+  "min-h-0 min-w-0 overflow-y-auto [scrollbar-color:var(--color-line)_transparent] [scrollbar-width:thin]";
+
+/**
+ * The details and, on a draft, the form, 480px wide, beside the preview. The preview is taller
+ * than the window, and a long form is too, so each scrolls by itself and the other stays in view.
+ */
 function Columns({ side, children }: { side: ReactNode; children: ReactNode }) {
   return (
-    <div className="grid grid-cols-[minmax(0,480px)_minmax(0,1fr)] items-start gap-3 px-5 pb-4">
-      <div className="flex min-w-0 flex-col gap-3">{side}</div>
-      <div className="sticky top-3 max-h-[calc(100vh-24px)] min-w-0 overflow-y-auto rounded-panel">{children}</div>
+    <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,480px)_minmax(0,1fr)] grid-rows-[minmax(0,1fr)] gap-3 px-5 pb-4">
+      <div className={SCROLLS_BY_ITSELF}>
+        <div className="flex flex-col gap-3">{side}</div>
+      </div>
+      <div className={`rounded-panel ${SCROLLS_BY_ITSELF}`}>{children}</div>
     </div>
   );
 }
@@ -358,7 +375,7 @@ function SavedDraft({ quote, stale, onTyped }: SavedDraftProps) {
     });
 
   return (
-    <>
+    <Page>
       <Header title={quote.number} isNumber chip={<StatusChip status={shownStatus(quote, today)} />} deal={quote.deal}>
         <button type="submit" form={FORM_ID} className="btn btn-primary" disabled={save.isPending}>
           Save quote
@@ -385,7 +402,7 @@ function SavedDraft({ quote, stale, onTyped }: SavedDraftProps) {
           onClose={() => setAsking(false)}
         />
       )}
-    </>
+    </Page>
   );
 }
 
@@ -407,14 +424,14 @@ function NewDraft({ quote }: { quote: QuoteAsShown }) {
     });
 
   return (
-    <>
+    <Page>
       <Header title="New quote" deal={quote.deal}>
         <button type="submit" form={FORM_ID} className="btn btn-primary" disabled={add.isPending}>
           Save quote
         </button>
       </Header>
       <DraftBody quote={quote} form={form} onSave={create} />
-    </>
+    </Page>
   );
 }
 
@@ -460,7 +477,7 @@ function Settled({ quote, stale }: { quote: SavedQuote; stale: ReactNode }) {
     });
 
   return (
-    <>
+    <Page>
       <Header
         title={quote.number}
         isNumber
@@ -505,6 +522,6 @@ function Settled({ quote, stale }: { quote: SavedQuote; stale: ReactNode }) {
           onClose={close}
         />
       )}
-    </>
+    </Page>
   );
 }

@@ -137,10 +137,38 @@ function backend(quote: SavedQuote, routes: Routes = {}) {
   });
 }
 
+// Everything below is found by its tag and its words, or by an attribute, straight from the
+// page. Asking for it by role makes the test's page work out every element's role and name
+// each time, which was most of what these tests spent, and put two of them past a second
+// inside the check.
+
+/** The page's title, once it reads this. */
+function titled(name: string) {
+  return screen.findByText(name, { selector: "h1" });
+}
+
+/** The row the title sits in, with its chip and the page's buttons. */
+function titleRow() {
+  return document.querySelector("h1")!.parentElement!;
+}
+
+function button(name: string) {
+  return screen.getByText(name, { selector: "button" }) as HTMLButtonElement;
+}
+
+function link(name: string) {
+  return screen.getByText(name, { selector: "a" });
+}
+
+/** A draft's form, or null on a page that has none. */
+function form() {
+  return document.querySelector('form[aria-label="Quote"]');
+}
+
 async function showQuote(quote: SavedQuote = DRAFT, routes: Routes = {}) {
   const calls = backend(quote, routes);
   const client = show(`/quotes/${quote.id}`);
-  await screen.findByRole("heading", { level: 1, name: quote.number });
+  await titled(quote.number);
   return { calls, client };
 }
 
@@ -154,24 +182,19 @@ function reads(calls: Call[], path: string) {
 
 /** The page's own buttons, beside its title, in order. */
 function headerButtons() {
-  const header = screen.getByRole("heading", { level: 1 }).parentElement!;
-  return within(header)
-    .getAllByRole("button")
-    .map((button) => button.textContent);
+  return [...titleRow().querySelectorAll("button")].map((each) => each.textContent);
 }
 
 function press(name: string) {
-  fireEvent.click(screen.getByRole("button", { name }));
+  fireEvent.click(button(name));
 }
 
 function panel(name: string) {
-  return within(screen.getByRole("region", { name }));
+  return within(document.querySelector<HTMLElement>(`section[aria-label="${name}"]`)!);
 }
 
 function details() {
-  return [...screen.getByRole("region", { name: "Details" }).querySelectorAll("dl > div")].map(
-    (row) => row.textContent,
-  );
+  return [...document.querySelectorAll('section[aria-label="Details"] dl > div')].map((row) => row.textContent);
 }
 
 function sheet() {
@@ -182,22 +205,38 @@ function sheetTotal() {
   return sheet().getByText("Total").parentElement!.textContent;
 }
 
+/** One line's boxes, by its place from 1 and its name. */
+function lineGroup(place: number, name: string) {
+  return document.querySelector<HTMLElement>(`[role="group"][aria-label="Line ${place}: ${name}"]`)!;
+}
+
 function lineBox(place: number, name: string, label: string) {
-  const group = within(screen.getByRole("group", { name: `Line ${place}: ${name}` }));
-  return group.getByLabelText(label) as HTMLInputElement;
+  return within(lineGroup(place, name)).getByLabelText(label) as HTMLInputElement;
 }
 
 function quantity() {
   return lineBox(1, LICENSES.name, "Quantity");
 }
 
+/** The dialog that asks first, or null while there's none. */
 function dialog() {
-  return screen.getByRole("alertdialog");
+  return document.querySelector<HTMLElement>('[role="alertdialog"]');
+}
+
+/** The dialog, once it has opened, with this title if one is given. */
+async function opened(title?: string) {
+  const asking = await waitFor(() => {
+    const found = dialog();
+    if (!found) throw new Error("No dialog has opened");
+    return found;
+  });
+  if (title !== undefined) expect(within(asking).getByText(title)).toBeTruthy();
+  return within(asking);
 }
 
 /** Presses a button in the dialog that asks first, once it has opened. */
 async function confirm(name: string) {
-  fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name }));
+  fireEvent.click((await opened()).getByText(name, { selector: "button" }));
 }
 
 /** Stands in for the browser saving a file, and says what was saved. */
@@ -214,15 +253,14 @@ function savedFiles() {
 describe("a draft's page", () => {
   it("shows its number and status, its deal, its buttons, its form and the preview", async () => {
     await showQuote();
-    const title = screen.getByRole("heading", { level: 1 });
-    expect(title.className).toContain("num");
-    expect(within(title.parentElement!).getByText("Draft")).toBeTruthy();
+    expect(document.querySelector("h1")!.className).toContain("num");
+    expect(within(titleRow()).getByText("Draft")).toBeTruthy();
     expect(headerButtons()).toEqual(["Save quote", "Mark as sent", "Copy to new draft", "Download PDF"]);
-    expect(screen.getByRole("button", { name: "Save quote" }).className).toContain("btn-primary");
-    expect(screen.getByRole("link", { name: "Renewal and upgrade" }).getAttribute("href")).toBe("/deals/12");
+    expect(button("Save quote").className).toContain("btn-primary");
+    expect(link("Renewal and upgrade").getAttribute("href")).toBe("/deals/12");
     expect(details()).toEqual(["DateNov 5, 2026"]);
     expect(panel("Details").getByText(/^Added by Alex Rivera on/)).toBeTruthy();
-    expect(screen.getByRole("form", { name: "Quote" })).toBeTruthy();
+    expect(form()).toBeTruthy();
     expect((screen.getByLabelText("Valid until") as HTMLInputElement).value).toBe(SOMEDAY);
     expect(quantity().value).toBe("40");
     expect(sheet().getByText("Draft")).toBeTruthy();
@@ -309,7 +347,7 @@ describe("a draft's page", () => {
     expect(await screen.findByText(SENT_MEANWHILE)).toBeTruthy();
     // The page hears the quote was sent, and still shows the form with what was typed (QT17).
     await act(() => client.invalidateQueries());
-    await waitFor(() => expect(within(screen.getByRole("heading", { level: 1 }).parentElement!).getByText("Sent")));
+    await waitFor(() => expect(within(titleRow()).getByText("Sent")));
     expect(quantity().value).toBe("41");
   });
 
@@ -321,8 +359,8 @@ describe("a draft's page", () => {
       }),
     });
     press("Save quote");
-    const group = within(screen.getByRole("group", { name: `Line 1: ${LICENSES.name}` }));
-    expect((await group.findByRole("alert")).textContent).toBe("Enter a whole number from 1 to 1,000,000");
+    const complaint = await within(lineGroup(1, LICENSES.name)).findByText("Enter a whole number from 1 to 1,000,000");
+    expect(complaint.getAttribute("role")).toBe("alert");
   });
 
   it("doesn't send a form with a box it can't read", async () => {
@@ -354,9 +392,7 @@ describe("a draft's page", () => {
     fill(quantity(), "41");
     press("Save quote");
     // The save is on its way once the button has gone quiet.
-    await waitFor(() =>
-      expect((screen.getByRole("button", { name: "Save quote" }) as HTMLButtonElement).disabled).toBe(true),
-    );
+    await waitFor(() => expect((button("Save quote") as HTMLButtonElement).disabled).toBe(true));
     fill(quantity(), "42");
     release();
     expect(await screen.findByText("Quote saved.")).toBeTruthy();
@@ -370,7 +406,7 @@ describe("a draft's page", () => {
 
   it("shows the form to add its first line when it has none", async () => {
     await showQuote({ ...DRAFT, lines: [], subtotal_cents: 0, tax_cents: 0, total_cents: 0 });
-    expect(screen.getByRole("button", { name: "Add product" })).toBeTruthy();
+    expect(button("Add product")).toBeTruthy();
     expect(sheetTotal()).toBe("Total$0.00");
   });
 });
@@ -379,16 +415,16 @@ describe("Mark as sent", () => {
   it("asks first, then sends, and the page shows the quote with no form", async () => {
     const { calls } = await showQuote();
     press("Mark as sent");
-    expect(await screen.findByRole("alertdialog", { name: "Mark QT-0004 as sent?" })).toBeTruthy();
+    await opened("Mark QT-0004 as sent?");
     expect(
-      within(dialog()).getByText("It can't be changed after this. To change it later, copy it to a new draft."),
+      within(dialog()!).getByText("It can't be changed after this. To change it later, copy it to a new draft."),
     ).toBeTruthy();
     expect(writes(calls)).toEqual([]);
     await confirm("Mark as sent");
     expect(await screen.findByText("Quote sent.")).toBeTruthy();
     expect(writes(calls)).toEqual(["POST /quotes/7/send"]);
-    await waitFor(() => expect(screen.queryByRole("form", { name: "Quote" })).toBeNull());
-    expect(screen.queryByRole("alertdialog")).toBeNull();
+    await waitFor(() => expect(form()).toBeNull());
+    expect(dialog()).toBeNull();
     expect(headerButtons()).toEqual(["Accept", "Decline", "Copy to new draft", "Download PDF"]);
   });
 
@@ -405,7 +441,7 @@ describe("Mark as sent", () => {
     const { calls } = await showQuote();
     press("Mark as sent");
     await confirm("Cancel");
-    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(dialog()).toBeNull();
     expect(writes(calls)).toEqual([]);
   });
 
@@ -414,7 +450,7 @@ describe("Mark as sent", () => {
     fill(quantity(), "0");
     press("Mark as sent");
     expect(await screen.findByText("Enter a whole number from 1 to 1,000,000")).toBeTruthy();
-    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(dialog()).toBeNull();
     expect(writes(calls)).toEqual([]);
   });
 
@@ -428,8 +464,8 @@ describe("Mark as sent", () => {
     await confirm("Mark as sent");
     expect(await screen.findByText(refusal)).toBeTruthy();
     expect(writes(calls)).toEqual(["PATCH /quotes/7", "POST /quotes/7/send"]);
-    expect(screen.queryByRole("alertdialog")).toBeNull();
-    expect(screen.getByRole("form", { name: "Quote" })).toBeTruthy();
+    expect(dialog()).toBeNull();
+    expect(form()).toBeTruthy();
     expect(quantity().value).toBe("41");
   });
 
@@ -510,10 +546,10 @@ describe("Copy to new draft", () => {
   it("opens the copy and says its number", async () => {
     const { calls } = await showQuote(SENT, { "POST /quotes/7/copy": COPY, "GET /quotes/15": COPY });
     press("Copy to new draft");
-    expect(await screen.findByRole("heading", { level: 1, name: "QT-0012" })).toBeTruthy();
+    expect(await titled("QT-0012")).toBeTruthy();
     expect(await screen.findByText("Copied to QT-0012.")).toBeTruthy();
     expect(writes(calls)).toEqual(["POST /quotes/7/copy"]);
-    expect(screen.getByRole("form", { name: "Quote" })).toBeTruthy();
+    expect(form()).toBeTruthy();
   });
 
   it("copies once, however quickly it's pressed", async () => {
@@ -522,7 +558,7 @@ describe("Copy to new draft", () => {
     press("Copy to new draft");
     press("Copy to new draft");
     release();
-    await screen.findByRole("heading", { level: 1, name: "QT-0012" });
+    await titled("QT-0012");
     expect(writes(calls)).toEqual(["POST /quotes/7/copy"]);
   });
 
@@ -531,7 +567,7 @@ describe("Copy to new draft", () => {
     await showQuote(SENT, { "POST /quotes/7/copy": () => ({ status: 409, body: { detail: refusal } }) });
     press("Copy to new draft");
     expect(await screen.findByText(refusal)).toBeTruthy();
-    expect(screen.getByRole("heading", { level: 1, name: "QT-0004" })).toBeTruthy();
+    expect(screen.getByText("QT-0004", { selector: "h1" })).toBeTruthy();
   });
 
   it.each([DRAFT, SENT, DECLINED])("isn't offered once the deal is closed: $status", async (quote) => {
@@ -545,21 +581,21 @@ describe("a sent quote's page", () => {
   it("shows the quote with no form, and Accept as its main button", async () => {
     await showQuote(SENT);
     expect(headerButtons()).toEqual(["Accept", "Decline", "Copy to new draft", "Download PDF"]);
-    expect(screen.getByRole("button", { name: "Accept" }).className).toContain("btn-primary");
-    expect(screen.getByRole("button", { name: "Decline" }).className).not.toContain("btn-danger");
-    expect(screen.queryByRole("form", { name: "Quote" })).toBeNull();
-    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(button("Accept").className).toContain("btn-primary");
+    expect(button("Decline").className).not.toContain("btn-danger");
+    expect(form()).toBeNull();
+    expect(document.querySelector("input, textarea")).toBeNull();
     expect(details()).toEqual(["DateNov 5, 2026", "Valid untilDec 5, 2099", "SentNov 6, 2026"]);
     expect(panel("Details").getByText(/^Last changed by Dana Whitfield on/)).toBeTruthy();
     expect(sheet().queryByText("Draft")).toBeNull();
     expect(sheetTotal()).toBe("Total$26,116.94");
-    const title = screen.getByRole("heading", { level: 1 }).parentElement!;
+    const title = titleRow();
     expect(within(title).getByText("Sent")).toBeTruthy();
   });
 
   it("shows as Expired once its valid-until date has passed, and can still be accepted or declined", async () => {
     await showQuote({ ...SENT, valid_until: LONG_AGO });
-    const title = screen.getByRole("heading", { level: 1 }).parentElement!;
+    const title = titleRow();
     expect(within(title).getByText("Expired")).toBeTruthy();
     expect(within(title).queryByText("Sent")).toBeNull();
     expect(headerButtons()).toEqual(["Accept", "Decline", "Copy to new draft", "Download PDF"]);
@@ -594,9 +630,11 @@ describe("Accept", () => {
   it("asks first, naming what it will change on the deal, then says what changed", async () => {
     const { calls } = await showQuote(SENT, { "POST /quotes/7/accept": WON });
     press("Accept");
-    expect(await screen.findByRole("alertdialog", { name: "Accept QT-0004?" })).toBeTruthy();
+    await opened("Accept QT-0004?");
     expect(
-      within(dialog()).getByText("Renewal and upgrade will move to Won with a value of $23,988. This can't be undone."),
+      within(dialog()!).getByText(
+        "Renewal and upgrade will move to Won with a value of $23,988. This can't be undone.",
+      ),
     ).toBeTruthy();
     expect(writes(calls)).toEqual([]);
     await confirm("Accept quote");
@@ -606,7 +644,7 @@ describe("Accept", () => {
       ),
     ).toBeTruthy();
     expect(writes(calls)).toEqual(["POST /quotes/7/accept"]);
-    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(dialog()).toBeNull();
   });
 
   it("leaves out the customer when nobody became one", async () => {
@@ -622,7 +660,7 @@ describe("Accept", () => {
   it("accepts once, however quickly the button is pressed", async () => {
     const { calls } = await showQuote(SENT, { "POST /quotes/7/accept": WON });
     press("Accept");
-    const accept = within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Accept quote" });
+    const accept = (await opened()).getByText("Accept quote", { selector: "button" });
     const release = holdSaves();
     fireEvent.click(accept);
     fireEvent.click(accept);
@@ -637,7 +675,7 @@ describe("Accept", () => {
     press("Accept");
     await confirm("Accept quote");
     expect(await screen.findAllByText(refusal)).not.toHaveLength(0);
-    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(dialog()).toBeNull();
   });
 
   it.each([
@@ -655,9 +693,9 @@ describe("Decline", () => {
   it("asks first, then declines and says so", async () => {
     const { calls } = await showQuote(SENT);
     press("Decline");
-    expect(await screen.findByRole("alertdialog", { name: "Decline QT-0004?" })).toBeTruthy();
-    expect(within(dialog()).getByText("This can't be undone.")).toBeTruthy();
-    const main = within(dialog()).getByRole("button", { name: "Decline quote" });
+    await opened("Decline QT-0004?");
+    expect(within(dialog()!).getByText("This can't be undone.")).toBeTruthy();
+    const main = within(dialog()!).getByText("Decline quote", { selector: "button" });
     expect(main.className).not.toContain("btn-danger");
     await confirm("Decline quote");
     expect(await screen.findByText("Quote declined.")).toBeTruthy();
@@ -682,11 +720,11 @@ describe("an accepted or declined quote's page", () => {
     "shows a $0.status quote with the day it was decided and no main button",
     async (quote, chip, day, buttons) => {
       await showQuote(quote);
-      const title = screen.getByRole("heading", { level: 1 }).parentElement!;
+      const title = titleRow();
       expect(within(title).getByText(chip)).toBeTruthy();
       expect(headerButtons()).toEqual(buttons);
       expect(details()).toEqual(["DateNov 5, 2026", "Valid untilDec 5, 2099", "SentNov 6, 2026", day]);
-      expect(screen.queryByRole("form", { name: "Quote" })).toBeNull();
+      expect(form()).toBeNull();
       expect(document.querySelector(".btn-primary")).toBeNull();
       // Only a sent quote says why it can't be accepted.
       expect(screen.queryByText(/accepted quote, QT-/)).toBeNull();
@@ -698,8 +736,8 @@ describe("a quote that can't be shown", () => {
   it.each(["/quotes/999", "/quotes/abc", "/quotes/0", "/quotes/7.5"])("says %s no longer exists", async (address) => {
     mockApi({ "GET /quotes/999": () => ({ status: 404, body: { detail: "Quote not found" } }) });
     show(address);
-    expect(await screen.findByRole("heading", { level: 1, name: "This quote no longer exists" })).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Back to Quotes" }).getAttribute("href")).toBe("/quotes");
+    expect(await titled("This quote no longer exists")).toBeTruthy();
+    expect(link("Back to Quotes").getAttribute("href")).toBe("/quotes");
   });
 
   it("offers to try again when it couldn't be read", async () => {
@@ -709,7 +747,7 @@ describe("a quote that can't be shown", () => {
     expect(await screen.findByText("Couldn't load this.")).toBeTruthy();
     fails = false;
     press("Try again");
-    expect(await screen.findByRole("heading", { level: 1, name: "QT-0004" })).toBeTruthy();
+    expect(await titled("QT-0004")).toBeTruthy();
   });
 });
 
@@ -722,9 +760,9 @@ describe("a new draft's page", () => {
 
   it("starts from the deal and the settings, with Save quote alone and nothing saved", async () => {
     const calls = newDraft();
-    expect(await screen.findByRole("heading", { level: 1, name: "New quote" })).toBeTruthy();
+    expect(await titled("New quote")).toBeTruthy();
     expect(headerButtons()).toEqual(["Save quote"]);
-    expect(screen.getByRole("link", { name: "Renewal and upgrade" }).getAttribute("href")).toBe("/deals/12");
+    expect(link("Renewal and upgrade").getAttribute("href")).toBe("/deals/12");
     expect(details()).toEqual(["DateNov 5, 2026"]);
     expect(panel("Details").queryByText(/^Added/)).toBeNull();
     expect((screen.getByLabelText("Valid until") as HTMLInputElement).value).toBe(SOMEDAY);
@@ -736,11 +774,11 @@ describe("a new draft's page", () => {
 
   it("is created by the first save, which opens the quote under its new number", async () => {
     const calls = newDraft({ "POST /quotes": () => ({ status: 201, body: DRAFT }), "GET /quotes/7": DRAFT });
-    await screen.findByRole("heading", { level: 1, name: "New quote" });
-    fireEvent.click(screen.getByRole("button", { name: "Add product" }));
-    fireEvent.click(await screen.findByRole("option", { name: /Standard license/ }));
+    await titled("New quote");
+    fireEvent.click(button("Add product"));
+    fireEvent.click(await screen.findByText(PRODUCTS[0].name, { selector: '[role="option"] span' }));
     press("Save quote");
-    expect(await screen.findByRole("heading", { level: 1, name: "QT-0004" })).toBeTruthy();
+    expect(await titled("QT-0004")).toBeTruthy();
     expect(await screen.findByText("Quote saved.")).toBeTruthy();
     expect(calls.filter((call) => call.method === "POST")).toEqual([
       {
@@ -757,32 +795,32 @@ describe("a new draft's page", () => {
 
   it("is created once, however quickly Save quote is pressed", async () => {
     const calls = newDraft({ "POST /quotes": () => ({ status: 201, body: DRAFT }), "GET /quotes/7": DRAFT });
-    await screen.findByRole("heading", { level: 1, name: "New quote" });
+    await titled("New quote");
     const release = holdSaves();
     press("Save quote");
     press("Save quote");
     release();
-    await screen.findByRole("heading", { level: 1, name: "QT-0004" });
+    await titled("QT-0004");
     expect(writes(calls)).toEqual(["POST /quotes"]);
   });
 
   it("stays, with what was typed, when the first save is refused", async () => {
     const refusal = "This deal is closed, so it can't take a new quote.";
     newDraft({ "POST /quotes": () => ({ status: 409, body: { detail: refusal } }) });
-    await screen.findByRole("heading", { level: 1, name: "New quote" });
+    await titled("New quote");
     fill(screen.getByLabelText("Valid until"), "2099-12-24");
     press("Save quote");
     expect(await screen.findByText(refusal)).toBeTruthy();
     expect((screen.getByLabelText("Valid until") as HTMLInputElement).value).toBe("2099-12-24");
-    expect(screen.getByRole("heading", { level: 1, name: "New quote" })).toBeTruthy();
+    expect(screen.getByText("New quote", { selector: "h1" })).toBeTruthy();
   });
 
   it("says a closed deal can't take a new quote, with a link to the deal", async () => {
     newDraft({ "GET /quotes/new?deal_id=12": { ...NEW, deal: { ...NEW.deal, open: false } } });
     expect(await screen.findByText("This deal is closed, so it can't take a new quote.")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Renewal and upgrade" }).getAttribute("href")).toBe("/deals/12");
-    expect(screen.queryByRole("button", { name: "Save quote" })).toBeNull();
-    expect(screen.queryByRole("form", { name: "Quote" })).toBeNull();
+    expect(link("Renewal and upgrade").getAttribute("href")).toBe("/deals/12");
+    expect(screen.queryByText("Save quote", { selector: "button" })).toBeNull();
+    expect(form()).toBeNull();
   });
 
   it.each(["/quotes/new?deal=999", "/quotes/new", "/quotes/new?deal=abc"])(
@@ -790,8 +828,8 @@ describe("a new draft's page", () => {
     async (address) => {
       mockApi({ "GET /quotes/new?deal_id=999": () => ({ status: 404, body: { detail: "Deal not found" } }) });
       show(address);
-      expect(await screen.findByRole("heading", { level: 1, name: "This deal no longer exists" })).toBeTruthy();
-      expect(screen.getByRole("link", { name: "Back to Quotes" }).getAttribute("href")).toBe("/quotes");
+      expect(await titled("This deal no longer exists")).toBeTruthy();
+      expect(link("Back to Quotes").getAttribute("href")).toBe("/quotes");
     },
   );
 });

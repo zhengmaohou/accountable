@@ -63,8 +63,8 @@ async function showQuotes(rows: QuoteRow[] = QUOTES, routes: Record<string, unkn
       </MemoryRouter>
     </QueryClientProvider>,
   );
-  await screen.findByRole("heading", { level: 1, name: "Quotes" });
-  if (rows.length > 0) await screen.findByRole("table");
+  await screen.findByText("Quotes", { selector: "h1" });
+  if (rows.length > 0) await waitFor(() => expect(document.querySelector("tbody tr")).not.toBeNull());
   return calls;
 }
 
@@ -82,12 +82,18 @@ function numbers() {
   return rows().map((cells) => cells[0]);
 }
 
-function press(name: string | RegExp) {
-  fireEvent.click(screen.getByRole("button", { name }));
+// Found by its tag and its words, or by an attribute, straight from the page. Asking by role
+// makes the test's page work out every element's role and name each time, which is slow.
+function press(name: string) {
+  fireEvent.click(screen.getByText(name, { selector: "button" }));
+}
+
+function searchBox() {
+  return screen.getByLabelText("Search quotes");
 }
 
 function figureButtons() {
-  return within(screen.getByRole("group", { name: "Filter by status" })).getAllByRole("button");
+  return [...document.querySelectorAll<HTMLElement>('[aria-label="Filter by status"] button')];
 }
 
 /** Each figure as its name, its count and its value. */
@@ -105,7 +111,7 @@ function figure(name: string) {
 describe("the Quotes table", () => {
   it("shows each quote's number, deal, organization, status, value, total and dates, newest first", async () => {
     await showQuotes();
-    expect(screen.getAllByRole("columnheader").map((heading) => heading.textContent)).toEqual([
+    expect([...document.querySelectorAll("thead th")].map((heading) => heading.textContent)).toEqual([
       "Number",
       "Deal",
       "Organization",
@@ -149,12 +155,12 @@ describe("the Quotes table", () => {
       ["QT-0002", "Online store", "None", "Sent", "$23,988.00", "$26,116.94", "Nov 5, 2026", "Dec 5, 2099"],
       ["QT-0001", "Renewal and upgrade", "Harbor & Pine", "Draft", "$104.50", "$113.77", "Nov 5, 2026", "Dec 5, 2099"],
     ]);
-    expect(screen.getByRole("columnheader", { name: "Number" }).getAttribute("aria-sort")).toBe("descending");
+    expect(document.querySelector("thead th")!.getAttribute("aria-sort")).toBe("descending");
   });
 
   it("opens a quote from its row, and has no Edit or Delete on it", async () => {
     await showQuotes();
-    expect(screen.getByRole("link", { name: "QT-0004" }).getAttribute("href")).toBe("/quotes/4");
+    expect(screen.getByText("QT-0004").closest("a")!.getAttribute("href")).toBe("/quotes/4");
     expect(document.querySelectorAll("tbody button")).toHaveLength(0);
     fireEvent.click(document.querySelector("tbody tr")!);
     expect(address()).toBe("/quotes/5");
@@ -175,13 +181,13 @@ describe("the Quotes table", () => {
 
   it("sorts statuses Draft, Sent, Expired, Accepted, Declined", async () => {
     await showQuotes();
-    fireEvent.click(within(document.querySelector("thead")!).getByRole("button", { name: "Status" }));
+    fireEvent.click(within(document.querySelector("thead")!).getByText("Status"));
     expect(rows().map((cells) => cells[3])).toEqual(["Draft", "Sent", "Expired", "Accepted", "Declined"]);
   });
 
   it("searches the number, the deal, the organization and the status as it shows", async () => {
     await showQuotes();
-    const search = screen.getByRole("searchbox", { name: "Search quotes" });
+    const search = searchBox();
     fill(search, "qt-0004");
     await waitFor(() => expect(numbers()).toEqual(["QT-0004"]));
     fill(search, "online");
@@ -232,7 +238,7 @@ describe("the figures above the table", () => {
   it("count every quote, whatever the search and the filter", async () => {
     await showQuotes();
     fireEvent.click(figure("Draft"));
-    fill(screen.getByRole("searchbox", { name: "Search quotes" }), "online");
+    fill(searchBox(), "online");
     await waitFor(() => expect(screen.getByText("No quotes match.")).toBeTruthy());
     expect(figures().map(([, count]) => count)).toEqual(["5", "1", "1", "1", "1", "1"]);
   });
@@ -240,9 +246,9 @@ describe("the figures above the table", () => {
   it("work together with the search, and clearing a search with no matches clears the filter too", async () => {
     await showQuotes([...QUOTES, quote(6, "QT-0006", "draft", { deal: { id: 14, name: "Online store" } })]);
     fireEvent.click(figure("Draft"));
-    fill(screen.getByRole("searchbox", { name: "Search quotes" }), "online");
+    fill(searchBox(), "online");
     await waitFor(() => expect(numbers()).toEqual(["QT-0006"]));
-    fill(screen.getByRole("searchbox", { name: "Search quotes" }), "zzz");
+    fill(searchBox(), "zzz");
     await waitFor(() => expect(screen.getByText("No quotes match.")).toBeTruthy());
     press("Clear search");
     await waitFor(() => expect(numbers()).toHaveLength(6));
@@ -275,7 +281,7 @@ describe("a Quotes table with nothing to show", () => {
   it("says there are no quotes yet, and where the first one starts", async () => {
     await showQuotes([]);
     expect(await screen.findByText("No quotes yet. Add the first one from an open deal.")).toBeTruthy();
-    expect(screen.getAllByRole("button", { name: "New quote" })).toHaveLength(2);
+    expect(screen.getAllByText("New quote", { selector: "button" })).toHaveLength(2);
     expect(figures().map(([name, count, value]) => `${name} ${count} ${value}`)[0]).toBe("All 0 $0.00");
   });
 
@@ -293,33 +299,48 @@ describe("New quote", () => {
   async function openDialog() {
     await showQuotes();
     press("New quote");
-    return within(await screen.findByRole("dialog", { name: "New quote" }));
+    const dialog = await waitFor(() => {
+      const found = document.querySelector<HTMLElement>('[role="dialog"]');
+      if (!found) throw new Error("No dialog has opened");
+      return found;
+    });
+    expect(within(dialog).getByText("New quote", { selector: "h2" })).toBeTruthy();
+    return within(dialog);
+  }
+
+  /** The deals the picker offers, once its list is open. */
+  async function offered() {
+    return waitFor(() => {
+      const options = [...document.querySelectorAll<HTMLElement>('[role="option"]')];
+      if (options.length === 0) throw new Error("The list hasn't opened");
+      return options;
+    });
   }
 
   it("asks which deal, listing open deals only, with no offer to add one", async () => {
     const dialog = await openDialog();
-    fireEvent.click(dialog.getByRole("combobox", { name: "Deal" }));
-    const options = (await screen.findAllByRole("option")).map((option) => option.textContent);
+    fireEvent.click(dialog.getByLabelText("Deal"));
+    const options = (await offered()).map((option) => option.textContent);
     expect(options).toEqual(["Online store", "Renewal and upgradeHarbor & Pine"]);
     fill(screen.getByPlaceholderText("Search deals"), "zzz");
     expect(await screen.findByText("No deals match.")).toBeTruthy();
-    expect(screen.queryByRole("option")).toBeNull();
+    expect(document.querySelector('[role="option"]')).toBeNull();
   });
 
   it("opens a new draft for the deal chosen", async () => {
     const dialog = await openDialog();
-    fireEvent.click(dialog.getByRole("combobox", { name: "Deal" }));
-    fireEvent.click(await screen.findByRole("option", { name: /Online store/ }));
-    fireEvent.click(dialog.getByRole("button", { name: "Continue" }));
+    fireEvent.click(dialog.getByLabelText("Deal"));
+    fireEvent.click((await offered()).find((option) => option.textContent === "Online store")!);
+    fireEvent.click(dialog.getByText("Continue", { selector: "button" }));
     await waitFor(() => expect(address()).toBe("/quotes/new?deal=14"));
   });
 
   it("wants a deal before it continues", async () => {
     const dialog = await openDialog();
-    fireEvent.click(dialog.getByRole("button", { name: "Continue" }));
+    fireEvent.click(dialog.getByText("Continue", { selector: "button" }));
     expect(await dialog.findByText("Choose a deal")).toBeTruthy();
     expect(address()).toBe("/");
-    fireEvent.click(dialog.getByRole("button", { name: "Cancel" }));
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    fireEvent.click(dialog.getByText("Cancel", { selector: "button" }));
+    await waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull());
   });
 });
