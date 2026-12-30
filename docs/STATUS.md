@@ -540,6 +540,34 @@ Not tried: four runs at once, though the queue is the same for any number, and a
 
 `npm run check` passes in the main checkout: 3,849 tests in 6m 01s, of which 2,376 backend, 1,189 frontend, 275 end-to-end and 9 speed, with four unit tests at a second or more, three of the known kinds and one timeline test that isn't on the list in a quiet run.
 
+## Quotes: design
+
+On the `quotes` branch, `docs/spec.md` and the area files now describe Accountable with quotes in it, as it will be once the branch merges. Nothing is built yet. `docs/specs/quotes.md` is new, with QT1 to QT33 and the screens, the quote document included, and the intent is in `docs/changes/quotes/intent.md`.
+
+The spec settles these, which the intent left open. The owner hasn't agreed them yet, so none is in the intent:
+
+- **The company's details on a sent quote.** Sending fixes the company's name, address, email and phone on the quote, as it fixes the tax and Prepared for. The intent fixes only the tax and the two names, and says the PDF has the company's details from Settings. Left to follow the settings, a sent quote's PDF would change whenever the company's address did.
+- **Accepting needs an open deal with no accepted quote.** So accepting is always what wins the deal, and a deal dragged to Won or Lost first has to be moved back before one of its quotes can be accepted. The page shows Accept only then, and otherwise says why. That is also what stops a won deal's other sent quotes being accepted, which the intent asks for.
+- **A draft can't be declined.** The intent says a draft made by mistake stays a draft, and that a sent quote can be declined by hand. So an unwanted draft counts in the Draft figure for good, unless it's reworked into the deal's next quote.
+- **Sending and adding need an open deal too,** and sending needs at least one line, an organization on the deal, a valid-until date of today or later, and a company name in Settings.
+- **Nothing is saved until Save quote,** so a New quote that's abandoned never uses up a number. Copy to new draft saves at once.
+- **Where a quote starts:** an open deal's Quotes panel, and the Quotes section, which first asks which open deal.
+- **Asking first:** Mark as sent, Accept and Decline each ask, because none can be undone.
+- **Prepared for is two names:** the organization's and the main contact's, with no email or address.
+- **Any saved quote can be downloaded.** A draft's PDF is marked Draft.
+- **Copies** are on the same deal, with a new number, 30 more days and the original's lines as they are.
+- **Value means before tax,** in the figures above the Quotes table and the panels, as a deal's value is. The table and the quote show the total too.
+- **The six figures above the table are also its status filter,** as on Contacts.
+- **Limits:** 100 lines a quote, and Q1 now covers 1,000 quotes with 5,000 lines, a 100-line preview within 100ms and its PDF in under a second.
+- **The preview is one sheet that grows,** and the PDF breaks into pages. It stays white with Midnight ink in dark mode, through four paper tokens, because it shows the paper the customer gets.
+- **No timeline entry** for sending, accepting or declining, beyond the deal's move to Won. Quotes aren't in the top bar's search or on the dashboard.
+- **PDF:** fpdf2, with static TTF copies of the brand fonts in `backend/accountable/quotes/fonts/`, and `pypdf` for the tests to read the PDFs back. The intent wants the plan to make the case for any new dependency, so the plan can still change this, and the spec with it.
+- **The CRM:** `crm/rules.py`'s `change_stage` takes a value, which accepting a quote passes, so the quotes area never writes a deal itself.
+
+The course's own spec for quotes, commit `a92f0dc`, was read for its layout and for what it covers. This one differs from it where the owner's answers do: accepting leaves the deal's other quotes alone rather than declining them, a draft can't be declined, Prepared for has no email, and the ids are QT, as `docs/spec.md` agreed.
+
+For the build: the SQL under Clear the sample data needs `quote_lines` and `quotes` in its `truncate`, the run instructions should mention Quotes, and the font files have to be fetched once from Google Fonts, the build's one step that needs the internet. The migration is `0007`, which the second and third features to merge renumber.
+
 ## Running Accountable
 
 Accountable runs two ways:
