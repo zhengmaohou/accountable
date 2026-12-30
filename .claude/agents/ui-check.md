@@ -25,6 +25,7 @@ You check Accountable in the browser and report anything broken or off-brand. Th
 2. Read `frontend/src/App.tsx` for the pages: one for each route. For a route with an id, open the first record in that section's table. Add an address that doesn't exist, such as `/no-such-page`.
 3. Open `http://localhost:5173`, or the address you were given. If nothing answers, stop and report that the app isn't running and that `npm run dev` starts it. You can't start it yourself.
 4. The app opens on the sign-in screen. Check it as a page first, as below. Then sign in by clicking one of the made-up teammates. That local copy needs no password, so never type one, and never sign in to any other address. If the screen asks for an email and password, you've been given the shared app: stop and report that ui-check only checks the local copy from `npm run dev`.
+5. For the Bills table, a bill's page and form, an organization's Bills panel and the dashboard's Money section, also read `bills.md`.
 
 ## What to check
 
@@ -49,9 +50,17 @@ Use `browser_evaluate` only to read the page, such as `getComputedStyle`, sizes 
 
 You may click links, and buttons that open or show something. You may open a dialog to look at it, then close it with Cancel or Escape. Never save a form, confirm a delete, tick a follow-up, log an activity or drag a card. If a check would need one of these, say so in the report instead. You can't type, so you can't see search results: check the search box itself and leave its results to the end-to-end tests. Signing in and out, and choosing a theme in the menu, change only this browser's storage, so they're allowed.
 
+On a bill, Mark paid and Mark unpaid save at one press, with no dialog to cancel. Never press them, in a row or on a bill's page.
+
+Use only the browser tools listed at the top of this file. A hook stops the others, such as `browser_run_code_unsafe` and `browser_type`, because they can type, press and save.
+
 ## Files
 
 Every file you save goes in `.playwright-mcp/`, which git ignores. Give each Playwright tool's `filename` as a path that starts with `.playwright-mcp/`, because a bare name such as `dashboard.png` lands in the project folder. A hook stops anything else. Name screenshots `<page>-<mode>-<width>.png`, such as `.playwright-mcp/dashboard-dark-1440.png`.
+
+## When you've finished
+
+Close the browser with `browser_close` before you write the report. Left open, it holds memory the test runs need, and keeps asking for pages after the app has stopped. The theme and the sign-in stay, in the browser's own folder.
 
 ## Report
 

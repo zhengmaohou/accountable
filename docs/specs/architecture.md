@@ -68,12 +68,13 @@ scripts/
   test-servers.mjs                starts one backend and one Vite server for each Playwright worker
   test-report.mjs                 turns what each test runner wrote into the summary that ends npm test
   agent-check-on-stop.mjs         the coding agent's hook that runs npm run check:quick when it finishes a turn
+  checked-files.mjs               remembers which files a check last passed on, so that hook can leave out a run
   agent-guard-env.mjs             the coding agent's hook that stops any edit to .env
   agent-guard-uv.mjs              the coding agent's hook that stops python and pip run without uv
   agent-guard-read-only.mjs       the reviewer's hook that lets its shell run only commands that read
-  agent-guard-playwright-folder.mjs   ui-check's hook that keeps the files it saves in .playwright-mcp/
+  agent-guard-playwright-folder.mjs   ui-check's hook that keeps it to its listed tools, and its files in .playwright-mcp/
   agent-hooks.mjs                 what those five hooks decide
-  setup.test.mjs, start.test.mjs, test-plan.test.mjs, test-runs.test.mjs, test-report.test.mjs, agent-hooks.test.mjs
+  setup.test.mjs, start.test.mjs, test-plan.test.mjs, test-runs.test.mjs, test-report.test.mjs, agent-hooks.test.mjs, checked-files.test.mjs
 backend/accountable/
   main.py                         app, trusted hosts, the sign-in check, JSON-only check, startup, the list of areas
                                   with each one's routes, messages, search kinds and holds, and the built frontend in

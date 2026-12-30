@@ -94,7 +94,7 @@ Every screen was also walked in both modes at both sizes, on a temporary databas
 Built on the `subagents` branch. The coding agent has two subagents in `.claude/agents/`, and `docs/specs/testing.md` describes them:
 
 - **reviewer** reviews a branch, a commit or a range against `docs/REVIEW.md` and reports Important findings and nits. It runs on Sonnet. A hook in its file lets its shell run only commands that read, such as `git diff`, `git log`, `git show`, `git grep`, `grep` and `sed -n 40,100p`, and stops anything that could write, such as `git checkout`, a redirect into a file or `$( )`.
-- **ui-check** checks each page of the running app in the browser, with the Playwright MCP server, against the brand skill and the spec, in light and dark mode, and reports what's broken or off-brand. It runs on Sonnet. It has no tools to edit files or type into the app, and a hook keeps every file it saves in `.playwright-mcp/`, which git ignores.
+- **ui-check** checks each page of the running app in the browser, with the Playwright MCP server, against the brand skill and the spec, in light and dark mode, and reports what's broken or off-brand. It runs on Sonnet. Its tool list has none to edit files or type into the app, and a hook keeps it to that list and keeps every file it saves in `.playwright-mcp/`, which git ignores.
 
 Claude Code loads a new `.claude/agents/` folder only when a session starts, so restart it before using them. The hooks in the agents' files run only once the project folder is trusted, and not in a `claude -p` run. Both agents were started with `claude -p --agent`, which confirmed they load and that the reviewer runs on Sonnet. The hooks are tested through their scripts in `scripts/agent-hooks.test.mjs`, but neither agent has done a full run yet. `npm test` now runs 1,689 tests.
 
@@ -596,8 +596,7 @@ It took four runs to end on that pass. The first passed, and its list showed one
 
 Still to do:
 
-- **`docs/IMPROVE.md`,** which comes after the ui-check and the review below.
-- **Tests that fail on a busy computer:** the two timing tests in run two failed on code that hadn't changed. That's for `docs/IMPROVE.md` or a change of its own, not this one.
+- **Tests that fail on a busy computer:** the two timing tests in run two failed on code that hadn't changed. The first now has `quotes`' fix here too, and the second was seen once. Both are under "Bills: harness improved", below.
 - **The project owner, on the shared app** (plan's first risk): `npm start` against Supabase runs migration `0007` there. Then a bill number used twice for one supplier, which Postgres refuses in its own way, deleting an organization that has bills, and the clearing steps below, which now truncate `bills` too. Nothing here ran against Postgres: the migration was checked as the SQL Alembic writes for it.
 - **Before merging:** `quotes` and `invoices` each add a migration `0007` too. The one-head test fails the merge until the later one is renumbered. The invoices change adds a Money section as well, and whichever merges second puts both under the one heading.
 - **Not proven by a break:** the two new speed tests in `e2e/stress.spec.ts`, which only run in the full check.
@@ -638,9 +637,46 @@ Left as they are, because the owner asked for the Important findings only:
 - **An amount or a tax past $1 trillion gets "Enter an amount in dollars and cents",** not "Keep the amount to $1 billion or less" (BL14).
 - **Not a fault:** the reviewer thought keyboard focus was lost after Mark paid under All. In Chrome it stays on the row's button where the row stays in the table, and moves to the search box where the row moves past the 50 drawn.
 
-Two things for `docs/IMPROVE.md`. The ui-check's browser stayed open on the Playwright MCP server for two and a half hours after its report, holding about 1.5GB while test runs were fitting their workers to the memory left. And the one end-to-end test that had to be seen failing waited 23 minutes for a turn behind two other worktrees' full checks.
+Two things were left for `docs/IMPROVE.md`, and are under "Bills: harness improved", below. The ui-check's browser stayed open on the Playwright MCP server for two and a half hours after its report, holding about 1.5GB while test runs were fitting their workers to the memory left. And the one end-to-end test that had to be seen failing waited 23 minutes for a turn behind two other worktrees' full checks.
 
 `npm run check` passes with the fix: 4,586 tests, three more than before.
+
+## Bills: harness improved
+
+`docs/IMPROVE.md` was followed after the review fixes. This run read the review, the owner's messages, the Stop hook's results, the calls that hooks stopped and the agents' commands and tools, from the branch's three sessions and their three subagents, and searched the earlier changes' sessions for the same habits. The owner corrected nothing. They said "Leave the commits to me" three times, and no agent committed. The Stop hook ran 10 times, 44 minutes in all, and never failed.
+
+**Review findings still open: no Important ones, and eight nits.** The first pass's three are under "Bills: review". The reviewer's own log showed that it had read all the code, but most of the tests only by their names, as its report said. So this run sent the tests to a second pass, which read every test file to its end and found nothing Important and five more nits:
+
+- **No test holds the half second to the end of a slow read** (BL9). The double-click fix's slow-read test presses within milliseconds of the save, so it would still pass if the half second ran from the save. Worth fixing first, because it guards the review's one fix.
+- **"Bills from one supplier" is never checked** (BL13). The test named for it only looks for "No bills match."
+- **Nothing checks that a failed Money read leaves the dashboard's own part showing** (BL20), though `testing.md` says it's tested.
+- **Two tests say more than they do:** `App.test.tsx`'s "adds the Money section below the dashboard's own" never checks the order, and a comment in `e2e/failures.spec.ts` promises a slow second press that the test doesn't make.
+- **No test for the room kept for the timeline's money axis** (BL22).
+
+**Found in merged code and not fixed here: a double click on a product's Archive archives two products.** It's the bills fault again. The guard is kept for each product, and only while the first press is on its way. Once the product is archived it leaves the table, the next one takes its row, and the second press archives that one. Tried twice on the sample data, with 150 and 250ms between the presses, and two products left the table each time. This run changes only the harness, so it's the owner's to put in a change.
+
+Seven things had happened on two or more changes:
+
+- **A review that left part of the change unread** (products, bills). `reviewer.md` now says to read every changed file to its end, a test by its body, a new file with Read and a saved output to its end, and to name what it left unread in its report's Reviewed line. `docs/REVIEW.md` says a review isn't finished while a changed file is unread. The Seen once entry is gone.
+- **ui-check using a browser tool its list leaves out** (multi-user, company-settings, products, quotes, bills). Claude Code offers a subagent every tool of a server its file names, whatever its tool list says, so it typed on `multi-user` and ran its own Playwright code on the other four, 9 times here. It saved nothing, but only its instructions stopped it. Its hook now stops any browser tool the list doesn't name, reading the list from `ui-check.md`. `agent-hooks.test.mjs` failed first on each of five such tools and through the hook's script.
+- **ui-check's browser left open** (company-settings, products, quotes, invoices, bills). On three of those the session closed it. Here it stayed open two and a half hours, holding about 1.5GB. `ui-check.md` now says to close it before the report.
+- **A new area that ui-check wasn't told about** (products, bills; `quotes` and `invoices` added theirs by hand). `AGENTS.md` now asks a new area for its line in `ui-check.md`, and bills has its two: to read `bills.md`, and never to press Mark paid or Mark unpaid.
+- **The Stop hook checking files a check had just passed.** Four of this session's five runs did, about four minutes each, with the owner waiting and two other worktrees' runs queued behind. A passing `npm run check` or `npm run check:quick` now notes a fingerprint of every file git tracks or would, by its contents, in `node_modules/.accountable-checked`, and the hook leaves the run out when the files now match it, that day. The new `scripts/checked-files.mjs` holds it. Its tests and the hook's failed first.
+- **A choice handed back** ("you decide", "what do you think?"), seven times on four changes. `AGENTS.md` now says to give a pick and the reason with any question, and to make a small fix that a check or ui-check calls for without asking.
+- **A second press that lands on another record** (products, bills). `docs/REVIEW.md`'s Bugs pass now follows a second press to wherever it lands.
+
+Four went to Seen once: the reviewer's `sed -n '/truncate/p'` stopped by its hook, the test run that had to fail waiting 23 minutes for a turn, the unconfirmed finding that didn't happen, and the test that passes with a weaker fix. `docs/IMPROVE.md` itself now says to read each subagent's own log, to count the Stop hook's time, and to look in merged areas for a fault the review found.
+
+Seen by hand, since no test starts git: with the fingerprint noted, the hook's script ended in under a second with nothing to say. With one new file in the folder the fingerprint no longer matched, and with the file gone it matched again. The fingerprint of this branch's 568 files takes about 0.1 seconds.
+
+**For the merge:**
+
+- **`.claude/agents/ui-check.md`:** `quotes` and `invoices` each add their area file to item 1 of "Before you start", and `invoices` adds to the list of things never to press. Bills' additions are on lines of their own, item 5 and the two paragraphs after that list, so they merge without a conflict. Fold item 5 into item 1 while settling the other two.
+- **`scripts/test-runs.test.mjs`:** `quotes` gives "says why it's waiting once the reason lasts" up to 2 seconds to say so. That test had failed under load in this branch's build and on `invoices`, and it failed this run's first check with no other run on the computer. So bills now has `quotes`' change to that file, as commit `75b4445` has it and nothing else, which merges without a conflict while the two stay the same.
+- **Nobody else changes** `AGENTS.md`, `docs/REVIEW.md`, `docs/IMPROVE.md`, `reviewer.md`, or the hook scripts and `scripts/checks.mjs`. All three branches change this file, `docs/specs/testing.md` and `docs/specs/architecture.md`, so each needs the others' lines kept.
+- **Not weighed:** `harness`, `my-day4`, `my-day5`, `my-week2day2` and `week1day3-charlie` are older lines that aren't on their way to this `main`.
+
+`npm run check` passes: 4,608 tests, the 22 new ones being the hooks'. The first run failed on that one timing test, and the second passed with `quotes`' change to it.
 
 ## Running Accountable
 
