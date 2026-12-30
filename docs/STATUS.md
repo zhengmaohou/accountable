@@ -540,6 +540,30 @@ Not tried: four runs at once, though the queue is the same for any number, and a
 
 `npm run check` passes in the main checkout: 3,849 tests in 6m 01s, of which 2,376 backend, 1,189 frontend, 275 end-to-end and 9 speed, with four unit tests at a second or more, three of the known kinds and one timeline test that isn't on the list in a quiet run.
 
+## Bills: design
+
+On the `bills` branch, `docs/spec.md` and the area files now describe Accountable with bills in it, as it will be once the branch merges. The intent and its three decisions are in `docs/changes/bills/intent.md`. One area file is new: `docs/specs/bills.md`, with BL1 to BL24. No code has changed yet, and nothing below has been built or tried.
+
+The spec makes these choices that the intent left open. The project owner hasn't agreed them yet:
+
+- **Paid:** Mark paid takes one click and records the backend's today, with Mark unpaid on its message, as Restore is on a product's. The Edit form of a paid bill has a Date paid box, which can't be in the future.
+- **Limits:** a bill number has 50 characters at most and is compared ignoring case. An amount and a tax go up to $1 billion each, not the $1 trillion of a price, so that the dashboard's totals stay exact in the browser. A due date can't be before its bill date.
+- **The table:** it opens with overdue bills first, then unpaid, then paid, and has a filter for All, Unpaid, Overdue and Paid, where Unpaid includes the overdue ones.
+- **An organization's page:** the Bills panel shows 10 bills at most, with "See all" opening the table for that supplier alone.
+- **Category colors:** the brand's five colors and the soft bar grey for Other, with Coral and Raspberry changing places from the brand's order. In the brand's order, Marigold sits against Coral on the stacked chart, which the chart validator fails at 14.5 against 15. In the order chosen, every pair of neighbors passes in both modes.
+- **The timeline:** bills due in the next 30 days are blocks in ink on a day axis, as tall as their totals, each a link to its bill.
+- **Q1** now includes 2,000 bills, so the stress run covers the Bills table and the Money section's figures.
+- **Not searched:** the top bar's search doesn't find bills.
+
+For the build:
+
+- **Sample suppliers:** the bills area's sample data adds five organizations to the CRM's table, so a new database has 29, not 24. The tests that count 24 need to follow.
+- **Shared components:** a table row and a record page's header take two buttons today, and a bill needs three: Mark paid, Edit and Delete.
+- **The supplier picker:** offering to add an organization needs the CRM's organization form, which `App.tsx` has to hand to the bills area.
+- **This file:** the run instructions below don't mention bills, and the SQL under Clear the sample data needs `bills` in its `truncate`, since a bill points at its organization.
+
+For the merge: `quotes` and `invoices` are being designed at the same time, in their own worktrees. All three change the same lines of the spec, such as the list of sections and what other areas add to the CRM's pages, and each will add a migration `0007`. The invoices intent adds a dashboard section headed Money too, and the intent here says the second of the two to merge puts both under one heading.
+
 ## Running Accountable
 
 Accountable runs two ways:

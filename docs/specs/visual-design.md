@@ -23,7 +23,7 @@ Dark mode keeps the brand skill's page and Sea Mist ink, but not its black panel
 | Muted ink | `#4A6B76` | `#9AB1B8` | Secondary text |
 | Line | `#CDD8DB` Sea Mist | `#45646E` | Link underlines, funnel leader lines, scrollbars, and at half strength the slot where a dragged card will land |
 | Grid | `#E4ECEE` | `#1E4350` | Chart grid lines |
-| Soft bar | `#839DA5` | `#6C858E` | The current month's bar, halfway between ink and the panel |
+| Soft bar | `#839DA5` | `#6C858E` | The current month's bar, halfway between ink and the panel, and the Other category of bills |
 | Focus ring | `#118AB2` Cerulean | `#4CB3D6` | Focus rings, a lighter Cerulean in dark mode so it shows on every layer |
 | Primary | `#06D6A0` Sea Green, Midnight text | Same | Main buttons, including Sign in, current section |
 | Secondary | `#FFC145` Marigold, Midnight text | Same | The initials circle, on the menu button and the local copy's sign-in screen |
@@ -32,7 +32,7 @@ Dark mode keeps the brand skill's page and Sea Mist ink, but not its black panel
 | Raspberry text | `#D23E62` | `#F591A9` | Error messages beside a field. Light mode uses the Alert chip's shade |
 | Information | `#118AB2` Cerulean, white text | Same | Stage-change entries, charts, and the icon before the Company settings page's ask for a company name |
 | Alert | `#EF476F` Raspberry, white text | Same | Delete buttons, charts |
-| Small chip, Information | `#107FA4`, white text | Same | Negotiation chips |
+| Small chip, Information | `#107FA4`, white text | Same | Negotiation chips, and a bill's Unpaid chip |
 | Small chip, Alert | `#D23E62`, white text | Same | Late, Overdue and Lost chips, the connection message |
 | Late tint | `#FDECF1` | `#4B2436` | Late cards |
 | Archived chip | `#CDD8DB` Sea Mist, ink text | `#3B5862`, ink text | The Archived chip on products |
@@ -82,7 +82,7 @@ Within a mode, a stage keeps its color everywhere. Negotiation and Lost chips us
 
 Stage-change entries use Cerulean, which marks them as information.
 
-Quotes, invoices and bills will show their status in chips, in these tones, agreed ahead of them so the three areas match. Each tone is already in `Chip.tsx`, so none is new, and nothing uses this table yet:
+Quotes, invoices and bills show their status in chips, in these tones, agreed ahead of them so the three areas match. Each tone is already in `Chip.tsx`, so none is new. Bills are the first to use the table, with Unpaid, Paid and Overdue ([BL8](bills.md#bills)):
 
 | Status | Chip | Used by |
 |---|---|---|
@@ -95,19 +95,34 @@ Quotes, invoices and bills will show their status in chips, in these tones, agre
 
 As with stages, each chip names its status, so its color never carries the meaning alone.
 
+The six bill categories ([BL6](bills.md#bills)) take the brand's five colors and a quiet grey. A category shows as an 8px round dot in its color before its name in ink, and as its segments on the spending chart:
+
+| Category | Color |
+|---|---|
+| Software | Sea Green `#06D6A0` |
+| Contractors | Marigold `#FFC145` |
+| Travel | Raspberry `#EF476F` |
+| Office | Cerulean `#118AB2` |
+| Marketing | Coral `#F78C6B` |
+| Other | The soft bar color: `#839DA5`, and `#6C858E` in dark mode |
+
+Sea Green and Marigold lead, as the brand has them. Coral and Raspberry change places from the brand's order, because the categories stack on the spending chart in the order of their list, and the brand's order would put Marigold against Coral, the pair the chart validator can't pass (14.5 against 15). In this order every pair of neighbors passes it in both modes: 18.4 at the least with full color vision, and 8.6 against 8 for red-green color blindness. Other takes the grey because it's what's left over, and the brand has no sixth color to give it. The grey has a dark value and the other five look the same in both modes. On a dark panel all six are at least 3:1.
+
+As with stages, these colors can't carry meaning alone: Sea Green, Marigold, Coral and the grey are all below 3:1 on a white panel. So a category's name is always beside its color, in the table, on the bill's page, in the chart's legend and in its tooltip. A category is never a filled chip, so Travel's Raspberry dot can't be taken for an Overdue chip, nor Software's Sea Green for Paid.
+
 ### Type
 
 The fonts are bundled through Fontsource, so nothing loads from outside the app's own address.
 
 | Use | Font | Size and line height | Weight |
 |---|---|---|---|
-| Page title | Instrument Sans | 28/36 | 600 |
+| Page title, and the heading of the dashboard's Money section | Instrument Sans | 28/36 | 600 |
 | Section heading | Instrument Sans | 16/24 | 600 |
 | Body, table text | Instrument Sans | 14/20 | 400 |
 | Label, chip | Instrument Sans | 13/18 | 600 |
 | Dashboard summary line | Instrument Serif | 22/30 | 400 |
 | Revenue won figure | JetBrains Mono | 52/60 | 500 |
-| Other headline figures, column totals, a product's price on its page | JetBrains Mono | 24/30 | 500 |
+| Other headline figures, column totals, a product's price and a bill's total on their pages, the Money section's three figures | JetBrains Mono | 24/30 | 500 |
 | Board totals | JetBrains Mono | 20/26 | 500 |
 | Card value | JetBrains Mono | 19/26 | 500 |
 | Money, counts, dates in tables | JetBrains Mono | 13/20 | 400 |
@@ -133,6 +148,8 @@ Numbers are always in JetBrains Mono, so columns of figures line up. Instrument 
 - **Bar chart:** thin bars in ink with 4px rounded tops. The current month is in the soft bar color, halfway between ink and the panel, labeled "so far".
 - **Sales funnel:** stacked segments narrowing from top to bottom, in stage colors, with 2px gaps and softly rounded corners. The top edge of each segment is as wide as the value that reached it, and the last segment tapers a little further so the shape ends in a neat spout. Each stage name sits inside its segment in the stage's text color. Its full value sits to the right in ink, joined by a dotted leader line in the line color. The percentage carried forward sits in a pill in the page color, level with the join between two stages, because it describes the step between them. Built with Recharts' `FunnelChart` and a custom `shape`.
 - **Pipeline band:** compact blocks, 76px tall, sized by value with 2px gaps. A small stage keeps a minimum width so its label still fits.
+- **Bills due timeline:** 31 columns, one for each day from today, with a block in ink for each bill in its due date's column, as tall as its total on the money axis. Blocks that stack have 2px between them, and each has softly rounded corners and is never shorter than 6px. The marks along the bottom name every seventh day, the first as Today. The blocks are one color because the chart is about when and how much, and each block's tooltip names its supplier.
+- **Spending chart:** thin bars, one for each month, stacked by category in the category colors above, Software at the bottom and Other on top, with 2px in the panel color between segments and 4px rounded tops. Its legend sits under the panel's heading, each category as its dot and its name in ink. The current month is labeled "so far" with its total.
 - **All charts:** one axis per chart, so revenue and deal count are never on the same one. Faint horizontal grid lines only, in the grid color. Direct labels on the current month only, which is usually the highest in the sample data. Text is in ink, never the series color, apart from Midnight text on the bright fills. Each chart has a hover tooltip, on the raised surface.
 - **Money on axes:** shortened with the currency, such as `$40k` and `$1.2M`.
 
@@ -146,7 +163,7 @@ Plain business English, short labels, no exclamation marks.
 
 | Where | Text |
 |---|---|
-| Buttons | Add deal, Save deal, Delete deal, Log activity, Add product, Save product, Archive, Restore |
+| Buttons | Add deal, Save deal, Delete deal, Log activity, Add product, Save product, Archive, Restore, Add bill, Save bill, Delete bill, Mark paid, Mark unpaid |
 | Menu button, for screen readers | Menu for Alex Rivera |
 | Menu | Theme. Light. Dark. System. Company settings. Sign out. |
 | Sign-in | Sign in. Email. Password. |
@@ -163,9 +180,17 @@ Plain business English, short labels, no exclamation marks.
 | No search matches | No organizations, contacts, deals or products match "harbour". |
 | Search failed | Couldn't search. Try again. |
 | More search results | See all 12 contacts |
-| Messages | Deal saved. Deal deleted. Product archived. Product restored. Settings saved. |
-| Errors | Enter a name. Choose an organization. Enter your email. Enter a price in dollars and cents, such as 49.50. Enter a rate from 0 to 100%. Clashes with the quote prefix. Neither can start with the other, ignoring capitals. |
+| Messages | Deal saved. Deal deleted. Product archived. Product restored. Settings saved. Bill saved. Bill deleted. Bill marked paid. Bill marked unpaid. |
+| Errors | Enter a name. Choose an organization. Enter your email. Enter a price in dollars and cents, such as 49.50. Enter a rate from 0 to 100%. Clashes with the quote prefix. Neither can start with the other, ignoring capitals. Choose a supplier. Enter the bill number. The due date can't be before the bill date. Choose a category. The date paid can't be in the future. |
 | Product name taken | A product with this name already exists. An archived product has this name. Restore it or choose another. |
+| Bill number taken | This supplier already has a bill with this number. |
+| Bills filter | All. Unpaid. Overdue. Paid. |
+| One supplier's bills | Bills from Lumen Stack. Show every supplier. |
+| An organization's bills | No bills yet. See all 14 bills. |
+| Money section | Money. What we owe. Overdue. Due in the next 30 days. Bills due in the next 30 days. Spending by category. |
+| Money section, beside its figures | 9 unpaid bills. 3 bills overdue. 5 bills due. No unpaid bills. None overdue. None due. |
+| Empty timeline | No bills due in the next 30 days. |
+| Empty spending chart | Spending will show here once you've added a bill. |
 | Empty table | No deals yet. Add the first one. |
 | Archived products | Show archived (2). Every product is archived. 2 archived products match. |
 | Empty funnel | Deals will show here once you've added some. |
@@ -175,8 +200,10 @@ Plain business English, short labels, no exclamation marks.
 | Failed read | Couldn't load this. |
 | Failed read, with something already showing | Couldn't refresh this, so it may be out of date. |
 | Delete dialog | Delete Harbor & Pine? Its 4 contacts and 3 deals will stay, with no organization. This can't be undone. |
+| Delete dialog, for a bill | Delete bill LS-20418 from Lumen Stack? It will leave its supplier's page and the dashboard's figures. This can't be undone. |
+| An organization with bills | This organization has 3 bills, so it can't be deleted. |
 
-Money always carries its currency, as in `$48,000`. A product's price also carries its cents, as in `$49.50` and `$1,250.00`, while deal values stay in whole dollars. Dates read `Oct 31, 2026`, and times read `Oct 31, 3:20 PM`.
+Money always carries its currency, as in `$48,000`. A product's price also carries its cents, as in `$49.50` and `$1,250.00`, and so does a bill's money, on its own pages and in the Money section, while deal values stay in whole dollars. Dates read `Oct 31, 2026`, and times read `Oct 31, 3:20 PM`.
 
 ## Design reference
 
@@ -186,7 +213,7 @@ Money always carries its currency, as in `$48,000`. A product's price also carri
 - **Mockup 3, Deal wall:** the style of the pipeline board.
 - **A top-down sales funnel** in place of Mockup 2's funnel bars, in the style common in sales CRMs.
 
-Organizations, Contacts, Deals, Products and the record pages aren't in the mockup, and follow the screens in [records.md](records.md#screens) and [products.md](products.md#screens) with the same shell, colors and type. Nor are the sign-in screen, the search results, the menu and the Company settings page, which follow their own screens in [sign-in.md](sign-in.md#sign-in-screen), [search.md](search.md#search-box-and-results), [shell.md](shell.md#shell) and [settings.md](settings.md#company-settings-page). The mockup's top bar has no Products section, search box or menu, and ends with the date. Mockups 1 to 3 stay in `docs/mockups/` as a record of the options, and aren't a reference. The figures in the mockups come from `docs/mockups/shared.js` and are examples. The app's sample data follows M1 to M6.
+Organizations, Contacts, Deals, Products, Bills and the record pages aren't in the mockup, and follow the screens in [records.md](records.md#screens), [products.md](products.md#screens) and [bills.md](bills.md#screens) with the same shell, colors and type. Nor is the dashboard's Money section, which comes below the mockup's dashboard and follows [its own screen](bills.md#money-section). Nor are the sign-in screen, the search results, the menu and the Company settings page, which follow their own screens in [sign-in.md](sign-in.md#sign-in-screen), [search.md](search.md#search-box-and-results), [shell.md](shell.md#shell) and [settings.md](settings.md#company-settings-page). The mockup's top bar has no Products or Bills section, search box or menu, and ends with the date. Mockups 1 to 3 stay in `docs/mockups/` as a record of the options, and aren't a reference. The figures in the mockups come from `docs/mockups/shared.js` and are examples. The app's sample data follows M1 to M6.
 
 The mockups show light mode only. Dark mode follows the dark values in [Color tokens](#color-tokens), and `docs/changes/dark-mode/` holds screenshots of the dashboard and the pipeline in both modes, at 1440 by 900 with the sample data.
 
