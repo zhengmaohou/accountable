@@ -15,6 +15,8 @@ export default defineConfig([
     "course/",
     "docs/",
     "community_contributions/",
+    // Another tool keeps its own files here, on computers that have it. Git ignores them.
+    ".github/modernize/",
     // Claude Code's worktrees: other checkouts of this repo, which git ignores and which run their own checks.
     ".claude/worktrees/",
   ]),

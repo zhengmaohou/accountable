@@ -1,5 +1,6 @@
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
+import type { Plugin } from "vite";
 import { defineConfig } from "vitest/config";
 
 const webPort = Number(process.env.ACCOUNTABLE_WEB_PORT ?? 5173);
@@ -7,8 +8,33 @@ const apiPort = Number(process.env.ACCOUNTABLE_API_PORT ?? 8765);
 // The tests set their own cache so they can't disturb a running copy.
 const cacheDir = process.env.ACCOUNTABLE_VITE_CACHE ?? "node_modules/.vite";
 
+/** Whether a path starts with two slashes, of either kind, as written or once its % codes are read. */
+function startsWithTwoSlashes(url: string) {
+  const written = url.split("?")[0];
+  let read = written;
+  try {
+    read = decodeURIComponent(written);
+  } catch {
+    // Not valid % codes, so nothing reads them as slashes either.
+  }
+  return [written, read].some((path) => /^[\\/]{2}/.test(path));
+}
+
+// On Windows, a path that starts with two slashes names a folder on another computer, and
+// Vite goes looking for that computer on the network. Nothing the app asks for starts that way.
+const refuseNetworkPaths: Plugin = {
+  name: "refuse-network-paths",
+  configureServer(server) {
+    server.middlewares.use((request, reply, next) => {
+      if (!startsWithTwoSlashes(request.url ?? "")) return next();
+      reply.statusCode = 400;
+      reply.end();
+    });
+  },
+};
+
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), refuseNetworkPaths],
   cacheDir,
   server: {
     host: "127.0.0.1",

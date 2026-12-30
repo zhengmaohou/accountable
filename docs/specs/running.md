@@ -41,7 +41,7 @@ Part of the [spec](../spec.md), which has the summary, the terms, the quality ru
 
 ## Running and keeping data
 
-- **C1.** `npm run dev` starts the local copy, the same on Mac, Linux and Windows. With Node and uv installed, it fetches what's missing, starts the app and prints its address. It has only been run on a Mac so far: the build avoids anything platform-specific, but Windows and Linux are unproven until someone tries them.
+- **C1.** `npm run dev` starts the local copy, the same on Mac, Linux and Windows. With Node and uv installed, it fetches what's missing, starts the app and prints its address. It was built on a Mac, and avoids anything platform-specific. The end-to-end tests start it this way, and they pass on Ubuntu Linux and on Windows too ([Testing](testing.md)).
 - **C2.** After the first run, the local copy starts and works with no internet connection. It loads nothing from outside the computer, including fonts. The shared app needs a connection for Supabase, and loads nothing else from outside its own address.
 - **C3.** Every change survives a browser refresh and a restart, in both.
 - **C4.** `npm run seed` resets the local copy to the sample data, and puts back the sample company's settings. `npm run empty` removes every record from it, products included, and leaves the company settings as they are (B12). Both show how many of each record will be lost, seed also says the company settings will be replaced with the sample company's, and both go ahead only if `yes` is typed. They leave the made-up teammates in place, so there's still someone to sign in as, and add them if they're missing, as on a database that was never started.

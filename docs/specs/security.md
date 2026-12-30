@@ -32,7 +32,7 @@ Part of the [spec](../spec.md), which has the summary, the terms, the quality ru
 ### Addresses
 
 - The backend's trusted host check accepts only `localhost` and `127.0.0.1`, plus the shared app's `onrender.com` address when Render runs it. No cross-origin access is allowed. Tokens travel in a header, never a cookie, so another website in the same browser can't make a request that counts as signed in.
-- In the local copy, the backend and Vite listen on the local machine only. Vite's CORS support is off, since by default it trusts pages on other local ports, and it serves only `frontend/` and the packages, since by default it serves the whole repo, database included.
+- In the local copy, the backend and Vite listen on the local machine only. Vite's CORS support is off, since by default it trusts pages on other local ports, and it serves only `frontend/` and the packages, since by default it serves the whole repo, database included. It refuses, with a 400, any path that starts with two slashes, forward or back, as written or as `%` codes. On Windows such a path names a folder on another computer, and Vite would go looking for that computer on the network.
 - `npm start` listens on the local machine only, like the local copy. Render serves the shared app over HTTPS.
 - The built app serves only the files in `frontend/dist`, so no address can reach the code, `.env` or anything else in the repo.
 

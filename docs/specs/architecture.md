@@ -43,6 +43,7 @@ render.yaml                       the shared app's Render web service, with no s
 docs/INDEPENDENT_REVIEW.md        independent review of multi-user against week1day5-end, including code quality findings
 playwright.config.ts
 eslint.config.js, .prettierrc.json, .prettierignore, .gitleaks.toml   settings for npm run check
+.gitattributes                    Unix line endings in every checkout, so the checks read the same files on Windows
 lefthook.yml                      the git pre-commit hook
 .github/workflows/ci.yml          CI: gitleaks, then npm run check:quick, on every push
 .claude/settings.json             the coding agent's permissions and hooks

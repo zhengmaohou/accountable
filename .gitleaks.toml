@@ -1,8 +1,13 @@
-# gitleaks' own rules, plus the one place a key is allowed: .env is gitignored,
-# and it's where this computer's own keys belong.
+# gitleaks' own rules, plus two places git ignores: .env, where this computer's own
+# keys belong, and .venv, the Python packages uv installs. On Windows gitleaks reads
+# those packages and reports look-alikes in them.
 [extend]
 useDefault = true
 
 [[allowlists]]
 description = "The local .env file, which git ignores"
 paths = ['''(^|/)\.env$''']
+
+[[allowlists]]
+description = "The Python packages uv installs, which git ignores"
+paths = ['''(^|/)\.venv/''']

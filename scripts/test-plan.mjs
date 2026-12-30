@@ -16,6 +16,11 @@ const WORKERS_PER_CORE = 0.6;
 // Each worker adds about 1GB, and the machine needs room for everything else it's doing.
 const GB_PER_WORKER = 1;
 const GB_SET_ASIDE = 4;
+// Windows counts the memory it has promised to programs, and once that reaches its limit a new
+// program can't start, so tests fail for no reason of their own. Measured there, a worker is
+// promised about 1GB, and about 2GB at the end of a run, when the workers each start a copy
+// of the app.
+const GB_PROMISED_PER_WORKER = 2;
 
 // Clear of npm run dev's 5173 and 8765, npm start's 8000, the ports from 5200 to 8963 that
 // tests on older branches use, and the ports macOS, Linux and Windows hand out for connections.
@@ -32,9 +37,11 @@ const FIRST_WORKER_PORT = FIRST_PORT + 1 + MAX_RUNS;
 
 /**
  * Starts from cores and memory, so a smaller machine gets fewer workers rather than failures,
- * then shares them with the other runs busy on this computer.
+ * then shares them with the other runs busy on this computer. freeGb is the memory still free
+ * to promise, on a system that refuses a program once it has none: what the other runs have
+ * left, so it isn't shared out again. A number set by hand is used as it is.
  */
-export function chooseWorkers({ cores, memoryGb, requested, otherRuns = 0 }) {
+export function chooseWorkers({ cores, memoryGb, freeGb, requested, otherRuns = 0 }) {
   if (requested) {
     const count = Number(requested);
     if (!Number.isInteger(count) || count < 1 || count > MAX_WORKERS) {
@@ -45,7 +52,8 @@ export function chooseWorkers({ cores, memoryGb, requested, otherRuns = 0 }) {
   const byCores = Math.floor(cores * WORKERS_PER_CORE);
   const byMemory = Math.floor((memoryGb - GB_SET_ASIDE) / GB_PER_WORKER);
   const forTheMachine = Math.min(byCores, byMemory, MAX_WORKERS);
-  return Math.max(1, Math.floor(forTheMachine / (otherRuns + 1)));
+  const byFreeMemory = freeGb === undefined ? Infinity : Math.floor((freeGb - GB_SET_ASIDE) / GB_PROMISED_PER_WORKER);
+  return Math.max(1, Math.min(Math.floor(forTheMachine / (otherRuns + 1)), byFreeMemory));
 }
 
 function portsFor(slot, worker) {

@@ -14,10 +14,10 @@
 
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
-import { availableParallelism, tmpdir, totalmem } from "node:os";
+import { availableParallelism, freemem, tmpdir, totalmem } from "node:os";
 import path from "node:path";
 
-import { ROOT, localEnv, setup, start, stop } from "./setup.mjs";
+import { ROOT, localEnv, runSync, setup, start, stop } from "./setup.mjs";
 import { chooseWorkers, workerPorts } from "./test-plan.mjs";
 import { readPlaywright, readPytest, readVitest, summarize } from "./test-report.mjs";
 import { joinTestRuns } from "./test-runs.mjs";
@@ -139,11 +139,30 @@ function run(layer, env, failuresOnly) {
   });
 }
 
-function chooseBrowserWorkers(otherRuns = 0) {
+/**
+ * The memory Windows can still promise to programs, in GB. It keeps count, and once nothing
+ * is left a new program can't start, whatever memory is lying unused. A Mac and Linux don't
+ * refuse a program on that count, so they have no figure here.
+ */
+function freeMemoryGb() {
+  if (process.platform !== "win32") return undefined;
+  const asked = runSync(
+    "powershell.exe",
+    ["-NoProfile", "-NonInteractive", "-Command", "(Get-CimInstance Win32_OperatingSystem).FreeVirtualMemory"],
+    { stdio: ["ignore", "pipe", "ignore"], encoding: "utf8" },
+  );
+  const kilobytes = Number(asked.stdout);
+  // The memory nothing is using is the nearest thing, if Windows won't say.
+  return asked.status === 0 && kilobytes > 0 ? kilobytes / 2 ** 20 : freemem() / 2 ** 30;
+}
+
+/** The most workers this run could have. With freeGb, as many of those as the free memory fits. */
+function chooseBrowserWorkers(otherRuns = 0, freeGb) {
   try {
     return chooseWorkers({
       cores: availableParallelism(),
       memoryGb: totalmem() / 2 ** 30,
+      freeGb,
       requested: process.env.ACCOUNTABLE_TEST_WORKERS,
       otherRuns,
     });
@@ -159,9 +178,12 @@ function plural(count, word) {
 /** The end-to-end tests, sharing the machine with any other busy runs. Playwright's own args, such as a file or -g, pick which. */
 async function runEndToEnd(thisRun, env, report, text, args = []) {
   const otherRuns = await thisRun.otherBusyRuns();
-  const workers = chooseBrowserWorkers(otherRuns);
+  const mostWorkers = chooseBrowserWorkers(otherRuns);
+  // Asked now, as they start, because what's free changes with everything else the computer is doing.
+  const workers = chooseBrowserWorkers(otherRuns, freeMemoryGb());
+  const fewer = workers < mostWorkers ? `, not ${mostWorkers}, to fit the memory that's free` : "";
   const sharing = otherRuns > 0 ? `, sharing this computer with ${plural(otherRuns, "other test run")}` : "";
-  console.log(`\nEnd-to-end tests, on ${plural(workers, "worker")}${sharing}\n`);
+  console.log(`\nEnd-to-end tests, on ${plural(workers, "worker")}${fewer}${sharing}\n`);
   const layer = browserLayer("End-to-end", "main", workers, report, text);
   const endToEnd = await run({ ...layer, args: [...layer.args, ...args] }, env);
   thisRun.stopBusy();

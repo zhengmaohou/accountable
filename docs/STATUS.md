@@ -435,6 +435,30 @@ The review's third point, that no test overlaps two saves to prove the read and 
 
 `npm run check` passes: 3,659 tests in 4m 17s, of which 2,276 backend, 1,102 frontend, 272 end-to-end and 9 speed.
 
+## Prepare: the checks on Windows
+
+Done on the `prepare` branch, first, before the shared code for quotes, invoices and bills. `main` had moved to the course's Day 2 build, where the checks had never been run on Windows. On the project owner's Windows computer, `npm run check` failed there before any change: Prettier on 85 files, ESLint, the secrets check, three unit tests and six end-to-end tests. Every intent's first criterion is that `npm run check` passes, so each of the three developers' agents would have met the same failures and made the same fixes. The fixes are the ones the owner's own Day 2 build already had, on the branch `my-week2day2`, fitted onto this code, which shares its test runs out another way. The app does what it did, apart from the one address the local copy's Vite server now refuses, below.
+
+- **Line endings:** Prettier failed 85 files, because git had checked 149 files out with Windows line endings on this computer (`core.autocrlf` is on) and Prettier expects Unix ones. `.gitattributes` now gives every checkout Unix line endings, a new worktree's included, and the 149 working copies were converted. Git lists those as modified until they're next added, though their contents are the same, so they don't go into a commit.
+- **Another tool's folder:** Prettier and ESLint read `.github/modernize/`, where another tool keeps its own files on this computer, and which git ignores here. It was all ESLint failed on. Both now leave it out.
+- **The editor's settings:** Prettier now leaves out `.vscode/` too. Opening a worktree in VS Code writes its settings there in the editor's own format, and each of today's worktrees is opened that way.
+- **Secrets in files:** gitleaks read `.venv/Lib/site-packages` and reported 7 look-alikes there. `.gitleaks.toml` now allows `.venv/`, which git ignores.
+- **The pre-commit hook's secrets step:** lefthook on Windows hands the step's script to `sh` inside double quotes of its own, so the double quotes around the script's message ended it early. The message is in single quotes now. The script was run that way here, inside double quotes, and passes. The hook itself wasn't run, because the owner makes the commits.
+- **Three unit tests assumed a Mac or Linux:** two in `frontend/src/layout.test.ts` compared paths written with forward slashes with Windows' own, and now compare them with the same slashes on every system. One in `scripts/test-plan.test.mjs` expected `/tmp/run/worker-3/test.db`, and now builds the path the way the code does.
+- **Stopping a copy of the app:** five end-to-end tests start a copy of the app of their own, four in `start.spec.ts` and one in `data.spec.ts`. They stopped it with a signal, as Ctrl+C does on a Mac. Windows has no such signal, so only the first process ended and both servers kept running, holding their ports and their temporary folder. On Windows a copy now runs in a hidden console of its own, and the test presses a real Ctrl+C in it. The five tests in `data.spec.ts` that come after the one that failed now run on Windows too, with `npm run seed` and `npm run empty` started the way Windows requires.
+- **Addresses that name another computer:** the sixth test asks Vite for `//docs/spec.md`, among other addresses. On Windows a path that starts with two slashes names a folder on another computer, and Vite went looking for it on the network, about two seconds a time, so the test ran out of its 30 seconds. The Vite server now refuses any path that starts with two slashes, forward or back, as written or as `%` codes, with a 400. This is the one change to the app: [Security](specs/security.md) has the rule, and `e2e/security.spec.ts` has a new test for it.
+- **Workers that fit the memory:** Windows counts the memory it has promised to programs, and once that reaches its limit a new program can't start, so a test that starts one fails for no reason of its own. On Windows the end-to-end tests now also fit their workers to the memory still free to promise when they start, 2GB a worker after 4GB set aside, and the line above them says so. On this computer, with 22 cores, that was 10 workers in place of 13, with 25GB free.
+
+Left as they are, each for a reason:
+
+- **Two runs' end-to-end tests at the same moment** each see the same free memory, so together they can still run short. The owner's Day 2 build ran them one run at a time. This branch keeps the course's way, which shares the workers out, because the next Prepare step, where test runs take turns, changes it again.
+- **The unit tests that start a Node process** have the usual 5 seconds here, where the owner's Day 2 build gave them 30 for a busy computer. None failed, so nothing was loosened. The same step will show whether they need it.
+- **Unit tests at a second or more.** Alone, `npm run check:quick` lists 11 on this computer, the slowest at 2.2 seconds, all from before this change. Each of the three intents says every unit test, old and new, runs in under a second on this computer, so each developer's agent would meet the same list. That's for the project owner to settle once, before the three start.
+
+Each fix was seen to be needed first. Before any change, `npm run check:quick` failed Prettier, ESLint, the secrets check and the three unit tests, and the three end-to-end files failed six tests, passed 25 and left ten servers running on ports from 20019, which were stopped by their process IDs. The new end-to-end test got a 200 where it expects a 400, after 1.8 seconds, before the Vite server refused such paths. The new tests of the workers got 13 where they expect 6, before the workers fitted the memory.
+
+`npm run check` passes on this Windows computer: 3,686 tests in 6m 02s, of which 2,291 backend, 1,112 frontend, 274 end-to-end and 9 speed, with nothing left running and no folder left behind. Its summary said another test run was busy beside its unit tests, most likely the quick check that ends the coding agent's turn, and listed 20 unit tests at a second or more.
+
 ## Running Accountable
 
 Accountable runs two ways:
@@ -568,13 +592,13 @@ On the free plan, the app sleeps after 15 minutes without visits, and the next v
 
 ### Not yet proven
 
-Accountable has only been used on a Mac. It's built to work the same on Windows and Linux. All its checks and tests have also passed on Ubuntu Linux, and CI runs all but the end-to-end and speed tests there on every push, but nobody has used it there yet, or tried Windows at all. Safari and Firefox may work, but only Chrome is checked.
+Accountable was built on a Mac. It's built to work the same on Windows and Linux. All its checks and tests have also passed on Ubuntu Linux, and CI runs all but the end-to-end and speed tests there on every push, but nobody has used it there yet. All of them pass on Windows too, the end-to-end and speed tests included, since [Prepare: the checks on Windows](#prepare-the-checks-on-windows). Safari and Firefox may work, but only Chrome is checked.
 
 ## Running the tests
 
-`npm run check` runs the code checks and then `npm test`. `npm test` runs the type checks and every test: backend, frontend and end-to-end. It takes about four minutes on a 10-core Mac, and ends with a short summary. It keeps going if one part fails, names what failed at the end, and exits with an error. A leftover `.only` in a test also counts as a failure, because it would quietly skip other tests. It uses its own temporary databases, so it never touches your data.
+`npm run check` runs the code checks and then `npm test`. `npm test` runs the type checks and every test: backend, frontend and end-to-end. It takes about four minutes on a 10-core Mac, and about six on the 22-core Windows computer it was checked on, and ends with a short summary. It keeps going if one part fails, names what failed at the end, and exits with an error. A leftover `.only` in a test also counts as a failure, because it would quietly skip other tests. It uses its own temporary databases, so it never touches your data.
 
-The end-to-end tests run side by side, using a number of workers chosen from your computer's cores and memory, so a smaller computer runs fewer at once and takes longer. To set the number yourself, for example while the computer is busy, run `ACCOUNTABLE_TEST_WORKERS=2 npm test`. The speed tests always run last and alone, so their timings are fair.
+The end-to-end tests run side by side, using a number of workers chosen from your computer's cores and memory, so a smaller computer runs fewer at once and takes longer. On Windows the number also fits the memory that's free when they start, and the line above the tests says when that's fewer. To set the number yourself, for example while the computer is busy, run `ACCOUNTABLE_TEST_WORKERS=2 npm test`. The speed tests always run last and alone, so their timings are fair.
 
 You can run the tests in several worktrees at once, with nothing to set. Each run uses ports no other run is using, the runs share the workers between them, and each run's speed tests wait until the others have finished their checks and end-to-end tests, printing a line while they wait. So two runs together take longer than one, but both get a fair result.
 

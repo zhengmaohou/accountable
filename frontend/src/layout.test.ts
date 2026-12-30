@@ -17,6 +17,11 @@ function code(folder: string) {
   return filesIn(path.join(SOURCE, folder)).filter((file) => /\.tsx?$/.test(file) && !/\.test\.tsx?$/.test(file));
 }
 
+/** A file's path from src/, with the same slashes on every system. */
+function named(file: string) {
+  return path.relative(SOURCE, file).split(path.sep).join("/");
+}
+
 // Each business area's folder, found by its queries, so a later area is held to the rules too.
 const AREAS = readdirSync(SOURCE).filter((name) => existsSync(path.join(SOURCE, name, "queries.ts")));
 
@@ -27,7 +32,7 @@ describe("the layout rules", () => {
 
   it.each(AREAS)("let only App.tsx name %s/, so components/, lib/ and every other area never import it", (area) => {
     const naming = code(".")
-      .map((file) => path.relative(SOURCE, file))
+      .map(named)
       .filter((file) => !file.startsWith(`${area}/`) && !path.basename(file).startsWith("test-"))
       .filter((file) => new RegExp(`from "[^"]*/${area}/`).test(readFileSync(path.join(SOURCE, file), "utf8")));
     expect(naming).toEqual(["App.tsx"]);
@@ -37,7 +42,7 @@ describe("the layout rules", () => {
 describe("the company settings", () => {
   it("are named only by App.tsx among the top-level files, components/ and lib/, which every area shares", () => {
     const shared = code(".")
-      .map((file) => path.relative(SOURCE, file))
+      .map(named)
       .filter((file) => !file.includes("/") || file.startsWith("components/") || file.startsWith("lib/"))
       .filter((file) => !path.basename(file).startsWith("test-"));
     expect(shared).toContain("components/UserMenu.tsx"); // The check is looking in the right place.
@@ -53,7 +58,7 @@ describe("talking to the backend", () => {
     const callers = filesIn(SOURCE)
       .filter((file) => /\.tsx?$/.test(file) && !/\.test\.tsx?$/.test(file) && !file.endsWith("test-utils.tsx"))
       .filter((file) => /\bfetch\(/.test(readFileSync(file, "utf8")))
-      .map((file) => path.relative(SOURCE, file));
+      .map(named);
     expect(callers).toEqual(["lib/api.ts"]);
   });
 });
