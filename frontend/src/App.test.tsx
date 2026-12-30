@@ -1,7 +1,7 @@
 import { act, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { App } from "./App";
+import { App, SECTIONS } from "./App";
 import { THEME_KEY } from "./lib/theme";
 import { META, mockApi, startSignedIn, user, type Call } from "./test-utils";
 
@@ -122,7 +122,7 @@ describe("the app, signed out", () => {
 
     expect((await heading()).textContent).toBe("Deals");
     expect(window.location.pathname).toBe("/deals");
-    expect(topBar().getAllByRole("link")).toHaveLength(6);
+    expect(topBar().getAllByRole("link")).toHaveLength(SECTIONS.length);
   });
 });
 
@@ -133,10 +133,35 @@ describe("the app, signed in", () => {
     visit("/");
     render(<App />);
     expect((await heading()).textContent).toBe("Dashboard");
-    expect(topBar().getAllByRole("link")).toHaveLength(6);
+    expect(topBar().getAllByRole("link")).toHaveLength(SECTIONS.length);
     const bar = within(screen.getByRole("banner"));
     expect(bar.getByLabelText(SEARCH_BOX)).toBeTruthy();
     expect(await bar.findByRole("button", { name: "Menu for Alex Rivera" })).toBeTruthy();
+  });
+
+  it("links the top bar to the six sections, in order, Products last", async () => {
+    visit("/");
+    render(<App />);
+    await heading();
+    const links = topBar().getAllByRole("link");
+    expect(links.map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
+      ["Dashboard", "/"],
+      ["Organizations", "/organizations"],
+      ["Contacts", "/contacts"],
+      ["Deals", "/deals"],
+      ["Pipeline", "/pipeline"],
+      ["Products", "/products"],
+    ]);
+  });
+
+  it("gives every section an icon of the same size, hidden from screen readers", async () => {
+    visit("/");
+    render(<App />);
+    await heading();
+    for (const link of topBar().getAllByRole("link")) {
+      const icon = link.querySelector("svg")!;
+      expect([icon.getAttribute("width"), icon.getAttribute("aria-hidden")], link.textContent!).toEqual(["17", "true"]);
+    }
   });
 
   it.each([
@@ -176,7 +201,7 @@ describe("the app, signed in", () => {
     render(<App />);
     visit("/no/such/page");
     expect((await heading()).textContent).toBe("This page no longer exists");
-    expect(topBar().getAllByRole("link")).toHaveLength(6);
+    expect(topBar().getAllByRole("link")).toHaveLength(SECTIONS.length);
 
     await user().click(screen.getByRole("link", { name: "Back to Dashboard" }));
 
@@ -190,7 +215,7 @@ describe("the app, signed in", () => {
     visit("/settings");
     expect((await heading()).textContent).toBe("Company settings");
     expect(window.location.pathname).toBe("/settings");
-    expect(topBar().getAllByRole("link")).toHaveLength(6);
+    expect(topBar().getAllByRole("link")).toHaveLength(SECTIONS.length);
     expect(topBar().queryByRole("link", { current: "page" })).toBeNull();
     expect(await screen.findByLabelText("Company name")).toBeTruthy();
   });

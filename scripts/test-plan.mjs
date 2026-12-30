@@ -7,8 +7,11 @@ export const READY = "All test servers are up.";
 
 export const MAX_WORKERS = 64;
 
-/** The most runs of npm test, npm run check and check:quick this computer can have going at once, such as one in each worktree. */
+/** The most runs of npm test, npm run check and check:quick this computer can have at once, going or waiting, such as one in each worktree. */
 export const MAX_RUNS = 16;
+
+/** The most runs that go at once. The rest wait their turn, because three at once overload a 10-core Mac and its tests time out. */
+export const TURNS = 2;
 
 // Measured on 10 cores: the time stops falling at 6 workers, and 8 to 12 are slower,
 // because each worker is a browser, a backend and a Vite server.
@@ -16,25 +19,39 @@ const WORKERS_PER_CORE = 0.6;
 // Each worker adds about 1GB, and the machine needs room for everything else it's doing.
 const GB_PER_WORKER = 1;
 const GB_SET_ASIDE = 4;
+// Windows counts the memory it has promised to programs, and once that reaches its limit a new
+// program can't start, so tests fail for no reason of their own. Measured there, a worker is
+// promised about 1GB, and about 2GB at the end of a run, when the workers each start a copy
+// of the app.
+const GB_PROMISED_PER_WORKER = 2;
 
 // Clear of npm run dev's 5173 and 8765, npm start's 8000, the ports from 5200 to 8963 that
 // tests on older branches use, and the ports macOS, Linux and Windows hand out for connections.
 const FIRST_PORT = 20000;
 const PORTS_PER_WORKER = 4;
 
-/** The ports the runs on this computer share it through: one for the speed tests' turn, then one for each run's slot. */
+const FIRST_WORKER_PORT = FIRST_PORT + 1 + MAX_RUNS;
+// After every worker's ports, so that none of the ports from before there were turns moved.
+const FIRST_TURN_PORT = FIRST_WORKER_PORT + MAX_RUNS * MAX_WORKERS * PORTS_PER_WORKER;
+
+/**
+ * The ports the runs on this computer share it through: one for the speed tests' turn, one for
+ * each run's slot, one for each turn to go, and one for the end-to-end tests' turn.
+ */
 export const RUN_PORTS = {
   speedTurn: FIRST_PORT,
   slots: Array.from({ length: MAX_RUNS }, (_, slot) => FIRST_PORT + 1 + slot),
+  turns: Array.from({ length: TURNS }, (_, turn) => FIRST_TURN_PORT + turn),
+  endToEndTurn: FIRST_TURN_PORT + TURNS,
 };
-
-const FIRST_WORKER_PORT = FIRST_PORT + 1 + MAX_RUNS;
 
 /**
  * Starts from cores and memory, so a smaller machine gets fewer workers rather than failures,
- * then shares them with the other runs busy on this computer.
+ * then shares them with the other runs busy on this computer. freeGb is the memory still free
+ * to promise, on a system that refuses a program once it has none: what the other runs have
+ * left, so it isn't shared out again. A number set by hand is used as it is.
  */
-export function chooseWorkers({ cores, memoryGb, requested, otherRuns = 0 }) {
+export function chooseWorkers({ cores, memoryGb, freeGb, requested, otherRuns = 0 }) {
   if (requested) {
     const count = Number(requested);
     if (!Number.isInteger(count) || count < 1 || count > MAX_WORKERS) {
@@ -45,7 +62,8 @@ export function chooseWorkers({ cores, memoryGb, requested, otherRuns = 0 }) {
   const byCores = Math.floor(cores * WORKERS_PER_CORE);
   const byMemory = Math.floor((memoryGb - GB_SET_ASIDE) / GB_PER_WORKER);
   const forTheMachine = Math.min(byCores, byMemory, MAX_WORKERS);
-  return Math.max(1, Math.floor(forTheMachine / (otherRuns + 1)));
+  const byFreeMemory = freeGb === undefined ? Infinity : Math.floor((freeGb - GB_SET_ASIDE) / GB_PROMISED_PER_WORKER);
+  return Math.max(1, Math.min(Math.floor(forTheMachine / (otherRuns + 1)), byFreeMemory));
 }
 
 function portsFor(slot, worker) {

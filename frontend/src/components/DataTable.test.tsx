@@ -65,11 +65,15 @@ function show(rows: Row[] | undefined, address = "/", extra = {}) {
   return handlers;
 }
 
+// Read straight from the page. Asking for each of a page's 50 rows and its cells by role
+// takes most of a second, and the table's markup is rows of cells either way.
 function names() {
-  return screen
-    .getAllByRole("row")
-    .slice(1)
-    .map((row) => within(row).getAllByRole("cell")[0].textContent);
+  return [...document.querySelectorAll("tbody tr")].map((row) => row.querySelector("td")?.textContent);
+}
+
+/** A button by the words on it. Asking for one by role, among the hundred on a full page of rows, takes as long. */
+function button(words: string) {
+  return screen.getByText(words, { selector: "button" });
 }
 
 function address() {
@@ -77,7 +81,8 @@ function address() {
 }
 
 async function sortBy(header: string) {
-  await user().click(screen.getByRole("button", { name: header }));
+  // Looked for among the headings alone, not the buttons on every row.
+  await user().click(within(document.querySelector("thead")!).getByRole("button", { name: header }));
 }
 
 describe("search", () => {
@@ -178,10 +183,10 @@ describe("paging", () => {
 
   it("moves between pages", async () => {
     show(many(120));
-    await user().click(screen.getByRole("button", { name: "Next" }));
+    await user().click(button("Next"));
     expect(names()[0]).toBe("Row 051");
     expect(address()).toBe("?page=2");
-    await user().click(screen.getByRole("button", { name: "Previous" }));
+    await user().click(button("Previous"));
     expect(names()[0]).toBe("Row 001");
     expect(address()).toBe("");
   });

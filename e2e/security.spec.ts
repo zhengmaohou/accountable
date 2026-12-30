@@ -286,6 +286,25 @@ test("files outside the frontend aren't served, however the address is written",
   }
 });
 
+// On Windows, a path that starts with two slashes, of either kind, names a folder on another
+// computer, and Vite would go looking for that computer on the network.
+const NETWORK_PATHS = [
+  "//elsewhere/share/file.js",
+  "/\\elsewhere/share/file.js",
+  "\\\\elsewhere\\share\\file.js",
+  "/%5Celsewhere/share/file.js",
+  "/%5C%5Celsewhere/share/file.js",
+  "/%2F%2Felsewhere/share/file.js",
+];
+
+test("a path that names another computer is refused before anything looks for it", async () => {
+  for (const target of NETWORK_PATHS) {
+    for (const suffix of ["", "?import"]) {
+      expect((await send(stack.webPort, `${target}${suffix}`)).status, `${target}${suffix}`).toBe(400);
+    }
+  }
+});
+
 test("a database file is never served, here or in the real data folder", async () => {
   const databases = [
     `/@fs${stack.database}`,

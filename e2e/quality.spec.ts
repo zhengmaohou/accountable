@@ -1,11 +1,21 @@
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
 
 import { expect, test } from "./fixtures";
-import { SIGNED_IN, addActivity, addLinkedDeal, card, column, dropAtEnd, isoDay, resetToSampleData } from "./helpers";
+import {
+  SECTIONS as TOP_BAR,
+  SIGNED_IN,
+  addActivity,
+  addLinkedDeal,
+  card,
+  column,
+  dropAtEnd,
+  isoDay,
+  resetToSampleData,
+} from "./helpers";
 
 test.beforeAll(resetToSampleData);
 
-const SECTIONS = ["/", "/organizations", "/contacts", "/deals", "/pipeline", "/products"];
+const SECTIONS = TOP_BAR.map(({ path }) => path);
 const SIZES = [
   { width: 1280, height: 720 },
   { width: 1440, height: 900 },
@@ -43,6 +53,19 @@ for (const size of SIZES) {
     expect(await sidewaysOverflow(page), "/settings").toBeLessThanOrEqual(0);
   });
 }
+
+test("the top bar's sections show their icons from 1536px wide, and only their labels below", async ({ page }) => {
+  await page.setViewportSize({ width: 1536, height: 900 });
+  await page.goto("/");
+  const links = page.getByRole("navigation", { name: "Sections" }).getByRole("link");
+  await expect(links).toHaveCount(SECTIONS.length);
+  for (const link of await links.all()) await expect(link.locator("svg")).toBeVisible();
+
+  for (const width of [1535, 1440, 1280]) {
+    await page.setViewportSize({ width, height: 720 });
+    for (const link of await links.all()) await expect(link.locator("svg"), `${width}px`).toBeHidden();
+  }
+});
 
 test("a walk through every screen and main action logs no console errors", async ({ page, request }) => {
   const { deal, contact, organization } = await addLinkedDeal(request, "Walked");
@@ -173,9 +196,10 @@ test("the top bar stays on one line at 1280 by 720, even with the widest date", 
   await expect(bar.getByRole("button", { name: `Menu for ${SIGNED_IN.name}` })).toBeVisible();
 
   expect((await bar.boundingBox())!.height).toBe(56);
-  expect(await linesOf(bar.getByRole("navigation", { name: "Sections" }).getByRole("link"))).toEqual([
-    1, 1, 1, 1, 1, 1,
-  ]);
+  // One line for each section's link, however many sections there are.
+  expect(await linesOf(bar.getByRole("navigation", { name: "Sections" }).getByRole("link"))).toEqual(
+    SECTIONS.map(() => 1),
+  );
   const date = bar.getByText("Nov 30, 2026");
   expect(await linesOf(date)).toEqual([1]);
   for (const part of [

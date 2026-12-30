@@ -435,6 +435,111 @@ The review's third point, that no test overlaps two saves to prove the read and 
 
 `npm run check` passes: 3,659 tests in 4m 17s, of which 2,276 backend, 1,102 frontend, 272 end-to-end and 9 speed.
 
+## Prepare: the checks on Windows
+
+Done on the `prepare` branch, first, before the shared code for quotes, invoices and bills. `main` had moved to the course's Day 2 build, where the checks had never been run on Windows. On the project owner's Windows computer, `npm run check` failed there before any change: Prettier on 85 files, ESLint, the secrets check, three unit tests and six end-to-end tests. Every intent's first criterion is that `npm run check` passes, so each of the three developers' agents would have met the same failures and made the same fixes. The fixes are the ones the owner's own Day 2 build already had, on the branch `my-week2day2`, fitted onto this code, which shares its test runs out another way. The app does what it did, apart from the one address the local copy's Vite server now refuses, below.
+
+- **Line endings:** Prettier failed 85 files, because git had checked 149 files out with Windows line endings on this computer (`core.autocrlf` is on) and Prettier expects Unix ones. `.gitattributes` now gives every checkout Unix line endings, a new worktree's included, and the 149 working copies were converted. Git lists those as modified until they're next added, though their contents are the same, so they don't go into a commit.
+- **Another tool's folder:** Prettier and ESLint read `.github/modernize/`, where another tool keeps its own files on this computer, and which git ignores here. It was all ESLint failed on. Both now leave it out.
+- **The editor's settings:** Prettier now leaves out `.vscode/` too. Opening a worktree in VS Code writes its settings there in the editor's own format, and each of today's worktrees is opened that way.
+- **Secrets in files:** gitleaks read `.venv/Lib/site-packages` and reported 7 look-alikes there. `.gitleaks.toml` now allows `.venv/`, which git ignores.
+- **The pre-commit hook's secrets step:** lefthook on Windows hands the step's script to `sh` inside double quotes of its own, so the double quotes around the script's message ended it early. The message is in single quotes now. The script was run that way here, inside double quotes, and passes. The hook itself wasn't run, because the owner makes the commits.
+- **Three unit tests assumed a Mac or Linux:** two in `frontend/src/layout.test.ts` compared paths written with forward slashes with Windows' own, and now compare them with the same slashes on every system. One in `scripts/test-plan.test.mjs` expected `/tmp/run/worker-3/test.db`, and now builds the path the way the code does.
+- **Stopping a copy of the app:** five end-to-end tests start a copy of the app of their own, four in `start.spec.ts` and one in `data.spec.ts`. They stopped it with a signal, as Ctrl+C does on a Mac. Windows has no such signal, so only the first process ended and both servers kept running, holding their ports and their temporary folder. On Windows a copy now runs in a hidden console of its own, and the test presses a real Ctrl+C in it. The five tests in `data.spec.ts` that come after the one that failed now run on Windows too, with `npm run seed` and `npm run empty` started the way Windows requires.
+- **Addresses that name another computer:** the sixth test asks Vite for `//docs/spec.md`, among other addresses. On Windows a path that starts with two slashes names a folder on another computer, and Vite went looking for it on the network, about two seconds a time, so the test ran out of its 30 seconds. The Vite server now refuses any path that starts with two slashes, forward or back, as written or as `%` codes, with a 400. This is the one change to the app: [Security](specs/security.md) has the rule, and `e2e/security.spec.ts` has a new test for it.
+- **Workers that fit the memory:** Windows counts the memory it has promised to programs, and once that reaches its limit a new program can't start, so a test that starts one fails for no reason of its own. On Windows the end-to-end tests now also fit their workers to the memory still free to promise when they start, 2GB a worker after 4GB set aside, and the line above them says so. On this computer, with 22 cores, that was 10 workers in place of 13, with 25GB free.
+
+Left as they are, each for a reason:
+
+- **Two runs' end-to-end tests at the same moment** each see the same free memory, so together they can still run short. The owner's Day 2 build ran them one run at a time. This branch keeps the course's way, which shares the workers out, because the next Prepare step, where test runs take turns, changes it again. It did: on Windows one run's end-to-end tests now go at a time, in [Prepare: test runs take turns](#prepare-test-runs-take-turns).
+- **The unit tests that start a Node process** have the usual 5 seconds here, where the owner's Day 2 build gave them 30 for a busy computer. None failed, so nothing was loosened. The same step will show whether they need it. It showed they do, and they have 30 now.
+- **Unit tests at a second or more.** Alone, `npm run check:quick` lists 11 on this computer, the slowest at 2.2 seconds, all from before this change. Each of the three intents says every unit test, old and new, runs in under a second on this computer, so each developer's agent would meet the same list. The owner settled it in the next step: [Prepare: shared code for quotes, invoices and bills](#prepare-shared-code-for-quotes-invoices-and-bills) quickens them once.
+
+Each fix was seen to be needed first. Before any change, `npm run check:quick` failed Prettier, ESLint, the secrets check and the three unit tests, and the three end-to-end files failed six tests, passed 25 and left ten servers running on ports from 20019, which were stopped by their process IDs. The new end-to-end test got a 200 where it expects a 400, after 1.8 seconds, before the Vite server refused such paths. The new tests of the workers got 13 where they expect 6, before the workers fitted the memory.
+
+`npm run check` passes on this Windows computer: 3,686 tests in 6m 02s, of which 2,291 backend, 1,112 frontend, 274 end-to-end and 9 speed, with nothing left running and no folder left behind. Its summary said another test run was busy beside its unit tests, most likely the quick check that ends the coding agent's turn, and listed 20 unit tests at a second or more.
+
+## Prepare: shared code for quotes, invoices and bills
+
+Done on the `prepare` branch, after the Windows fixes above, before three developers build quotes, invoices and bills side by side. It makes once what two or more of them would each have made or changed in shared code. Most of it is the course's own Prepare commit, `c96044e` on `week2day3-intents`, which was made on this same code and makes the choices the project owner agreed here. It was applied to this branch, read through, fitted to Windows and added to. The PDFs and the dashboard's Money section stay with the features, to be brought together after the merges. Only what lets each feature add its part without changing the same shared files is here. The app does what it did, apart from the top bar below 1536px wide, which the owner agreed.
+
+From the course's commit:
+
+- **Imports between areas go one way:** a later area may import the CRM's and the products' tables and the CRM's stage rules on the backend, and their `queries.ts` and the CRM's `deals.ts` on the frontend, and any area may import `company/`. The CRM and products never import a later area, and later areas never import each other. `test_layout.py` reads imports with `ast`, so it can tell `crm.tables` from `crm.routers`.
+- **One list of areas in `main.py`:** each area's routers, field messages, search kinds and holds, so a later area joins with one entry. A field error gets the messages of the area its route starts with, and `test_layout.py` checks no two areas' routes start with the same word. Routes outside any area, such as `/api/search`, now get no area's messages, where they used to get the CRM's. None of their fields is one the CRM's messages name, so every message is the same.
+- **Held records (D4):** an area says which of its columns hold a deal or an organization, as a `Hold` in `holds.py`. The CRM's delete routes refuse a held record with a 409, and list what holds it in `delete-impact`'s new `held_by`, always empty for now. Its dialog then says what holds it and offers only Close.
+- **Panels and sections (R7, H10):** `App.tsx` hands the deal and organization pages the panels later areas add, and the dashboard the sections, each list empty for now. None of the Money section is built.
+- **The top bar (N1):** `App.tsx` gives the shell its sections. Below 1536px wide the links drop their icons and have 8px either side rather than 12px, so nine fit at every width from 1280px.
+- **Quote and invoice numbers (B15):** `number_counters`, from migration `0006`, and `take_number` in `company/documents.py`, with `current_settings` for the details and tax. `npm run seed`, `npm run empty` and the clearing steps start each count again at 1.
+- **Sums (B16, B17):** `company/tax.py` and `company/tax.ts`, with `shared/totals-cases.json`. Quantities are whole numbers from 1 to a million, and a subtotal is at most $1 trillion.
+- **Seed and empty:** the wipe takes every table but the people's and the settings' from the metadata, each before the tables it points at, so a later area's tables are wiped without anyone listing them. Each area's `tables.py` gives the records the message counts, as `RECORDS`.
+- **Downloads:** `download()` in `lib/api.ts`, with the token in its header. Nothing downloads a file yet, and no PDF is made.
+- **Charts:** `ChartTooltip`, `useSize`, the axes' text and `niceTop` moved to `components/charts/`, and the 12 months to `months.py`.
+- **Status chips:** `visual-design.md` agrees each document status's chip, all from tones `Chip.tsx` already has.
+
+Added here, because all three features would each have met them:
+
+- **No list of areas or count of sections to keep in step.** The two layout tests check that the first areas are found, not the exact list, so a new area edits neither. The tests that counted six sections, in `App.test.tsx`, `quality.spec.ts`, `settings.spec.ts`, `start.spec.ts` and `menu.spec.ts`, now take the sections from `SECTIONS` in `App.tsx` or in `e2e/helpers.ts`. Two branches that each changed a 6 to a 7 would have merged cleanly and both been wrong.
+- **Saves with nothing to send.** The backend refuses a POST or PATCH that doesn't say it's JSON, with a 415, and `api()` only said so when it had a body. A button that only marks a record, such as Mark sent or Issue, would have failed in the browser while the backend's tests, which always send a body, passed. `api()` now says so on every POST and PATCH.
+- **A box for dollars and cents:** `components/MoneyInput.tsx`, taken out of the product form, which uses it.
+- **Text limits:** the 200 and 10,000 characters moved from `crm/schemas.py`, which a later area may not import, to `api.py`.
+- **Months in sample data:** `add_months` moved from `crm/sample_data.py` to `sample.py`.
+- **Requirement ids:** `docs/spec.md` gives quotes QT, invoices IN and bills BL, since Q and B are taken.
+- **Unit tests under a second:** every intent says every unit test, old and new, runs in under a second on this computer, and `npm run check:quick` listed 11 old ones over it. The table and form tests that topped the list now read rows straight from the page, find a button by its words, and put a box's text in at once with `fill` in `test-utils.tsx`. The list is down to four kinds that can't get there as they are, named in `docs/specs/testing.md`, and `AGENTS.md` says they aren't a change's to quicken. The fourth, the test in `test_products.py` that goes through every Unicode character, was the agent's call to leave: working the keys out all at once was tried and was slower.
+
+Fitted to Windows: the frontend layout test compares paths with the same slashes on every system, as its older checks do since the fixes above.
+
+Checked here, on this Windows computer:
+
+- **The top bar,** in headless Chrome with three links added in the page for Quotes, Invoices and Bills, and the widest date, Nov 30, 2026. At 1280 nine sit on one line with 44px to spare and no scrollbar, which is the course's 29px with a 15px scrollbar. At 1440 they have 204px, at 1535 299px, and at 1536, with their icons, 12px. Nothing runs over at any of them.
+- **The layout rules,** with a made-up later area on each side. The backend's test let it import `crm.tables` and `crm.rules` and failed it for `crm.routers`. The frontend's let it import `crm/queries.ts` and `crm/deals.ts` and failed it for `crm/StageChip.tsx`. Both still found the first areas with the made-up one there.
+- **Each test added here was seen to fail first:** a POST and a PATCH with nothing to send had no content type, `MoneyInput` didn't exist, and `sample.py` had no `add_months`.
+
+Not checked here:
+
+- **Postgres.** The course's commit says its migration was run on a throwaway Postgres 16. Here only the tests ran, which write the migrations out for Postgres without a database.
+- **The course's own tests against broken code.** They were run and pass, but weren't each seen to fail again here.
+
+For the three developers:
+
+- **Migrations:** each feature's migration will be the next after `0006`, so the second and third to merge renumber theirs, which `test_the_migrations_have_one_head` makes sure of.
+- **`0006` adds `number_counters`, with no rows,** to any database the app next starts on, the local copy's and the team's included.
+
+`npm run check` passes on this Windows computer: 3,839 tests in 5m 34s, of which 2,376 backend, 1,179 frontend, 275 end-to-end and 9 speed, with nothing left running. Its list of unit tests at a second or more had five, all of the four known kinds.
+
+## Prepare: test runs take turns
+
+Done on the `prepare` branch, so that three or four agents, each in its own worktree, can each run `npm run check` or `npm run check:quick` when they finish a piece of work. Until now every run started its checks straight away, waiting only for another run's speed tests. As with the shared code above, the start was the course's own commit for this step, `0c84867` on `week2day3-intents`, applied to this branch and merged by hand where the Windows fixes had changed the same lines. Two things were added for this Windows computer, and it was proved here, in three worktrees.
+
+From the course's commit:
+
+- **Two turns:** a run waits for a turn before its checks and holds it through its end-to-end tests, by listening on the turn's port, 24113 or 24114. They come after every worker's ports, so no port from before moved. `TURNS` in `scripts/test-plan.mjs` is 2.
+- **A queue:** each waiting run says on its slot's port when it started waiting, and tries for a turn only when fewer runs are ahead of it than turns are free. So runs go first come, first served, whatever their slots, and the port settles two tries at the same moment.
+- **Speed tests first:** a run that has finished its end-to-end tests says so on its slot's port, then gives back its turn. Waiting runs don't take it until every run at that stage has had its speed tests, so the speed tests still run with no other run busy.
+- **Saying so:** a waiting run prints why, such as "Waiting for a turn. 2 test runs at a time can go on this computer, and this one is next.", once the reason has lasted two looks, and how long it waited once its turn comes.
+- **The Stop hook** has 30 minutes rather than Claude Code's default of 10, in `.claude/settings.json`, because its `npm run check:quick` can wait behind two runs of `npm run check`.
+- **`AGENTS.md`** says to let a waiting run wait, and to start `npm run check` in the background or with the longest timeout a shell tool allows.
+
+Added for Windows:
+
+- **One run's end-to-end tests at a time.** The course's two runs do their end-to-end tests side by side, on half the workers each. On Windows the workers are fitted to the memory still free to promise, and two runs reaching that point at the same moment would each count on the same memory. That was seen on this computer on the owner's Day 2 build, where two runs' end-to-end tests together left under half a gigabyte and tests failed. It wasn't tried again here. So on Windows a run takes the end-to-end tests' turn first, by listening on port 24115, and the other prints "Waiting for the end-to-end tests of another test run on this computer." A run waiting for it stays busy, so another run's speed tests wait for it. A Mac and Linux don't take this turn, so nothing changes there.
+- **30 seconds for the five unit tests that start a Node process,** in `scripts/agent-hooks.test.mjs`. In the first trial below, the two runs that started together each failed the same two of them, timed out at the usual 5 seconds after 5.1 to 7.9. The owner's Day 2 build had given them 30 for this reason, and the Windows fixes above left that out until one failed.
+
+Proved by starting `npm run check` in three new worktrees in `.claude/worktrees/` at the same moment, on this computer, with 22 cores and 32GB. Each line of their output was stamped with its time, and a script looked every two seconds or so, 411 times, at what each run said on its slot's port, which turns were held and how much memory Windows could still promise. It never saw more than two runs busy or more than two turns held. All three passed every test, 3,849 each:
+
+- **The first two** took the turns at once and did their checks side by side. One reached its end-to-end tests at 2m 49s and ran them on 6 workers, sharing the computer with the other's checks. The other waited for them, then ran its own on 9 workers, "not 13, to fit the memory that's free". They passed in 9m 37s and 10m 12s, and their speed tests went one after the other, each once no other run was busy.
+- **The third** printed "Waiting for a turn. 2 test runs at a time can go on this computer, and this one is next.", then "Waiting for the speed tests of another test run on this computer." once the first two reached theirs. It got a turn after 10m 12s, had 9 workers to itself, and passed in 16m 32s, of which 6m 20s was its own work.
+- **The speed figures** were steady: the dashboard's data in 22 to 26ms, the top bar's search in 201 to 210ms, and the worst task in each drag at a median of 94 to 147ms, against a limit of 250. A run alone, before this change, gave 100.
+- **Memory** free to promise never fell below 8.4GB. Nothing was left running, no folder was left behind, and the worktrees were removed after.
+
+The first trial, before the 30 seconds, took turns the same way, and its third run passed after waiting 11m 09s. Its first two runs failed only those two unit tests.
+
+The tests for the end-to-end tests' turn were seen to fail first, with no such turn, and three of the four again with the turn broken so that a run goes ahead without waiting, on a copy of `test-runs.mjs` put back after. Several of the turn tests rely on timing, so the file was run 10 times here and passed each time. The course's own tests were run and pass, but weren't each broken again here.
+
+Not tried: four runs at once, though the queue is the same for any number, and a Mac or Linux, where this change is the course's own.
+
+`npm run check` passes in the main checkout: 3,849 tests in 6m 01s, of which 2,376 backend, 1,189 frontend, 275 end-to-end and 9 speed, with four unit tests at a second or more, three of the known kinds and one timeline test that isn't on the list in a quiet run.
+
 ## Running Accountable
 
 Accountable runs two ways:
@@ -538,11 +643,11 @@ The first start against an empty Supabase project builds the tables and fills th
 
 #### Clear the sample data
 
-When the team is ready to type in its own records, run this in Supabase's SQL Editor. It removes every organization, contact, deal, activity, stage change and product. It also resets the company settings, so the made-up company is gone: no company name, address, email or phone, Sales tax at 0%, payment terms of 30 days, QT- and INV- as the prefixes, and nobody shown as having changed them. It leaves the people and the tables in place. It's one transaction, so if any part fails, nothing changes.
+When the team is ready to type in its own records, run this in Supabase's SQL Editor. It removes every organization, contact, deal, activity, stage change and product, and starts the counts that number quotes and invoices again at 1. It also resets the company settings, so the made-up company is gone: no company name, address, email or phone, Sales tax at 0%, payment terms of 30 days, QT- and INV- as the prefixes, and nobody shown as having changed them. It leaves the people and the tables in place. It's one transaction, so if any part fails, nothing changes.
 
 ```sql
 begin;
-truncate table activities, stage_changes, deals, contacts, organizations, products;
+truncate table activities, stage_changes, deals, contacts, organizations, products, number_counters;
 update company_settings set
   company_name = default, address = default, email = default, phone = default,
   tax_label = default, tax_rate = default, payment_terms_days = default,
@@ -568,15 +673,15 @@ On the free plan, the app sleeps after 15 minutes without visits, and the next v
 
 ### Not yet proven
 
-Accountable has only been used on a Mac. It's built to work the same on Windows and Linux. All its checks and tests have also passed on Ubuntu Linux, and CI runs all but the end-to-end and speed tests there on every push, but nobody has used it there yet, or tried Windows at all. Safari and Firefox may work, but only Chrome is checked.
+Accountable was built on a Mac. It's built to work the same on Windows and Linux. All its checks and tests have also passed on Ubuntu Linux, and CI runs all but the end-to-end and speed tests there on every push, but nobody has used it there yet. All of them pass on Windows too, the end-to-end and speed tests included, since [Prepare: the checks on Windows](#prepare-the-checks-on-windows). Safari and Firefox may work, but only Chrome is checked.
 
 ## Running the tests
 
-`npm run check` runs the code checks and then `npm test`. `npm test` runs the type checks and every test: backend, frontend and end-to-end. It takes about four minutes on a 10-core Mac, and ends with a short summary. It keeps going if one part fails, names what failed at the end, and exits with an error. A leftover `.only` in a test also counts as a failure, because it would quietly skip other tests. It uses its own temporary databases, so it never touches your data.
+`npm run check` runs the code checks and then `npm test`. `npm test` runs the type checks and every test: backend, frontend and end-to-end. It takes about four minutes on a 10-core Mac, and about six on the 22-core Windows computer it was checked on, and ends with a short summary. It keeps going if one part fails, names what failed at the end, and exits with an error. A leftover `.only` in a test also counts as a failure, because it would quietly skip other tests. It uses its own temporary databases, so it never touches your data.
 
-The end-to-end tests run side by side, using a number of workers chosen from your computer's cores and memory, so a smaller computer runs fewer at once and takes longer. To set the number yourself, for example while the computer is busy, run `ACCOUNTABLE_TEST_WORKERS=2 npm test`. The speed tests always run last and alone, so their timings are fair.
+The end-to-end tests run side by side, using a number of workers chosen from your computer's cores and memory, so a smaller computer runs fewer at once and takes longer. On Windows the number also fits the memory that's free when they start, and the line above the tests says when that's fewer. To set the number yourself, for example while the computer is busy, run `ACCOUNTABLE_TEST_WORKERS=2 npm test`. The speed tests always run last and alone, so their timings are fair.
 
-You can run the tests in several worktrees at once, with nothing to set. Each run uses ports no other run is using, the runs share the workers between them, and each run's speed tests wait until the others have finished their checks and end-to-end tests, printing a line while they wait. So two runs together take longer than one, but both get a fair result.
+You can run the tests in several worktrees at once, with nothing to set. Each run uses ports no other run is using. No more than two go at once: the rest wait for a turn, in the order they started waiting, printing a line that says so and how many runs are ahead. The two going share the workers, and each run's speed tests wait until the others have finished their checks and end-to-end tests. On Windows, one run's end-to-end tests go at a time, and the other prints a line while it waits for them. So runs together take longer than one alone, but each gets a fair result.
 
 To run some of the end-to-end tests on their own, such as one file, use `npm run e2e -- e2e/settings.spec.ts`. Playwright's own options work after the file, such as `-g "a save"` to pick tests by name.
 

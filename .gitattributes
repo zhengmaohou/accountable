@@ -1,0 +1,2 @@
+# Unix line endings in every checkout, so Prettier and the tests read the same files on Windows as on a Mac.
+* text=auto eol=lf

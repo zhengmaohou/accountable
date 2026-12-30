@@ -6,6 +6,7 @@ import {
   COPY_API_PORT,
   COPY_URL,
   COPY_WEB_PORT,
+  SECTIONS,
   addLinkedDeal,
   chooseTeammate,
   copyEnv,
@@ -31,12 +32,13 @@ const SHARED_APP_SETTINGS = {
   VITE_SUPABASE_PUBLISHABLE_KEY: "nothing",
 };
 
-test("the top bar links to the six sections and the app opens on the dashboard", async ({ page }) => {
+test("the top bar links to every section and the app opens on the dashboard", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
 
   const sections = page.getByRole("navigation", { name: "Sections" });
-  for (const name of ["Organizations", "Contacts", "Deals", "Pipeline", "Products", "Dashboard"]) {
+  // Every other section in turn, then back to the Dashboard, where the app opened.
+  for (const { name } of [...SECTIONS.slice(1), SECTIONS[0]]) {
     await sections.getByRole("link", { name }).click();
     await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
     await expect(sections.getByRole("link", { name })).toHaveAttribute("aria-current", "page");
@@ -212,7 +214,7 @@ test.describe("a copy of the app of its own", () => {
         expect(await portIsOpen(COPY_WEB_PORT)).toBe(true);
         expect(await portIsOpen(COPY_API_PORT)).toBe(true);
       } finally {
-        await copy.stop("SIGINT");
+        await copy.stop();
       }
 
       await expect.poll(() => portIsOpen(COPY_WEB_PORT)).toBe(false);

@@ -5,7 +5,7 @@ from itertools import pairwise
 from typing import Any
 
 import pytest
-from accountable import cli, db
+from accountable import cli, db, sample
 from accountable.company.tables import company_settings
 from accountable.crm import rules, sample_data
 from accountable.crm.tables import activities, contacts, deals, organizations, stage_changes
@@ -336,3 +336,18 @@ def test_a_new_database_gets_the_sample_company_from_dana_whitfield_on_the_seedi
 def test_the_sample_company_points_at_nothing_real():
     assert SAMPLE_COMPANY["email"].endswith(".example")
     assert re.fullmatch(r"\(\d{3}\) 555-01\d\d", SAMPLE_COMPANY["phone"])  # 555-0100 to 555-0199
+
+
+@pytest.mark.parametrize(
+    ("day", "months", "day_of_month", "expected"),
+    [
+        (date(2026, 10, 31), 1, None, date(2026, 11, 30)),  # A shorter month keeps to its last day.
+        (date(2026, 10, 31), 3, None, date(2027, 1, 31)),  # Across the turn of a year.
+        (date(2027, 1, 15), -2, None, date(2026, 11, 15)),  # And back across it.
+        (date(2028, 1, 31), 1, None, date(2028, 2, 29)),  # A leap year's February.
+        (date(2026, 10, 31), -12, 28, date(2025, 10, 28)),  # A chosen day of the month.
+        (date(2026, 10, 5), 4, 31, date(2027, 2, 28)),  # A chosen day the month doesn't have.
+    ],
+)
+def test_any_areas_sample_data_can_count_in_months(day, months, day_of_month, expected):
+    assert sample.add_months(day, months, day_of_month) == expected

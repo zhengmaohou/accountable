@@ -23,6 +23,10 @@ MAX_CENTS = MAX_VALUE * 100
 # The largest id both databases can hold: Postgres's integer columns stop here,
 # well before SQLite's. A query given a bigger one crashes instead of finding nothing.
 MAX_ID = 2**31 - 1
+# The most characters in a one-line box, such as a name, and in notes and descriptions (F6).
+# Every area's text is held to these, with at_most() below, as the frontend's lib/validate.ts holds it.
+MAX_LINE = 200
+MAX_NOTES = 10_000
 
 NAME_MESSAGE = "Enter a name"
 
