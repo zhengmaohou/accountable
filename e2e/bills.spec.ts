@@ -290,6 +290,15 @@ test("the Money section's figures, timeline and chart match the bills, and each 
     "Other",
   ]);
 
+  // The two charts sit side by side, so the figures on their money axes are set alike: a chart axis's 400.
+  const axisFigure = /^\$[\d.]+k?$/;
+  for (const tick of [
+    timeline.getByTestId("money-axis").getByText(axisFigure).first(),
+    spending.locator("svg text", { hasText: axisFigure }).first(),
+  ]) {
+    await expect(tick).toHaveCSS("font-weight", "400");
+  }
+
   await figure(page, "What we owe").click();
   await expect(page).toHaveURL("/bills?status=unpaid");
   await expect(numbers(page)).toHaveText(["OVERDUE", "TODAY", "IN-30", "IN-31"]);

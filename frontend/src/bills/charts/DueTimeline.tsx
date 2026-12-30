@@ -76,7 +76,7 @@ export function DueTimeline({ today, bills }: { today: string; bills: Bill[] }) 
               className="absolute inset-x-0 border-t border-grid text-right"
               style={{ bottom: `${share * 100}%` }}
             >
-              <span className="num absolute right-0 bottom-0.5 text-[12px] leading-4 font-medium">
+              <span className="num absolute right-0 bottom-0.5 text-[12px] leading-4">
                 {shortMoney((top * share) / 100)}
               </span>
             </div>

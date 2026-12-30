@@ -596,11 +596,24 @@ It took four runs to end on that pass. The first passed, and its list showed one
 
 Still to do:
 
-- **ui-check, the review and `docs/IMPROVE.md`,** which come after the build.
+- **The review and `docs/IMPROVE.md`,** which come after the ui-check below.
 - **Tests that fail on a busy computer:** the two timing tests in run two failed on code that hadn't changed. That's for `docs/IMPROVE.md` or a change of its own, not this one.
 - **The project owner, on the shared app** (plan's first risk): `npm start` against Supabase runs migration `0007` there. Then a bill number used twice for one supplier, which Postgres refuses in its own way, deleting an organization that has bills, and the clearing steps below, which now truncate `bills` too. Nothing here ran against Postgres: the migration was checked as the SQL Alembic writes for it.
 - **Before merging:** `quotes` and `invoices` each add a migration `0007` too. The one-head test fails the merge until the later one is renumbered. The invoices change adds a Money section as well, and whichever merges second puts both under the one heading.
 - **Not proven by a break:** the two new speed tests in `e2e/stress.spec.ts`, which only run in the full check.
+
+## Bills: ui-check
+
+The ui-check subagent looked at the pages this change adds or changes, signed in, at 1440 by 900 in light mode and dark mode, on a temporary database with the sample data, which was stopped after. It covered the top bar, the Bills table with its filter and its one-supplier view, the Add and Edit forms, the delete dialog, a bill's page overdue, unpaid, paid and missing, an organization's Bills panel with 14 bills and with none, the dialog that refuses to delete a supplier, and the Money section with both tooltips. It presses nothing that saves, so marking a bill, saving the form and confirming a delete stay with the tests. Its 41 screenshots are in `.playwright-mcp/`, which git ignores.
+
+It found nothing broken and nothing off-brand, and two nits:
+
+- **The timeline's axis figures were heavier than the spending chart's beside them:** 500, against the 400 the type table gives a chart axis. Fixed, at the owner's "you decide": `DueTimeline.tsx` no longer sets a weight, so the two charts read alike. The Money section's end-to-end test now checks the axis figures of both charts, and was seen to fail on each: on the timeline before the fix, and on the spending chart from a copy that was put back after.
+- **A bill that doesn't exist leaves the browser's own 404 line in the console.** Left as it is. The same line shows for a missing deal, contact or organization, where the end-to-end tests name it (N4).
+
+Left for a change of its own: the revenue chart's money and month labels are 500 too, in the CRM's `RevenueChart.tsx`, which this change doesn't touch. Either that chart or the type table's Chart axis line should change, and how the dashboard looks is the owner's call.
+
+`npm run check` passed before the ui-check and again with the fix: 4,583 tests each time, with other worktrees' runs on the computer. The first run's list had one test from this change at 1.2 seconds, the Bills table test that shows each bill's values, which takes under 0.1 seconds alone. The second run's list had none.
 
 ## Running Accountable
 
