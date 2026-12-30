@@ -599,6 +599,23 @@ Not done, and why:
 - **The ui-check and the independent review** come after the build, as the plan says.
 - **Two PDF libraries.** The quotes branch uses fpdf2 and pypdf. Both will be on `main` until quotes are drawn by the invoices' layout.
 
+## Invoices: ui-check
+
+The ui-check agent checked the pages this change adds or changes, signed in, on a temporary database: the Invoices table, a new and a saved draft, an invoice in each status, the dashboard's Money section, the panels on a deal and an organization, and the Documents panel, at 1440 by 900 in light and dark mode and at 1280 by 720 in light mode. It found nothing broken and nothing off-brand, and five nits. Three came from this change and are fixed, each with a test that failed first:
+
+- **An open deal's Invoices panel said two things:** "No invoices yet." and "Invoices can be created once this deal is won." IN27 gives a deal that isn't won only the second, so the panel now says only that. `panels.test.tsx` holds it for each stage.
+- **Add line cut a long product name short,** such as "Group-wide license, per site per ye…". A name now runs onto another line, with its price beside the first. IN7 says so, and `e2e/invoices.spec.ts` checks a long name is shown whole.
+- **The Money band's narrowest blocks left 4px between an amount and the block's edge at 1280 by 720,** and a larger amount would have been cut. A block is now never narrower than what it says, with its padding, and the band wraps if the five can't fit side by side. `docs/specs/visual-design.md` says so, and `e2e/invoices.spec.ts` measures the room in every block with the late blocks at their narrowest.
+
+Two weren't from this change and are left as they are:
+
+- **Four 401 errors in the console before signing in.** The agent's browser held a session from an earlier temporary database, which this copy refused, as it should (U6).
+- **"Deals won in December" wraps onto two lines at 1280 by 720.** This branch doesn't change the dashboard's own panels.
+
+Tests in `InvoiceForm.test.tsx` were made quicker twice, because a few were on the list of slow tests in a full check while another run shared the computer. Two that took over 0.3 seconds alone now pick from a list once, where they picked three times. The test of what choosing a deal fills in became two, each with one pick, and the form's tests find the deal's picker by its id, since asking for it by role and name reads the whole page each time. Every test in the file now takes about 0.2 seconds or less alone.
+
+`npm run check` passes after all of this: 5,469 tests, of which 3,686 backend, 1,478 frontend, 292 end-to-end and 13 speed, in 20m 12s with another worktree's run sharing the computer. One thing it shows that isn't fixed: the sample invoices are filled through the invoices' own rules, which takes about a quarter of a second, so every test that seeds a database is that much slower. The seed tests in `test_cli.py` now take 0.35 to 0.45 seconds alone, old ones and new ones alike, and a few of them were on the list of slow tests in that run. None of this branch's tests has been on it two full runs in a row.
+
 ## Running Accountable
 
 Accountable runs two ways:

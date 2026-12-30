@@ -59,9 +59,10 @@ export function AddLine({ products, onPick }: { products: Product[]; onPick: (pr
                 key={product.id}
                 value={String(product.id)}
                 onSelect={() => pick(product)}
-                className="flex cursor-pointer items-center justify-between gap-3 rounded-md px-2.5 py-1.5 data-[selected=true]:bg-page"
+                className="flex cursor-pointer items-baseline justify-between gap-3 rounded-md px-2.5 py-1.5 data-[selected=true]:bg-page"
               >
-                <span className="min-w-0 truncate">{product.name}</span>
+                {/* A long name runs onto another line: cut short, two products could look the same. */}
+                <span className="min-w-0 break-words">{product.name}</span>
                 <span className="num flex-none text-[13px] text-muted">{price(product.unit_price_cents)}</span>
               </Command.Item>
             ))}

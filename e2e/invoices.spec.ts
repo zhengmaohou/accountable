@@ -115,6 +115,22 @@ test("an invoice with three lines adds up, in the form, on the preview and in th
   await expect(row).toContainText("$4,383.06");
 });
 
+test("Add line shows a long product's whole name", async ({ page, request }) => {
+  const longest = "Group-wide license with on-site training and a named support engineer, per site per year";
+  await addProduct(request, longest, { unit_price_cents: 1_250_000 });
+  const { invoice } = await addInvoice(request, "Long names");
+  await openInvoice(page, invoice);
+
+  await page.getByRole("button", { name: "Add line" }).click();
+  await page.getByPlaceholder("Search products").fill("named support");
+  const option = page.getByRole("option", { name: new RegExp(`^${longest}`) });
+  const name = option.getByText(longest);
+  await expect(name).toBeVisible();
+  // None of it is cut off: what it holds is no wider than the room it has, and its price is still beside it.
+  expect(await name.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(0);
+  await expect(option.getByText("$12,500.00")).toBeInViewport({ ratio: 1 });
+});
+
 test("an issued invoice has no form, and can't be changed or deleted", async ({ page, request }) => {
   const { invoice } = await addInvoice(request, "Issued for good");
   await openInvoice(page, invoice);
@@ -324,6 +340,44 @@ test("the sample invoices fill the Invoices table, the panels and the Money sect
   await expect(months).toHaveCount(12);
   for (const month of await months.all()) await expect(month).not.toContainText("$0.00");
   await expect(months.last()).toContainText("so far");
+});
+
+test("the Money section's narrowest blocks keep room around what they say, at 1280 by 720", async ({
+  page,
+  request,
+}) => {
+  // One large invoice that isn't due yet, so the four late blocks are as narrow as they get.
+  const product = await addProduct(request, "Fleet rollout", { unit_price_cents: 250_000_000 });
+  const line = { product_id: product.id, description: product.name, quantity: 2, unit_price_cents: 250_000_000 };
+  await addInvoice(request, "Fleet", { issued: true, lines: [line] });
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto("/");
+  const owes = panel(page, "Customers owe");
+  const blocks = owes.getByTestId(/^late-/);
+  await expect(blocks).toHaveCount(5);
+  await expect(blocks.first()).toContainText("$5,");
+
+  // The least room between a block's words and its edges, left and right.
+  const room = await blocks.evaluateAll((found) =>
+    found.map((block) => {
+      const edges = block.getBoundingClientRect();
+      const words = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
+      let least = Infinity;
+      for (let node = words.nextNode(); node; node = words.nextNode()) {
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        const box = range.getBoundingClientRect();
+        least = Math.min(least, box.left - edges.left, edges.right - box.right);
+      }
+      return Math.round(least);
+    }),
+  );
+  for (const [at, least] of room.entries()) expect(least, `block ${at + 1}`).toBeGreaterThanOrEqual(9);
+
+  // The band stays inside its panel, and the page doesn't scroll sideways.
+  const [band, last] = [(await owes.boundingBox())!, (await blocks.last().boundingBox())!];
+  expect(last.x + last.width).toBeLessThanOrEqual(band.x + band.width);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
 });
 
 test("the three questions about billing are answered within two clicks of the dashboard", async ({ page, request }) => {

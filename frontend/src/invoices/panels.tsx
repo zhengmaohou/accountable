@@ -40,10 +40,12 @@ type PanelProps = {
   above?: (rows: InvoiceRow[]) => ReactNode;
   /** What goes below it. */
   below?: (rows: InvoiceRow[]) => ReactNode;
+  /** Whether it says so when there are none. A deal that isn't won says why it has none instead (IN27). */
+  saysNone?: boolean;
 };
 
 /** A short linked list of invoices, newest first, read from the invoices' own route. */
-function InvoicesPanel({ invoices, action, above, below }: PanelProps) {
+function InvoicesPanel({ invoices, action, above, below, saysNone = true }: PanelProps) {
   const rows = invoices.data;
   return (
     <SidePanel title="Invoices" action={action}>
@@ -52,7 +54,7 @@ function InvoicesPanel({ invoices, action, above, below }: PanelProps) {
         <>
           {above?.(rows)}
           {rows.length === 0 ? (
-            <p className="py-1 text-muted">No invoices yet.</p>
+            saysNone && <p className="py-1 text-muted">No invoices yet.</p>
           ) : (
             <ul>
               {rows.slice(0, SHOWN).map((invoice) => (
@@ -81,6 +83,7 @@ function DealInvoices({ record }: { record: DealDetail }) {
           </Link>
         )
       }
+      saysNone={won}
       below={() => !won && <p className="py-1 text-muted">Invoices can be created once this deal is won.</p>}
     />
   );

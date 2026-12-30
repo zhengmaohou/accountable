@@ -96,6 +96,8 @@ describe("the Invoices panel on a deal's page", () => {
       await showDeal({ ...DEAL, stage } as DealDetail, []);
       expect(await panel().findByText("Invoices can be created once this deal is won.")).toBeTruthy();
       expect(panel().queryByRole("link", { name: "New invoice" })).toBeNull();
+      // That line is all it says (IN27): "No invoices yet." is for a won deal, which could have one.
+      expect(panel().queryByText("No invoices yet.")).toBeNull();
     },
   );
 

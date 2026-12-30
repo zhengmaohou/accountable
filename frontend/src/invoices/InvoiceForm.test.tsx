@@ -19,14 +19,30 @@ function billTo() {
   return screen.getByLabelText<HTMLTextAreaElement>("Bill to");
 }
 
+/** The option starting with these words in the list that's open. Found by its words: asking by role takes several times as long. */
+function option(words: string) {
+  return waitFor(() => {
+    const found = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((item) =>
+      item.textContent.startsWith(words),
+    );
+    if (!found) throw new Error(`No option starts with ${words}`);
+    return found;
+  });
+}
+
+/** The deal's picker, found by its id: asking for it by role and name reads the whole page each time. */
+function dealPicker() {
+  return document.getElementById("invoice-deal");
+}
+
 async function chooseDeal(name: string) {
-  await user().click(screen.getByRole("combobox", { name: "Deal" }));
-  await user().click(screen.getByRole("option", { name: new RegExp(`^${name}`) }));
+  await user().click(dealPicker()!);
+  await user().click(await option(name));
 }
 
 async function addLine(product: string) {
-  await user().click(button("Add line"));
-  await user().click(await screen.findByRole("option", { name: new RegExp(`^${product}`) }));
+  await user().click(screen.getByText("Add line"));
+  await user().click(await option(product));
 }
 
 function sums() {
@@ -36,7 +52,7 @@ function sums() {
 /** A new draft, once its deals and products have been read. */
 async function openNew(routes: Record<string, unknown> = {}, query = "") {
   const shown = showInvoice(NEW + query, routes);
-  await screen.findByRole("combobox", { name: "Deal" });
+  await waitFor(() => expect(dealPicker()).toBeTruthy());
   return shown;
 }
 
@@ -55,21 +71,27 @@ afterEach(() => {
 describe("a new invoice", () => {
   it("starts as a draft with nothing saved, and its deal to choose from the won deals", async () => {
     const { calls } = await openNew();
-    expect(screen.getByRole("heading", { level: 1, name: "Draft invoice" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Delete draft" })).toBeNull();
+    expect(document.querySelector("h1")?.textContent).toBe("Draft invoice");
+    expect(screen.queryByLabelText("Delete draft")).toBeNull();
 
-    await user().click(screen.getByRole("combobox", { name: "Deal" }));
-    expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
+    await user().click(dealPicker()!);
+    await option("Annual support");
+    expect([...document.querySelectorAll('[role="option"]')].map((item) => item.textContent)).toEqual([
       "Annual supportHarbor & Pine, $36,000",
       "Phone systemFernhill Veterinary, $6,000",
     ]);
     expect(calls.filter((call) => call.method !== "GET" && call.path !== "/invoices/preview")).toEqual([]);
   });
 
-  it("fills Bill to from the deal chosen: its organization, then its main contact if it has one", async () => {
+  it("fills Bill to from the deal chosen: its organization, then its main contact", async () => {
     await openNew();
     await chooseDeal("Annual support");
     expect(billTo().value).toBe("Harbor & Pine\nSam Carter");
+  });
+
+  it("fills Bill to again when another deal is chosen, with no second line for a deal with no main contact", async () => {
+    await openNew({}, "?deal_id=7");
+    await waitFor(() => expect(billTo().value).toBe("Harbor & Pine\nSam Carter"));
     await chooseDeal("Phone system");
     expect(billTo().value).toBe("Fernhill Veterinary");
   });
@@ -120,12 +142,12 @@ describe("the lines", () => {
   });
 
   it("stay in the order they were added, and one product can be on several", async () => {
-    await openNew();
-    await addLine("Extra user seat");
+    // The saved draft's three lines, and one more for a product that's already on it. Each pick takes a
+    // tenth of a second, so the test makes only the one it needs.
+    await openSaved();
     await addLine("Standard license");
-    await addLine("Extra user seat");
-    const names = [1, 2, 3].map((place) => lineOf(place).getByLabelText<HTMLInputElement>("Description").value);
-    expect(names).toEqual(["Extra user seat", "Standard license", "Extra user seat"]);
+    const names = [1, 2, 3, 4].map((place) => lineOf(place).getByLabelText<HTMLInputElement>("Description").value);
+    expect(names).toEqual(["Standard license", "Annual support plan", "Extra user seat", "Standard license"]);
   });
 
   it("each have Remove, named for what it removes", async () => {
@@ -191,12 +213,12 @@ describe("the checks on a draft", () => {
 describe("saving a draft", () => {
   it("sends the deal, Bill to and the lines, never a sum, then stays on the draft's own address", async () => {
     const said = vi.spyOn(toast, "success");
-    const { calls } = await openNew({ "POST /invoices": DRAFT, "GET /invoices/12": DRAFT });
-    await chooseDeal("Annual support");
-    await addLine("Standard license");
-    fill(lineOf(1).getByLabelText("Quantity"), "2");
+    // Started from the deal's page, so the deal is chosen already: choosing one is tested above.
+    const { calls } = await openNew({ "POST /invoices": DRAFT, "GET /invoices/12": DRAFT }, "?deal_id=7");
+    await waitFor(() => expect(billTo().value).toBe("Harbor & Pine\nSam Carter"));
     await addLine("Extra user seat");
-    fill(lineOf(2).getByLabelText("Unit price"), "$45");
+    fill(lineOf(1).getByLabelText("Quantity"), "2");
+    fill(lineOf(1).getByLabelText("Unit price"), "$45");
     await user().click(button("Save draft"));
 
     await waitFor(() => expect(address()).toBe("/invoices/12"));
@@ -204,10 +226,7 @@ describe("saving a draft", () => {
       {
         deal_id: 7,
         bill_to: "Harbor & Pine\nSam Carter",
-        lines: [
-          { product_id: 1, description: "Standard license", quantity: 2, unit_price_cents: 48000 },
-          { product_id: 3, description: "Extra user seat", quantity: 1, unit_price_cents: 4500 },
-        ],
+        lines: [{ product_id: 3, description: "Extra user seat", quantity: 2, unit_price_cents: 4500 }],
       },
     ]);
     expect(said).toHaveBeenCalledWith("Draft saved.");

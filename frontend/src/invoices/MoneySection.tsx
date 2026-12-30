@@ -81,20 +81,27 @@ function CustomersOwe({ money }: { money: Money }) {
   );
 }
 
-/** Five blocks sized by amount, which all always show. An empty one keeps a small width (IN30). */
+/**
+ * Five blocks sized by amount, which all always show. An empty one keeps a small width (IN30).
+ * A block is never narrower than what it says, so an amount is never cut short or pressed against
+ * its edge, however small its share. If the five ever can't fit side by side, the band wraps
+ * rather than spill out of its panel.
+ */
 function LateBand({ late }: { late: LateBlock[] }) {
   return (
-    <div className="flex h-[76px] min-w-0 gap-0.5">
+    <div className="flex min-w-0 flex-wrap gap-0.5">
       {late.map(({ block, cents, count }) => (
         <div
           key={block}
           data-testid={`late-${block}`}
           style={{ flexGrow: cents, flexShrink: 1, flexBasis: 0, background: LATE[block].fill, color: LATE[block].ink }}
-          className="min-w-[104px] overflow-hidden rounded-sm px-2.5 py-2 whitespace-nowrap first:rounded-l-[10px] last:rounded-r-[10px]"
+          className="h-[76px] min-w-max rounded-sm px-2.5 py-2 whitespace-nowrap first:rounded-l-[10px] last:rounded-r-[10px]"
         >
-          <div className="text-[14px] leading-[18px] font-semibold">{LATE[block].name}</div>
-          <div className="num text-[15px] leading-5 font-medium">{price(cents)}</div>
-          <div className="text-[13px] leading-[18px] font-medium">{plural(count, "invoice")}</div>
+          <div className="min-w-[84px]">
+            <div className="text-[14px] leading-[18px] font-semibold">{LATE[block].name}</div>
+            <div className="num text-[15px] leading-5 font-medium">{price(cents)}</div>
+            <div className="text-[13px] leading-[18px] font-medium">{plural(count, "invoice")}</div>
+          </div>
         </div>
       ))}
     </div>
