@@ -321,7 +321,7 @@ function useDraft(
         const quote = await save(toRequest(values));
         saved = { quote, typedMeanwhile: keepWhatWasTypedSince(form, sent, quote) };
       } catch (error) {
-        showQuoteSaveError(error, form, notify);
+        showQuoteSaveError(error, form, notify, sent);
       }
     })();
     return saved;
@@ -424,7 +424,8 @@ function SavedDraft({ quote, stale, onTyped, typedMeanwhile }: SavedDraftProps) 
       await send.mutateAsync();
       notify.success("Quote sent.");
     } catch (error) {
-      showQuoteSaveError(error, form, notify);
+      // What the save before it sent has its own messages. This is the send's, which names no line.
+      showQuoteSaveError(error, form, notify, form.getValues());
     } finally {
       setAsking(false);
     }

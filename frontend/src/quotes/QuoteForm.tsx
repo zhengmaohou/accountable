@@ -36,8 +36,12 @@ const LISTED = 50;
 // A line's boxes are named as the API names its fields, so the API's message for one
 // lands beside it, as lines.2.quantity. Each holds what was typed, which becomes a number
 // on sending. line_id is the line's id once it's saved, product_id the product it was added
-// from, and name the product's name when it was added, which has no box (QT8, QT9).
+// from, and name the product's name when it was added, which has no box (QT8, QT9). key is
+// the line's own name in the form, which nothing else gives it: a line not yet saved has no
+// id, the same product can be on two lines, and a line's place changes when one above it is
+// removed. It's how a message from the backend finds its line again (F2), and is never sent.
 const lineSchema = z.object({
+  key: z.string(),
   line_id: z.number().nullable(),
   product_id: z.number(),
   name: z.string(),
@@ -82,6 +86,7 @@ export function toForm(quote: Pick<QuoteDocument, "valid_until" | "lines">): Quo
   return {
     valid_until: quote.valid_until,
     lines: quote.lines.map((line) => ({
+      key: `saved-${line.id}`,
       line_id: line.id,
       product_id: line.product_id,
       name: line.name,
@@ -156,24 +161,45 @@ const IN_A_LINE = /^lines\.(\d+)\.(id|product_id|description|quantity|unit_price
 /**
  * Puts the backend's messages beside their boxes, a line's beside that line's (F2), and
  * shows anything else as a message, such as why a quote that was sent meanwhile can't be changed.
+ *
+ * The backend names a line by its place in what was sent, and the form can change while the
+ * save is on its way. So a line's message goes to that line wherever it is by now, found by
+ * its key. If the line has been removed since, the message is shown with the line's name,
+ * and never under the line that took its place.
  */
-export function showQuoteSaveError(error: unknown, { setError, getValues }: ErrorsGoTo, notify: Notify) {
+export function showQuoteSaveError(
+  error: unknown,
+  { setError, getValues }: ErrorsGoTo,
+  notify: Notify,
+  sent: QuoteValues,
+) {
   if (!(error instanceof ApiError && error.kind === "fields")) {
     notify.error(error instanceof Error ? error.message : "Something went wrong.");
     return;
   }
-  const lineCount = getValues().lines.length;
+  const keysNow = getValues().lines.map((line) => line.key);
   for (const [field, message] of Object.entries(error.fields)) {
     const inLine = IN_A_LINE.exec(field);
     if (field === "valid_until") setError("valid_until", { type: "server", message });
     // About the lines as a whole, such as too many, so it has no box of its own.
     else if (field === "lines") setError("root.lines", { type: "server", message });
-    else if (inLine && Number(inLine[1]) < lineCount) {
+    else if (inLine) {
+      const sentLine = sent.lines.at(Number(inLine[1]));
+      const place = sentLine ? keysNow.indexOf(sentLine.key) : -1;
       // A line that can't be on the quote, by its id or its product, says so under its name.
       const box = inLine[2] === "id" ? "product_id" : inLine[2];
-      setError(`lines.${inLine[1]}.${box}` as Path<QuoteValues>, { type: "server", message });
+      if (place >= 0) setError(`lines.${place}.${box}` as Path<QuoteValues>, { type: "server", message });
+      else notify.error(sentLine ? `${sentLine.name}: ${message}` : message);
     } else notify.error(message);
   }
+}
+
+let linesAdded = 0;
+
+/** A key for a line just added to the form, which no other line has had. */
+function newLineKey(): string {
+  linesAdded += 1;
+  return `added-${linesAdded}`;
 }
 
 function Complaint({ id, children }: { id?: string; children: string }) {
@@ -194,6 +220,7 @@ export function QuoteForm() {
 
   function add(product: ProductRow) {
     append({
+      key: newLineKey(),
       line_id: null,
       product_id: product.id,
       name: product.name,

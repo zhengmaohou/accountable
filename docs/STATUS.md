@@ -673,6 +673,17 @@ Still open: the second pass's five nits, and B2's five sections.
 
 `npm run check` passes, with 4,655 tests. After the two settings tests were changed, `npm run check:quick` passes, with 4,354.
 
+## Quotes: independent review fixes
+
+`docs/changes/quotes/independent-review.md` read the branch through `a3ce7c8` without running anything, and found two Important things. Both were checked against the code first, and both are fixed.
+
+- **A line's refusal could show under another line** (F2, QT15). The backend names a line's error by its place in the request, and the form put it under whatever line was at that place when the reply came. A line removed while the save was on its way moved the lines below it up, so a refusal for the removed line showed under the one that took its place. Each line in the form now has a key of its own, and a refusal goes to the line it was sent for, wherever that is by now. If that line has gone, it shows as a message with the line's name. Two tests in `QuoteForm.test.tsx`, one in `Quote.test.tsx` and one in `quotes.spec.ts`, which archives a product, holds the refusal back and removes the line, each failed first.
+- **Two cases `docs/REVIEW.md` asks for had no end-to-end test with the reply held back.** `quotes.spec.ts` now holds the page's save back while a teammate's save lands, and finds both in the form and on the record. And it holds the save back, makes reads of the quote fail, and finds what was saved in the form. Both pass on the code as it is, so each was seen to fail from copies: with nothing read again after a save, the teammate's value never shows, and with the save's reply left out of the cache, the box goes back to 40.
+
+`npm run check` passes, with 4,661 tests.
+
+A second independent review, `docs/changes/quotes/independent-review-cp.md`, found nothing Important and no nits. Nothing changed for it, so the check wasn't run again: every changed file was last saved before that check began.
+
 ## Running Accountable
 
 Accountable runs two ways:

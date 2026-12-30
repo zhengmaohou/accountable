@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import type { APIRequestContext, Locator, Page, Response } from "@playwright/test";
 
 import { expect, test } from "./fixtures";
-import { API, SIGNED_IN, addLinkedDeal, resetToSampleData } from "./helpers";
+import { API, SIGNED_IN, addLinkedDeal, addProduct, resetToSampleData } from "./helpers";
 
 // Quotes (QT1 to QT33), on the sample data, which has 40 of them, so the first one a test
 // adds is QT-0041. Each test adds a deal of its own to quote on.
@@ -490,6 +490,108 @@ test("a change typed back to what it was while a save is on its way stays, still
   await page.getByRole("button", { name: "Save quote" }).click();
   expect((await again).status()).toBe(200);
   await expect.poll(async () => (await linesOf(request, draft))[0].quantity).toBe(40);
+});
+
+test("a line's refusal isn't shown under another line when its own was removed while the save was on its way", async ({
+  page,
+  request,
+  expectConsoleError,
+}) => {
+  expectConsoleError(/status of 422.*\/api\/quotes/);
+  const { deal } = await addLinkedDeal(request, "Wrong line", { stage: "proposal" });
+  const kiosk = await addProduct(request, "Discontinued kiosk");
+  await page.goto(`/quotes/new?deal=${deal.id}`);
+  await addProductLine(page, "Discontinued kiosk");
+  await addProductLine(page, "Extra user seat, per month");
+  // A teammate archives the first line's product, so the save will be refused for that line.
+  const archived = await request.patch(`${API}/products/${kiosk.id}`, { data: { active: false } });
+  expect(archived.status()).toBe(200);
+
+  // The refusal is held back until the line it's about has been removed.
+  const release = await holdBack(page, "POST", /^\/api\/quotes$/);
+  await page.getByRole("button", { name: "Save quote" }).click();
+  await expect(page.getByRole("button", { name: "Save quote" })).toBeDisabled();
+  await page.getByRole("button", { name: "Remove Discontinued kiosk" }).click();
+  const seats = line(page, 1, "Extra user seat, per month");
+  await expect(seats).toBeVisible();
+  release();
+
+  await expect(page.getByText("Discontinued kiosk: This product is archived. Choose another.")).toBeVisible();
+  await expect(seats.getByRole("alert")).toHaveCount(0);
+  // The line that was refused has gone, so the next save goes through.
+  const added = saved(page, "POST", /^\/api\/quotes$/);
+  await page.getByRole("button", { name: "Save quote" }).click();
+  expect((await added).status()).toBe(201);
+  await expect(heading(page, numbered(1))).toBeVisible();
+});
+
+test("a teammate's save that lands while a save's reply is held back fills the form once the save is done", async ({
+  page,
+  request,
+}) => {
+  const { deal } = await addLinkedDeal(request, "Both at once", { stage: "proposal" });
+  const draft = await addQuote(request, deal.id);
+  await page.goto(`/quotes/${draft.id}`);
+  const licenses = line(page, 1, "Standard license, per user per year").getByLabel("Quantity");
+  const support = line(page, 2, "Annual support plan").getByLabel("Quantity");
+  await expect(licenses).toHaveValue("40");
+
+  const release = await holdBack(page, "PATCH", /^\/api\/quotes\/\d+$/);
+  await licenses.fill("41");
+  await page.getByRole("button", { name: "Save quote" }).click();
+  // The page's save has reached the backend, and its reply is held back.
+  await expect.poll(async () => (await linesOf(request, draft))[0].quantity).toBe(41);
+  // A teammate's save lands meanwhile: two support plans.
+  const theirs = (await linesOf(request, draft)).map(
+    ({ id, product_id, name, description, quantity, unit_price_cents }) => ({
+      id,
+      product_id,
+      description,
+      quantity: name === "Annual support plan" ? 2 : quantity,
+      unit_price_cents,
+    }),
+  );
+  expect((await request.patch(`${API}/quotes/${draft.id}`, { data: { lines: theirs } })).status()).toBe(200);
+  release();
+
+  await expect(page.getByText("Quote saved.")).toBeVisible();
+  // Nothing is typed that isn't saved, so the read after the save fills the form with the teammate's newer save.
+  await expect(support).toHaveValue("2");
+  await expect(licenses).toHaveValue("41");
+  expect((await linesOf(request, draft)).map((each) => each.quantity)).toEqual([41, 2, 24]);
+});
+
+test("the form shows what a save saved when the read after it fails", async ({ page, request, expectConsoleError }) => {
+  expectConsoleError(/status of 500.*\/api\/quotes\/\d+/);
+  const { deal } = await addLinkedDeal(request, "Read fails", { stage: "proposal" });
+  const draft = await addQuote(request, deal.id);
+  await page.goto(`/quotes/${draft.id}`);
+  const quantity = line(page, 1, "Standard license, per user per year").getByLabel("Quantity");
+  await expect(quantity).toHaveValue("40");
+
+  const release = await holdBack(page, "PATCH", /^\/api\/quotes\/\d+$/);
+  await quantity.fill("50");
+  await page.getByRole("button", { name: "Save quote" }).click();
+  await expect(page.getByRole("button", { name: "Save quote" })).toBeDisabled();
+  // While the save's reply is held back, the backend stops answering reads of the quote.
+  await page.route(
+    (url) => url.pathname === `/api/quotes/${draft.id}`,
+    (route) =>
+      route.request().method() === "GET"
+        ? route.fulfill({
+            status: 500,
+            contentType: "application/json",
+            body: JSON.stringify({ detail: "Something went wrong." }),
+          })
+        : route.fallback(),
+  );
+  release();
+
+  await expect(page.getByText("Quote saved.")).toBeVisible();
+  await expect(quantity).toHaveValue("50");
+  await expect(page.getByText("Couldn't refresh this, so it may be out of date.")).toBeVisible();
+  await expect(quantity).toHaveValue("50");
+  expect((await linesOf(request, draft))[0].quantity).toBe(50);
 });
 
 test("a deal with quotes can't be deleted, and its dialog says how many", async ({ page, request }) => {

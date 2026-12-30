@@ -387,6 +387,25 @@ describe("a draft's page", () => {
     expect(complaint.getAttribute("role")).toBe("alert");
   });
 
+  it("doesn't put a refusal under the line that took the place of one removed while the save was on its way", async () => {
+    const archived = "This product is archived. Choose another.";
+    await showQuote(DRAFT, {
+      "PATCH /quotes/7": () => ({
+        status: 422,
+        body: { detail: "Check the form.", fields: { "lines.0.product_id": archived } },
+      }),
+    });
+    const release = holdSaves();
+    press("Save quote");
+    await waitFor(() => expect(button("Save quote").disabled).toBe(true));
+    fireEvent.click(document.querySelector(`button[aria-label="Remove ${LICENSES.name}"]`)!);
+    release();
+
+    // The refusal was about the first line sent, which has gone, so it's said with that line's name.
+    expect(await screen.findByText(`${LICENSES.name}: ${archived}`)).toBeTruthy();
+    expect(within(lineGroup(1, SUPPORT.name)).queryByRole("alert")).toBeNull();
+  });
+
   it("doesn't send a form with a box it can't read", async () => {
     const { calls } = await showQuote();
     fill(quantity(), "lots");

@@ -293,7 +293,8 @@ describe("the form's checks", () => {
 
   const values = (lines: number, cents = "1.00") => ({
     valid_until: "2026-12-05",
-    lines: Array.from({ length: lines }, () => ({
+    lines: Array.from({ length: lines }, (_, place) => ({
+      key: `added-${place}`,
       line_id: null,
       product_id: 1,
       name: "Standard license, per user per year",
@@ -322,13 +323,13 @@ describe("the form's checks", () => {
 });
 
 describe("a save the backend refuses", () => {
-  /** The form, with a button that hands it the backend's refusal. */
+  /** The form, with a button that hands it the backend's refusal of the draft as the form was filled with it. */
   function Refused({ error, notify }: { error: ApiError; notify: Notify }) {
     const form = useQuoteForm(DRAFT);
     return (
       <FormProvider {...form}>
         <QuoteForm />
-        <button type="button" onClick={() => showQuoteSaveError(error, form, notify)}>
+        <button type="button" onClick={() => showQuoteSaveError(error, form, notify, toForm(DRAFT))}>
           Refuse
         </button>
       </FormProvider>
@@ -363,6 +364,26 @@ describe("a save the backend refuses", () => {
     expect(notify.error).not.toHaveBeenCalled();
   });
 
+  it("puts a line's message beside the line it was sent for, wherever that line is by now", async () => {
+    const notify = refused({ "lines.1.quantity": QUANTITY_MESSAGE });
+    // The first line goes while the save is on its way, so the second is now the first.
+    await user().click(screen.getByRole("button", { name: "Remove Standard license, per user per year" }));
+    await user().click(screen.getByRole("button", { name: "Refuse" }));
+    expect((await lineGroup(1, "Annual support plan").findByRole("alert")).textContent).toBe(QUANTITY_MESSAGE);
+    expect(notify.error).not.toHaveBeenCalled();
+  });
+
+  it("shows a message with the line's name, and nothing under another line, when its own line has been removed", async () => {
+    const archived = "This product is archived. Choose another.";
+    const notify = refused({ "lines.0.product_id": archived });
+    await user().click(screen.getByRole("button", { name: "Remove Standard license, per user per year" }));
+    await user().click(screen.getByRole("button", { name: "Refuse" }));
+    expect(notify.error.mock.calls.map(([message]) => message)).toEqual([
+      `Standard license, per user per year: ${archived}`,
+    ]);
+    expect(lineGroup(1, "Annual support plan").queryByRole("alert")).toBeNull();
+  });
+
   it("shows a message for anything with no box here, such as a line that's gone", async () => {
     const notify = refused({ "lines.7.quantity": QUANTITY_MESSAGE, deal_id: "Choose a deal" });
     await user().click(screen.getByRole("button", { name: "Refuse" }));
@@ -372,8 +393,9 @@ describe("a save the backend refuses", () => {
   it("shows any other failure's own words", () => {
     const notify = { success: vi.fn(), error: vi.fn() };
     const form = { setError: vi.fn(), getValues: () => toForm(DRAFT) };
-    showQuoteSaveError(new ApiError("server", "QT-0004 has been sent, so it can't be changed."), form, notify);
-    showQuoteSaveError("not an error", form, notify);
+    const sent = toForm(DRAFT);
+    showQuoteSaveError(new ApiError("server", "QT-0004 has been sent, so it can't be changed."), form, notify, sent);
+    showQuoteSaveError("not an error", form, notify, sent);
     expect(notify.error.mock.calls.map(([message]) => message)).toEqual([
       "QT-0004 has been sent, so it can't be changed.",
       "Something went wrong.",
