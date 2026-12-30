@@ -245,6 +245,24 @@ async function confirm(name: string) {
   fireEvent.click((await opened()).getByText(name, { selector: "button" }));
 }
 
+/**
+ * Keeps reads of one path unanswered until released, on top of mockApi, as holdSaves does for
+ * saves. The stand-in backend answers at once, which a real one never does: the page has time
+ * to draw a save's reply before the read that follows it comes back.
+ */
+function holdReads(path: string) {
+  let release = () => undefined as void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const answer = globalThis.fetch;
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit = {}) => {
+    if ((init.method ?? "GET") === "GET" && url === `/api${path}`) await held;
+    return answer(url, init);
+  });
+  return release;
+}
+
 /** Stands in for the browser saving a file, and says what was saved. */
 function savedFiles() {
   // jsdom's URL has neither. They're added to it, not put in its place, because the router needs the rest.
@@ -386,8 +404,11 @@ describe("a draft's page", () => {
     await waitFor(() => expect(quantity().value).toBe("50"));
 
     fill(quantity(), "41");
-    held = { ...DRAFT, lines: [{ ...LICENSES, quantity: 60 }, SUPPORT] };
+    held = { ...DRAFT, updated_at: CHANGED, updated_by: DANA, lines: [{ ...LICENSES, quantity: 60 }, SUPPORT] };
     await act(() => client.invalidateQueries());
+    // Once the page says who changed it, the newer reply has been drawn, and could have filled the form.
+    expect(await panel("Details").findByText(/^Last changed by Dana Whitfield/)).toBeTruthy();
+    await act(async () => {});
     expect(quantity().value).toBe("41");
     expect(sheet().getByText("41")).toBeTruthy();
   });
@@ -408,6 +429,38 @@ describe("a draft's page", () => {
     expect((calls.filter((call) => call.method === "PATCH")[1].body as { lines: QuoteLine[] }).lines[0].quantity).toBe(
       42,
     );
+  });
+
+  it("keeps a change typed back to what it was while a save is on its way, still to be saved", async () => {
+    const asSaved = (sent: QuoteToSave) => ({
+      ...DRAFT,
+      updated_at: CHANGED,
+      updated_by: DANA,
+      lines: [{ ...LICENSES, quantity: sent.lines[0].quantity }, SUPPORT],
+    });
+    let onTheBackend = DRAFT;
+    const { calls } = await showQuote(DRAFT, {
+      "GET /quotes/7": () => ({ body: onTheBackend }),
+      "PATCH /quotes/7": (body: unknown) => ({ body: (onTheBackend = asSaved(body as QuoteToSave)) }),
+    });
+    const releaseSave = holdSaves();
+    fill(quantity(), "41");
+    press("Save quote");
+    await waitFor(() => expect(button("Save quote").disabled).toBe(true));
+    fill(quantity(), "40");
+
+    // The save's reply is drawn while the read that follows it is still on its way, as in a browser.
+    const releaseRead = holdReads("/quotes/7");
+    releaseSave();
+    expect(await panel("Details").findByText(/^Last changed by Dana Whitfield/)).toBeTruthy();
+    await act(async () => {});
+    releaseRead();
+    expect(await screen.findByText("Quote saved.")).toBeTruthy();
+    expect(quantity().value).toBe("40");
+
+    press("Save quote");
+    await waitFor(() => expect(writes(calls)).toHaveLength(2));
+    expect((calls.filter((call) => call.method === "PATCH")[1].body as QuoteToSave).lines[0].quantity).toBe(40);
   });
 
   it("shows what was saved when the read after the save fails, not what it read before", async () => {

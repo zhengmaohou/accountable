@@ -380,6 +380,24 @@ type SavedLine = {
   unit_price_cents: number;
 };
 
+/** Holds back the replies to writes to a route until the function it gives is called, so a test can type meanwhile. */
+async function holdBack(page: Page, method: "POST" | "PATCH", path: RegExp) {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(
+    (url) => path.test(url.pathname),
+    async (route) => {
+      if (route.request().method() !== method) return route.fallback();
+      const response = await route.fetch();
+      await held;
+      await route.fulfill({ response });
+    },
+  );
+  return release;
+}
+
 async function linesOf(request: APIRequestContext, quote: Quote): Promise<SavedLine[]> {
   return (await (await request.get(`${API}/quotes/${quote.id}`)).json()).lines;
 }
@@ -428,19 +446,7 @@ test("what's typed while a new draft's first save is on its way is kept, until a
   await expect(description()).toHaveValue(asListed);
 
   // The first save's reply is held back until something more has been typed.
-  let release = () => {};
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  await page.route(
-    (url) => url.pathname === "/api/quotes",
-    async (route) => {
-      if (route.request().method() !== "POST") return route.fallback();
-      const response = await route.fetch();
-      await held;
-      await route.fulfill({ response });
-    },
-  );
+  const release = await holdBack(page, "POST", /^\/api\/quotes$/);
   await page.getByRole("button", { name: "Save quote" }).click();
   await expect(page.getByRole("button", { name: "Save quote" })).toBeDisabled();
   await description().fill("Typed while saving.");
@@ -456,6 +462,34 @@ test("what's typed while a new draft's first save is on its way is kept, until a
   await page.reload();
   await expect(heading(page, numbered(1))).toBeVisible();
   await expect(description()).toHaveValue(asListed);
+});
+
+test("a change typed back to what it was while a save is on its way stays, still to be saved", async ({
+  page,
+  request,
+}) => {
+  const { deal } = await addLinkedDeal(request, "Typed back", { stage: "proposal" });
+  const draft = await addQuote(request, deal.id);
+  await page.goto(`/quotes/${draft.id}`);
+  const quantity = line(page, 1, "Standard license, per user per year").getByLabel("Quantity");
+  await expect(quantity).toHaveValue("40");
+
+  // The save's reply is held back until the 41 it sent has been typed back to 40.
+  const release = await holdBack(page, "PATCH", /^\/api\/quotes\/\d+$/);
+  await quantity.fill("41");
+  await page.getByRole("button", { name: "Save quote" }).click();
+  await expect(page.getByRole("button", { name: "Save quote" })).toBeDisabled();
+  await quantity.fill("40");
+  release();
+
+  await expect(page.getByText("Quote saved.")).toBeVisible();
+  await expect(quantity).toHaveValue("40");
+  expect((await linesOf(request, draft))[0].quantity).toBe(41);
+  // The 40 is still to be saved, so the next save sends it.
+  const again = saved(page, "PATCH", /^\/api\/quotes\/\d+$/);
+  await page.getByRole("button", { name: "Save quote" }).click();
+  expect((await again).status()).toBe(200);
+  await expect.poll(async () => (await linesOf(request, draft))[0].quantity).toBe(40);
 });
 
 test("a deal with quotes can't be deleted, and its dialog says how many", async ({ page, request }) => {

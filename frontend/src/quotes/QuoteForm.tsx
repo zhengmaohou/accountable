@@ -113,18 +113,23 @@ export function toRequest(values: QuoteValues): QuoteToSave {
 /**
  * A draft's form. It takes a newer reply, such as a teammate's save, only while nothing has
  * been typed since it was filled or last saved, so typing is never overwritten (QT15).
+ *
+ * While a save of its own is on its way it takes none. A change typed back to what it was
+ * leaves the form looking as if nothing had been typed, and the save's reply would fill it
+ * with what was sent. The page puts what was typed meanwhile over the reply once the save is done.
  */
 export function useQuoteForm(quote: Pick<QuoteDocument, "quote_date" | "valid_until" | "lines">) {
   const resolver = useMemo(() => zodResolver(quoteSchema(quote.quote_date)), [quote.quote_date]);
   const filled = useMemo(() => toForm(quote), [quote]);
   const form = useForm<QuoteValues>({ resolver, defaultValues: filled });
-  const { isDirty, defaultValues } = form.formState;
+  const { isDirty, isSubmitting, defaultValues } = form.formState;
 
   useEffect(() => {
+    if (isDirty || isSubmitting) return;
     // Only when the reply really differs: refilling redraws the lines, so a refresh that
     // brought nothing new mustn't.
-    if (!isDirty && JSON.stringify(defaultValues) !== JSON.stringify(filled)) refill(form, filled);
-  }, [form, filled, isDirty, defaultValues]);
+    if (JSON.stringify(defaultValues) !== JSON.stringify(filled)) refill(form, filled);
+  }, [form, filled, isDirty, isSubmitting, defaultValues]);
 
   return form;
 }

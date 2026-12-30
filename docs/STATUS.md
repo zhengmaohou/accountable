@@ -619,7 +619,59 @@ Alone the two now take 0.15s and 0.10s. The 100-line one can't go much lower wit
 
 After that, `npm run check` passes: 4,647 tests in 27m 13s, about ten minutes of it waiting for a turn behind two other runs. Neither PDF test was among those that took a second or more, and no test of this build's was there for a second run in a row. Ten tests in `test_sample_data.py` were there for the first time, at 1.0s to 2.1s, two of them this build's, on the next quote's number and on the quotes being filled last. Each seeds a fresh database, which takes 0.26s to 0.6s alone, so they're the ones to watch on the next run.
 
-Still to do: `docs/IMPROVE.md`, which the plan leaves for after the review's fixes, and the owner's walk on the shared app, which runs migration `0007` on the team's database and is the proof that the fonts reach Render.
+Still to do: the nits the review's second pass left, under Quotes: harness improved below, and the owner's walk on the shared app, which runs migration `0007` on the team's database and is the proof that the fonts reach Render.
+
+## Quotes: harness improved
+
+`docs/IMPROVE.md` was run on `quotes` on 2026-12-30, after the review's fixes. It used the review, the owner's messages in the branch's two sessions, those sent while the agent was working included, the Stop hook's results, the agents' shell commands, each subagent's own log, and the other worktrees' records and harness commits.
+
+**Open from the review, for the review fixes.** The first pass had read most tests by their names and left 13 spec files unread, and nothing had reviewed its fixes. A second reviewer pass read those, every test by its body. It left nothing unread, and found two Important things and five nits:
+
+- **Important, fixed after, below: a change typed back to what it was, while a save is on its way, was lost** (QT15). With 40 saved, type 41, press Save quote, and type 40 before the reply: the form ends up showing 41. `useQuoteForm` in `frontend/src/quotes/QuoteForm.tsx` fills a form from the newest reply while nothing in it differs from what it was filled with, and typing the old value back makes that so. Tried in Chrome with a throwaway end-to-end test that held the reply back, on the code as it is and with the save as it was before the review's fixes: 41 both times, so it's older than the fixes. The same steps keep 40 in `Quote.test.tsx`, whose stand-in backend answers at once.
+- **Fixed here: the index in `docs/spec.md`** said `running.md` holds M1 to M7 and `deploy.md` W1 to W9, though the design added M8 and W10. The new check below can't pass until the index is right, so this run put it right.
+- **Open, nits:** `test_a_long_name_wraps_within_its_column` only counts the words read back, so it would pass with nothing wrapped. A line the save put back keeps its old id in the form if something was typed during that save, so the next save puts it back again. No PDF test draws the accents and signs QT28 says the fonts hold, which is the test that would catch a bad cut of the fonts. No test leaves a page with unsaved typing and comes back, or checks focus after an ordinary save. The PDF test that renames an organization patches it by the deal's id, which works only while both are 1.
+- **A test that couldn't fail, tightened after, below:** "leaves a typed form alone when a newer reply arrives" in `Quote.test.tsx` still passed with the `!isDirty` guard taken out of a copy of `QuoteForm.tsx`, because it looks before the form would have been filled again.
+- **Open, older than this change:** B2 in `docs/specs/settings.md` still says "one of the five sections", and there are seven.
+
+**What had happened more than once,** with what this run changed:
+
+- **A screen that fits at 1440 and not at 1280.** The top bar's date wrapped on `products`, the settings page ran 9px past the window on `company-settings`, an amount on the dashboard's Money band had 4px to spare on `invoices`, and here the All total was cut short and a quote's page scrolled by 136px. `quality.spec.ts`, which already opens every screen at both sizes, now fails on any figure cut short, and was seen to fail on the old All total at 1280 and pass at 1440. `ui-check.md` now measures every page it checks at 1280 by 720, whatever size it was asked for: until now it checked 1440 alone unless told.
+- **A fault that needs something still on its way.** A late 401 and a move that finished after sign-out on `multi-user`, a second press that landed on another record on `bills`, and here typing during a first save, a read that failed after a save, and the open finding above. The unit tests can't show the open one, because their stand-in backend answers at once. `docs/REVIEW.md` now has a pass for a form that saves, and says the fixes get a pass of their own. `AGENTS.md` says a test that something doesn't happen is seen to fail with the guard taken out, and that a fault needing a late reply is tried end to end with the reply held back.
+- **A count in the spec kept in step by hand.** B2's five sections, and here the two ranges in the index, which the design, the build, ui-check and the first review pass all went by. `scripts/spec-index.mjs` compares the index with every file in `docs/specs/`, and finds an id used twice too, as two branches can each take the next one. `scripts/spec-index.test.mjs` runs it on the spec in every check, and failed on the two ranges first.
+- **The slow-test list from a shared run.** `company-settings` had it twice, `invoices` made tests quicker twice because of it, and here two PDF tests that take 0.18s and 0.24s alone were on it twice, which led to the fonts being cut down and one more full check. `AGENTS.md` and `docs/specs/testing.md` now say a test on the list two runs in a row is a failure only at 0.3 seconds or more alone, the line `testing.md` already drew, and `AGENTS.md` says how to time one alone.
+- **"How long?"** The owner asked on `harness` and again here, where the eighth full check sat ten minutes in a queue. `AGENTS.md` now says to give the likely time before starting `npm run check`, and to say when it's waiting for a turn.
+- **`docs/STATUS.md` said more than was tested.** It said typing during a save is kept, which held only for a saved draft, and that `menu.spec.ts` expects a missing quote's 404 line, which it expects for a deal. `AGENTS.md` now says to write only what a test or a command showed, and to name the case.
+- **A look the owner first met on screen.** The message drawn like a box on `company-settings`, and here the sheet that stays white in dark mode, which the design's concerns didn't list and the owner asked about. `AGENTS.md` now says to list each place a screen departs from the rest of the app with the concerns. This takes the box entry out of Seen once.
+
+**Seen once,** now in `docs/IMPROVE.md`: the port another worktree's app had, a check run again on files it had just passed, and characters nobody saw on the PDF.
+
+**Already fixed on `bills`,** in its commit `3596022`, and seen again here, so not repeated: the reviewer leaving files unread, ui-check using `browser_run_code_unsafe`, which its list doesn't name, nine times, and leaving its browser open, and the Stop hook checking again what a check had just passed. Here it ran 12 times for 59 minutes and never failed, and all 8 runs in the build's session followed a check that had passed on the same code. `npm run check` itself ran 9 times on this branch.
+
+**What the merge needs to keep from both:**
+
+- `.claude/agents/ui-check.md`: this branch's step 1 is `main`'s again, and its own additions are on lines of their own: step 5 for the Quotes pages, which `bills` numbers 5 too, the paragraph on 1280 by 720, and the line on Copy to new draft and Download PDF.
+- `AGENTS.md`: five additions here, each a paragraph or sentence of its own, beside the three on `bills`. The slow-test sentence is changed in place.
+- `docs/REVIEW.md`: a new pass in the list, and a paragraph before Important, where `bills` adds one too.
+- `docs/IMPROVE.md`: a sentence on its opening line, four new places to look at the end of step 1, and Seen once, where `bills` changed the list too.
+- `docs/specs/testing.md`: the Speed paragraph is one line that `bills` and this branch both changed.
+- `scripts/test-runs.test.mjs` is the same file on `bills` and here. `invoices` still has `main`'s, which can fail under load.
+- `e2e/helpers.ts` lists the top bar's sections, and each branch adds its own. The tests count them from that list.
+- After the merge, `quality.spec.ts`'s new check runs on the bills' and invoices' screens for the first time.
+
+**For the owner to decide:** a line in `docs/STANDARDS.md` that a form that saves is tested end to end with its reply held back, for typing meanwhile, a change typed back, and a teammate's save. And whether `npm run dev` should take the next free ports by itself.
+
+`npm run check` passes, with 4,653 tests.
+
+## Quotes: fixes after the second review pass
+
+- **A change typed back to what it was while a save is on its way now stays** (QT15). A draft's form takes no reply while a save of its own is on its way, and the page puts what was typed meanwhile over the save's reply once the save is done, as it already did for other typing. `quotes.spec.ts` holds the save's reply back, types 41 back to 40, finds 40 in the box with 41 saved, and saves the 40. `Quote.test.tsx` does the same with the read after the save held back, which is what lets a unit test show it. Both were seen to fail first, with 41 in the box.
+- **The test that couldn't fail can now.** "leaves a typed form alone when a newer reply arrives" waits until the page shows who made the newer change before it looks at the form. With the guard taken out of a copy of `QuoteForm.tsx`, it fails with 60 where 41 was typed.
+- **Found on the way, for the owner: the Company settings page loses the same change** (B10). Tried in Chrome on a temporary database with the save's reply held back: a company name changed, saved, and typed back before the reply, came out as the changed name. `SettingsPage.tsx` fills a form that has nothing different from what it was filled with, as the quote's form did. It's on `main`, so this branch leaves it.
+- **Two Company settings tests looked at the page too soon.** After the full check below had passed, the Stop hook's quick check failed once on "saves once, however quickly Save settings is pressed" in `SettingsPage.test.tsx`, with another run busy on the computer. It waited for "Settings saved." to be asked for, then read the page at once. Measured three times, the rate box still holds the typed 8.50 at that instant, and the saved 8.5 is drawn a moment later, so the test passed only when that redraw came first. It and "keeps what's typed while a save is on its way", which read the page the same way, now wait for the page to show what was saved. The failure itself couldn't be made to happen again: the test passed 19 more times, alone and with its whole file, 16 of them with 24 to 26 busy processes beside it. `AGENTS.md` now says a test waits for the page, not for the message.
+
+Still open: the second pass's five nits, and B2's five sections.
+
+`npm run check` passes, with 4,655 tests. After the two settings tests were changed, `npm run check:quick` passes, with 4,354.
 
 ## Running Accountable
 

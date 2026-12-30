@@ -37,6 +37,19 @@ function sidewaysOverflow(page: Page) {
   return page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
 }
 
+/**
+ * The figures on the page that are cut short: text in JetBrains Mono, as every number is, in a
+ * box that hides what doesn't fit. The sample data's own amounts have to fit at every size the
+ * app is designed for (N3). Screens have been built that didn't on three changes.
+ */
+function figuresCutShort(page: Page) {
+  return page.evaluate(() =>
+    [...document.querySelectorAll<HTMLElement>(".num")]
+      .filter((figure) => getComputedStyle(figure).overflowX !== "visible" && figure.scrollWidth > figure.clientWidth)
+      .map((figure) => figure.textContent),
+  );
+}
+
 /** The Company settings page, once its form has the settings in it. */
 async function openSettings(page: Page) {
   await page.goto("/settings");
@@ -44,15 +57,20 @@ async function openSettings(page: Page) {
 }
 
 for (const size of SIZES) {
-  test(`no screen scrolls sideways at ${size.width} by ${size.height}`, async ({ page, request }) => {
+  test(`no screen scrolls sideways or cuts a figure short at ${size.width} by ${size.height}`, async ({
+    page,
+    request,
+  }) => {
     await page.setViewportSize(size);
     for (const path of [...SECTIONS, ...(await recordPaths(request))]) {
       await page.goto(path);
       await page.waitForLoadState("networkidle");
       expect(await sidewaysOverflow(page), path).toBeLessThanOrEqual(0);
+      expect(await figuresCutShort(page), `figures cut short on ${path}`).toEqual([]);
     }
     await openSettings(page);
     expect(await sidewaysOverflow(page), "/settings").toBeLessThanOrEqual(0);
+    expect(await figuresCutShort(page), "figures cut short on /settings").toEqual([]);
   });
 }
 
