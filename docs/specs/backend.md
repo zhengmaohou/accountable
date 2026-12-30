@@ -215,7 +215,7 @@ All routes are under `/api` and use JSON. Every route needs a valid token in the
 | `GET /products/{id}` | One product |
 | `PATCH /products/{id}` | Edit the fields sent. `active` set to false archives the product, and set to true restores it. |
 | `GET /bills` | Every bill, each with its supplier's name and its `total_cents`, by due date, earliest first. `?organization_id=7` gives that supplier's bills alone (BL19). |
-| `POST /bills` | Add, unpaid. A `due_date` left out is 30 days after the bill date (BL4), and a `tax_cents` left out is 0. |
+| `POST /bills` | Add, unpaid. A `due_date` left out is 30 days after the bill date (BL4), or a 422 beside `due_date` where the end of the year 9999 leaves no such day. A `tax_cents` left out is 0. |
 | `GET /bills/summary` | Everything in the dashboard's Money section, in one reply (BL20) |
 | `GET /bills/{id}` | One bill |
 | `PATCH /bills/{id}` | Edit the fields sent. The checks apply to the bill as it would be after the save (BL15). A `paid_on` that isn't in the future sets the date paid, which is how the Edit form changes it. |

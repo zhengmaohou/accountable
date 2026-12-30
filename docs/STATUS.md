@@ -632,7 +632,7 @@ What it costs: when marking bills one after another, a press that comes sooner t
 
 Left as they are, because the owner asked for the Important findings only:
 
-- **A bill dated December 2, 9999 or later gets a 500 through the API,** not a message, because `add_bill` works out 30 days after the bill date even when a due date is sent (BL15). Confirmed: one dated `9999-12-01` is added, and one dated `9999-12-02` fails.
+- **A bill dated December 2, 9999 or later gets a 500 through the API,** not a message, because `add_bill` works out 30 days after the bill date even when a due date is sent (BL15). Confirmed: one dated `9999-12-01` is added, and one dated `9999-12-02` fails. Fixed since, under "Bills: independent review", which counted it Important.
 - **No test that Add bill fills in the supplier on the one-supplier view** (BL13). The code does it, and the ui-check saw it.
 - **An amount or a tax past $1 trillion gets "Enter an amount in dollars and cents",** not "Keep the amount to $1 billion or less" (BL14).
 - **Not a fault:** the reviewer thought keyboard focus was lost after Mark paid under All. In Chrome it stays on the row's button where the row stays in the table, and moves to the search box where the row moves past the 50 drawn.
@@ -677,6 +677,20 @@ Seen by hand, since no test starts git: with the fingerprint noted, the hook's s
 - **Not weighed:** `harness`, `my-day4`, `my-day5`, `my-week2day2` and `week1day3-charlie` are older lines that aren't on their way to this `main`.
 
 `npm run check` passes: 4,608 tests, the 22 new ones being the hooks'. The first run failed on that one timing test, and the second passed with `quotes`' change to it.
+
+## Bills: independent review
+
+A second reviewer, working on its own, read all 89 changed files and left `docs/changes/bills/independent-review.md`: one Important finding and five nits.
+
+**Fixed, the Important one: a bill dated in the last days of the year 9999 got a 500 (BL4, BL15).** `add_bill` worked out 30 days after the bill date before it looked at the due date that was sent, and no date comes after December 31, 9999. So a bill dated December 2 of that year or later crashed, with a due date or without one. The first review had the same fault as a nit. Now the 30 days are worked out only when no due date is sent. Where there's no such day, the bill is refused with "Enter the due date" beside the due date, in the same reply as its other faults. BL4, `backend.md` and `testing.md` say so.
+
+Two tests in `test_bills.py` failed first, with the crash: bills dated December 2 and December 31, each sent with its due date, and a bill dated December 2 sent with none, alone and with a supplier that doesn't exist. A bill dated December 1 is still due on the 31st.
+
+Its five nits are left as they are, because the owner asked for the Important findings only. Each was already in the reviews above: the message past $1 trillion (BL14), "Bills from one supplier" never checked and Add bill's supplier on that view never checked (BL13), no test of the dashboard's own part beside a failed Money read (BL20), and no test of the room kept for the timeline's axis (BL22). With the two it didn't list, the test of the half second after a slow read and the two tests that say more than they do, seven nits are open.
+
+`npm run check` passes: 4,610 tests, the two new ones being these. The first run failed on one speed test that this fix doesn't touch, "a search keystroke updates within 100ms", which read 102.4ms in a run where every speed test was slower than usual, and the second run passed. It's the second time on this branch, after 103.8ms in the build, so it's one for the next run of `docs/IMPROVE.md`: a timing that the rest of the computer can push past its limit.
+
+A second independent review, `docs/changes/bills/independent-review-cp.md`, found no Important findings and no nits, so nothing was changed for it. It doesn't say which commit or which files it read, and it names none of the seven nits the other reviews found, three of which were checked against the code here. So it adds no finding, and it isn't a reason to count those seven closed. `npm run check` passed again with that file in the folder, on the same 4,610 tests.
 
 ## Running Accountable
 

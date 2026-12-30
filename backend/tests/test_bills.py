@@ -150,6 +150,25 @@ def test_a_due_date_sent_is_kept_even_the_bill_date_itself(api, supplier):
     assert add(api, supplier, number="LS-2", due_date="2026-10-01")["due_date"] == "2026-10-01"
 
 
+def test_a_bill_dated_in_the_last_days_there_are_keeps_the_due_date_it_sends(api, supplier):
+    # No date comes after December 31, 9999, so 30 days after these can't be worked out, and isn't needed.
+    late = add(api, supplier, bill_date="9999-12-02", due_date="9999-12-02")
+    last = add(api, supplier, number="LS-2", bill_date="9999-12-31", due_date="9999-12-31")
+    assert (late["due_date"], last["due_date"]) == ("9999-12-02", "9999-12-31")
+
+
+def test_a_bill_dated_too_late_to_be_due_30_days_on_is_asked_for_its_due_date(api, supplier):
+    # December 1, 9999 is the last bill date with a day 30 days after it.
+    assert add(api, supplier, bill_date="9999-12-01")["due_date"] == "9999-12-31"
+
+    too_late = body(supplier, number="LS-2", bill_date="9999-12-02")
+    assert error_fields(api.post(BILLS, json=too_late)) == {"due_date": DUE_BLANK}
+    # With the bill's other faults, as any other message is.
+    nobodys = {**too_late, "organization_id": supplier + 1000}
+    assert error_fields(api.post(BILLS, json=nobodys)) == {"organization_id": SUPPLIER, "due_date": DUE_BLANK}
+    assert [bill["bill_date"] for bill in api.get(BILLS).json()] == ["9999-12-01"]
+
+
 def test_an_edit_changes_only_the_fields_sent_and_records_who_made_it(api, supplier, later_as):
     bill = add(api, supplier, tax_cents=11094, notes="Annual plan")
     edited = later_as(DANA).patch(f"{BILLS}/{bill['id']}", json={"amount_cents": 130000}).json()

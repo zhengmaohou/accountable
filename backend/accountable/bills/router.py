@@ -70,7 +70,9 @@ def _supplier_problem(conn: Connection, bill: Mapping[str, Any]) -> dict[str, st
 def _refuse_what_breaks_the_rules(conn: Connection, bill: Mapping[str, Any], bill_id: int | None, today: date) -> None:
     """The checks on the bill as it would be after the save, which no single field can make (BL15)."""
     problems = {**_supplier_problem(conn, bill), **_number_problem(conn, bill, bill_id)}
-    if bill["due_date"] < bill["bill_date"]:
+    if bill["due_date"] is None:
+        problems["due_date"] = schemas.FIELD_MESSAGES["due_date"]
+    elif bill["due_date"] < bill["bill_date"]:
         problems["due_date"] = schemas.DUE_BEFORE_BILL
     if bill["paid_on"] is not None and bill["paid_on"] > today:
         problems["paid_on"] = schemas.PAID_IN_FUTURE
@@ -109,10 +111,20 @@ def list_bills(organization_id: api.Id | None = None) -> list[schemas.BillRow]:
     return [schemas.BillRow(**row._mapping) for row in rows]
 
 
+def _due_when_none_is_sent(bill_date: date) -> date | None:
+    """Thirty days after the bill date (BL4). None for a bill dated in the last days there are:
+    no date comes after the year 9999, so that bill is asked for its due date."""
+    try:
+        return bill_date + timedelta(days=schemas.DUE_AFTER_DAYS)
+    except OverflowError:
+        return None
+
+
 @router.post("", status_code=201)
 def add_bill(body: schemas.BillCreate, user: CurrentUser, now: api.Now, today: api.Today) -> schemas.BillDetail:
     sent = body.model_dump()
-    bill = {"due_date": body.bill_date + timedelta(days=schemas.DUE_AFTER_DAYS), **sent, "paid_on": None}
+    due = {} if "due_date" in sent else {"due_date": _due_when_none_is_sent(body.bill_date)}
+    bill = {**due, **sent, "paid_on": None}
     with _numbers_kept_unique(bill), db.writing() as conn:
         _refuse_what_breaks_the_rules(conn, bill, None, today)
         new_id = conn.execute(
