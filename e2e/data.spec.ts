@@ -21,7 +21,7 @@ import {
 const ONE_START_MS = 120_000;
 test.describe.configure({ mode: "serial", timeout: ONE_START_MS });
 
-const SCREENS = ["/", "/organizations", "/contacts", "/deals", "/pipeline", "/products"];
+const SCREENS = ["/", "/organizations", "/contacts", "/deals", "/pipeline", "/products", "/quotes"];
 const TEAMMATES = ["Alex Rivera", "Dana Whitfield", "Theo Brandt", "robin@accountable.example"];
 
 let folder: ReturnType<typeof makeCopyFolder>;
@@ -140,6 +140,11 @@ test("npm run seed with the app running brings back the sample data and keeps th
   await expect(page.locator("tbody tr")).toHaveCount(10);
   await expect(page.getByRole("checkbox", { name: "Show archived (2)" })).not.toBeChecked();
 
+  // The sample quotes are numbered from 1 again, so the newest is the 40th.
+  await goto(page, "/quotes");
+  await expect(page.locator("tbody tr")).toHaveCount(40);
+  await expect(page.locator("tbody tr").first()).toContainText("QT-0040");
+
   await expectAllTeammatesToChooseFrom(browser);
 });
 
@@ -161,6 +166,8 @@ test("npm run empty with the app running keeps the teammates and leaves every sc
   await expect(page.getByText("No contacts yet. Add the first one.")).toBeVisible();
   await goto(page, "/products");
   await expect(page.getByText("No products yet. Add the first one.")).toBeVisible();
+  await goto(page, "/quotes");
+  await expect(page.getByText("No quotes yet. Add the first one from an open deal.")).toBeVisible();
   await goto(page, "/");
   await expect(page.getByText("No follow-ups due.")).toBeVisible();
   await goto(page, "/pipeline");

@@ -6,6 +6,8 @@ from accountable.company import documents
 from accountable.company.sample_data import SAMPLE_COMPANY
 from accountable.company.tables import company_settings
 from accountable.crm.tables import organizations
+from accountable.quotes.tables import quote_lines, quotes
+from conftest import TODAY, insert_row
 from sqlalchemy import func, select, update
 
 # Every table seed and empty delete from: all but the people and the company settings.
@@ -32,15 +34,28 @@ def with_records(make):
     contact = make.contact(organization_id=organization)
     deal = make.deal(organization_id=organization, main_contact_id=contact)
     make.activity(deal_id=deal)
-    make.product()
-    take_number("quote")
+    product = make.product()
+    with db.writing() as conn:
+        dates = {"quote_date": TODAY, "valid_until": TODAY}
+        quote = insert_row(
+            conn,
+            quotes,
+            number=documents.take_number(conn, "quote"),
+            deal_id=deal,
+            status="draft",
+            subtotal_cents=4950,
+            **dates,
+        )
+        line = {"position": 1, "product_id": product, "name": "Pro license", "quantity": 1, "unit_price_cents": 4950}
+        insert_row(conn, quote_lines, quote_id=quote, **line)
 
 
 EMPTY = {table.name: 0 for table in WIPED}
 
 
 def test_every_table_but_the_people_and_the_settings_is_wiped():
-    assert {"stage_changes", "products", "number_counters"} <= set(EMPTY)  # The check is looking in the right place.
+    # The check is looking in the right place.
+    assert {"stage_changes", "products", "number_counters", "quotes", "quote_lines"} <= set(EMPTY)
     assert {"users", "company_settings"}.isdisjoint(EMPTY)
 
 
@@ -48,7 +63,7 @@ def test_the_wipe_sees_every_areas_tables():
     """A table is in the metadata only once its module is imported, and the wipe goes by the metadata."""
     source = (db.ROOT / "backend" / "accountable" / "cli.py").read_text()
     areas = sorted(path.parent.name for path in (db.ROOT / "backend" / "accountable").glob("*/tables.py"))
-    assert {"company", "crm", "products"} <= set(areas)  # The check is looking in the right place.
+    assert {"company", "crm", "products", "quotes"} <= set(areas)  # The check is looking in the right place.
     for area in areas:
         assert f"from accountable.{area} import tables" in source, area
 
@@ -58,7 +73,7 @@ def test_shows_what_will_be_lost_and_needs_yes(with_records, monkeypatch, capsys
     answer(monkeypatch, "yes\n")
     assert cli.main([command]) == 0
     output = capsys.readouterr().out
-    assert "1 organization, 1 contact, 1 deal, 1 activity, 1 product." in output
+    assert "1 organization, 1 contact, 1 deal, 1 activity, 1 product, 1 quote." in output
     assert "can't be undone" in output
 
 
@@ -67,10 +82,11 @@ def test_counts_read_naturally_when_there_are_several(make, monkeypatch, capsys)
     make.organization()
     answer(monkeypatch, "no\n")
     cli.main(["empty"])
-    assert "2 organizations, 0 contacts, 0 deals, 0 activities, 0 products." in capsys.readouterr().out
+    assert "2 organizations, 0 contacts, 0 deals, 0 activities, 0 products, 0 quotes." in capsys.readouterr().out
 
 
 def test_seed_replaces_everything_with_the_sample_data(with_records, monkeypatch):
+    take_some_numbers()
     answer(monkeypatch, "yes\n")
     cli.main(["seed"])
     after = counts()
@@ -81,22 +97,32 @@ def test_seed_replaces_everything_with_the_sample_data(with_records, monkeypatch
         300,
         12,
     )
+    assert after["quotes"] == 40
+    assert after["quote_lines"] >= 120
+    # Each count starts again at 1, and the sample quotes take theirs from there, so the next carries on (M8).
+    with db.reading() as conn:
+        numbers = list(conn.scalars(select(quotes.c.number).order_by(quotes.c.id)))
+    assert (numbers[0], numbers[-1]) == ("QT-0001", "QT-0040")
+    assert (take_number("quote"), take_number("invoice")) == ("QT-0041", "INV-0001")
 
 
 def test_empty_removes_every_record(with_records, monkeypatch):
+    before = counts()
+    assert (before["quotes"], before["quote_lines"]) == (1, 1)
     answer(monkeypatch, "yes\n")
     cli.main(["empty"])
     assert counts() == EMPTY
 
 
-@pytest.mark.parametrize("command", ["seed", "empty"])
-def test_seed_and_empty_start_each_count_again_at_1(database, command):
+def take_some_numbers() -> None:
     for _ in range(3):
         take_number("quote")
     take_number("invoice")
 
-    assert cli.main([command, "--yes"]) == 0
 
+def test_empty_starts_each_count_again_at_1(database):
+    take_some_numbers()
+    assert cli.main(["empty", "--yes"]) == 0
     assert (take_number("quote"), take_number("invoice")) == ("QT-0001", "INV-0001")
 
 
@@ -176,7 +202,7 @@ def test_seed_before_the_first_start_builds_the_database(tmp_path, monkeypatch, 
     monkeypatch.setenv("ACCOUNTABLE_DB", str(path))
     db.dispose()
     assert cli.main(["seed"]) == 0
-    assert (counts()["deals"], counts()["products"]) == (80, 12)
+    assert (counts()["deals"], counts()["products"], counts()["quotes"]) == (80, 12, 40)
     assert everyone() == {teammate.id for teammate in users.TEAMMATES}
     assert "Sample data added" in capsys.readouterr().out
     db.dispose()

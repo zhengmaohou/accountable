@@ -80,11 +80,19 @@ export type HiddenRows<T> = {
   hiddenMatch: (count: number) => string;
 };
 
-/** A table gives Delete or another button for each row, never both. */
-type SecondButton<T> =
-  { onDelete: (row: T) => void; rowAction?: never } | { rowAction: (row: T) => RowAction; onDelete?: never };
+/**
+ * A table gives each row Edit, and Delete or another button, never both. Or no buttons at
+ * all, where a row is only opened, as a quote is (QT29).
+ */
+type RowButtons<T> =
+  | { onEdit: (row: T) => void; onDelete: (row: T) => void; rowAction?: never }
+  | { onEdit: (row: T) => void; rowAction: (row: T) => RowAction; onDelete?: never }
+  | { onEdit?: never; onDelete?: never; rowAction?: never };
 
-type Props<T extends RowData> = SecondButton<T> & {
+/** What a filter with no rows says, such as "No expired quotes.", and the button that shows every row (QT31). */
+export type EmptyFilter = { message: string; showAll: string };
+
+type Props<T extends RowData> = RowButtons<T> & {
   /** Singular and plural words for the messages, such as "organization". */
   noun: string;
   rows: T[] | undefined;
@@ -97,7 +105,12 @@ type Props<T extends RowData> = SecondButton<T> & {
   rowName: (row: T) => string;
   rowHref: (row: T) => string;
   onAdd: () => void;
-  onEdit: (row: T) => void;
+  /** What the Add button says when it isn't "Add" and the noun, such as "New quote". */
+  addLabel?: string;
+  /** What a table with no rows at all says, when "Add the first one." isn't the whole of it. */
+  emptyMessage?: string;
+  /** Without it, a filter with no rows reads as a search with none. */
+  emptyFilter?: EmptyFilter;
   /** Filters that sit beside the search box, already applied to rows. */
   filters?: (update: (change: AddressChange) => void) => ReactNode;
   /** True when rows is narrowed by those filters. */
@@ -213,42 +226,82 @@ type NoRowsProps = {
   rows: unknown[] | undefined;
   error: unknown;
   matching: number;
-  /** True when a search or filter is narrowing the rows. */
-  narrowed: boolean;
+  /** True when a search is narrowing the rows. */
+  searching: boolean;
+  /** True when a filter is. */
+  filtered: boolean;
+  emptyFilter: EmptyFilter | undefined;
   hiddenNote: HiddenNote | null;
+  addLabel: string | undefined;
+  emptyMessage: string | undefined;
   onAdd: () => void;
   onClear: () => void;
 };
 
-/** What shows in place of rows: a space while loading, an invitation, or that nothing matches. */
-function NoRows({ noun, rows, error, matching, narrowed, hiddenNote, onAdd, onClear }: NoRowsProps) {
-  if (rows === undefined) return error ? null : <div className="h-40" aria-busy="true" />;
-  if (matching > 0) return null;
-  const showHidden = hiddenNote && (
-    <button type="button" className="btn btn-secondary" onClick={hiddenNote.onShow}>
-      {hiddenNote.showLabel}
+function ShowHidden({ note }: { note: HiddenNote }) {
+  return (
+    <button type="button" className="btn btn-secondary" onClick={note.onShow}>
+      {note.showLabel}
     </button>
   );
-  if (narrowed) {
-    return (
-      <EmptyState message={[`No ${noun}s match.`, hiddenNote?.matching].filter(Boolean).join(" ")}>
-        <div className="flex gap-2">
-          <button type="button" className="btn btn-secondary" onClick={onClear}>
-            Clear search
-          </button>
-          {hiddenNote?.matching && showHidden}
-        </div>
-      </EmptyState>
-    );
-  }
-  if (rows.length > 0) return hiddenNote && <EmptyState message={hiddenNote.allHidden}>{showHidden}</EmptyState>;
+}
+
+/** A search, or a filter the table has no words of its own for, found nothing. */
+function NoneMatch({ noun, hiddenNote, onClear }: Pick<NoRowsProps, "noun" | "hiddenNote" | "onClear">) {
   return (
-    <EmptyState message={`No ${noun}s yet. Add the first one.`}>
+    <EmptyState message={[`No ${noun}s match.`, hiddenNote?.matching].filter(Boolean).join(" ")}>
+      <div className="flex gap-2">
+        <button type="button" className="btn btn-secondary" onClick={onClear}>
+          Clear search
+        </button>
+        {hiddenNote?.matching && <ShowHidden note={hiddenNote} />}
+      </div>
+    </EmptyState>
+  );
+}
+
+/** The table has no rows at all, so it invites the first. */
+function NoneYet({
+  noun,
+  addLabel = `Add ${noun}`,
+  emptyMessage = `No ${noun}s yet. Add the first one.`,
+  onAdd,
+}: Pick<NoRowsProps, "noun" | "addLabel" | "emptyMessage" | "onAdd">) {
+  return (
+    <EmptyState message={emptyMessage}>
       <button type="button" className="btn btn-primary" onClick={onAdd}>
-        Add {noun}
+        {addLabel}
       </button>
     </EmptyState>
   );
+}
+
+/** What shows in place of rows: a space while loading, an invitation, or that nothing matches. */
+function NoRows(props: NoRowsProps) {
+  const { rows, error, matching, searching, filtered, emptyFilter, hiddenNote, onClear } = props;
+  if (rows === undefined) return error ? null : <div className="h-40" aria-busy="true" />;
+  if (matching > 0) return null;
+  // A filter alone is why there are none, and the table has words for that (QT31).
+  if (emptyFilter && filtered && !searching) {
+    return (
+      <EmptyState message={emptyFilter.message}>
+        <button type="button" className="btn btn-secondary" onClick={onClear}>
+          {emptyFilter.showAll}
+        </button>
+      </EmptyState>
+    );
+  }
+  if (searching || filtered) return <NoneMatch noun={props.noun} hiddenNote={hiddenNote} onClear={onClear} />;
+  if (rows.length > 0) {
+    return (
+      hiddenNote && (
+        <EmptyState message={hiddenNote.allHidden}>
+          <ShowHidden note={hiddenNote} />
+        </EmptyState>
+      )
+    );
+  }
+  return <NoneYet {...props} />;
 }
 
 /**
@@ -302,13 +355,13 @@ type TableRowProps<T extends RowData> = {
   cells: Map<string, TableColumn<T>>;
   href: string;
   name: string;
-  second: { label: string; icon: ReactNode; onClick: () => void };
-  onEdit: () => void;
+  /** Edit and the row's second button, or nothing for a table whose rows are only opened. */
+  buttons: { onEdit: () => void; second: RowAction } | null;
   /** Called if this row leaves the table while it has focus, so focus is never left on nothing (Q3). */
   onLeaveWithFocus: () => void;
 };
 
-function TableRow<T extends RowData>({ row, cells, href, name, second, onEdit, onLeaveWithFocus }: TableRowProps<T>) {
+function TableRow<T extends RowData>({ row, cells, href, name, buttons, onLeaveWithFocus }: TableRowProps<T>) {
   const navigate = useNavigate();
   const element = useRef<HTMLTableRowElement>(null);
 
@@ -328,7 +381,7 @@ function TableRow<T extends RowData>({ row, cells, href, name, second, onEdit, o
         return (
           <td
             key={cell.id}
-            className={`truncate px-2.5 first:rounded-l-[10px] ${column.numeric ? "num text-right text-[13px]" : ""}`}
+            className={`truncate px-2.5 first:rounded-l-[10px] last:rounded-r-[10px] ${column.numeric ? "num text-right text-[13px]" : ""}`}
           >
             {index === 0 ? (
               <Link
@@ -344,32 +397,46 @@ function TableRow<T extends RowData>({ row, cells, href, name, second, onEdit, o
           </td>
         );
       })}
-      <td className="rounded-r-[10px] pr-1 text-right whitespace-nowrap">
-        <button
-          type="button"
-          aria-label={`Edit ${name}`}
-          className="icon-btn"
-          onClick={(event) => {
-            event.stopPropagation();
-            onEdit();
-          }}
-        >
-          <Pencil size={16} aria-hidden="true" />
-        </button>
-        <button
-          type="button"
-          aria-label={`${second.label} ${name}`}
-          className="icon-btn"
-          onClick={(event) => {
-            event.stopPropagation();
-            second.onClick();
-          }}
-        >
-          {second.icon}
-        </button>
-      </td>
+      {buttons && (
+        <td className="rounded-r-[10px] pr-1 text-right whitespace-nowrap">
+          <button
+            type="button"
+            aria-label={`Edit ${name}`}
+            className="icon-btn"
+            onClick={(event) => {
+              event.stopPropagation();
+              buttons.onEdit();
+            }}
+          >
+            <Pencil size={16} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            aria-label={`${buttons.second.label} ${name}`}
+            className="icon-btn"
+            onClick={(event) => {
+              event.stopPropagation();
+              buttons.second.onClick();
+            }}
+          >
+            {buttons.second.icon}
+          </button>
+        </td>
+      )}
     </tr>
   );
+}
+
+/** A row's Edit and second button, or nothing for a table whose rows are only opened. */
+function rowButtons<T>(
+  row: T,
+  { onEdit, onDelete, rowAction }: Pick<RowButtons<T>, "onEdit" | "onDelete" | "rowAction">,
+) {
+  if (!onEdit) return null;
+  const second = rowAction
+    ? rowAction(row)
+    : { label: "Delete", icon: <Trash2 size={16} aria-hidden="true" />, onClick: () => onDelete!(row) };
+  return { onEdit: () => onEdit(row), second };
 }
 
 export function DataTable<T extends RowData>({
@@ -383,6 +450,9 @@ export function DataTable<T extends RowData>({
   rowName,
   rowHref,
   onAdd,
+  addLabel,
+  emptyMessage,
+  emptyFilter,
   onEdit,
   onDelete,
   rowAction,
@@ -516,10 +586,7 @@ export function DataTable<T extends RowData>({
 
   const cells = new Map(columns.map((column) => [column.id, column]));
 
-  function secondButton(row: T) {
-    if (rowAction) return rowAction(row);
-    return { label: "Delete", icon: <Trash2 size={16} aria-hidden="true" />, onClick: () => onDelete!(row) };
-  }
+  const buttonsFor = (row: T) => rowButtons(row, { onEdit, onDelete, rowAction });
 
   const hiddenNote: HiddenNote | null =
     hidden && !shown && hiddenCount > 0
@@ -546,8 +613,12 @@ export function DataTable<T extends RowData>({
           rows={rows}
           error={error}
           matching={matching}
-          narrowed={search !== "" || filtered}
+          searching={search !== ""}
+          filtered={filtered}
+          emptyFilter={emptyFilter}
           hiddenNote={hiddenNote}
+          addLabel={addLabel}
+          emptyMessage={emptyMessage}
           onAdd={onAdd}
           onClear={clearSearch}
         />
@@ -578,9 +649,11 @@ export function DataTable<T extends RowData>({
                     </th>
                   );
                 })}
-                <th scope="col" className="w-[84px]">
-                  <span className="sr-only">Actions</span>
-                </th>
+                {onEdit && (
+                  <th scope="col" className="w-[84px]">
+                    <span className="sr-only">Actions</span>
+                  </th>
+                )}
               </tr>
             </thead>
             <tbody>
@@ -591,8 +664,7 @@ export function DataTable<T extends RowData>({
                   cells={cells}
                   href={rowHref(row.original)}
                   name={rowName(row.original)}
-                  second={secondButton(row.original)}
-                  onEdit={() => onEdit(row.original)}
+                  buttons={buttonsFor(row.original)}
                   onLeaveWithFocus={focusSearchBox}
                 />
               ))}

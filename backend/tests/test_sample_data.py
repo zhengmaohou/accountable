@@ -6,11 +6,15 @@ from typing import Any
 
 import pytest
 from accountable import cli, db, sample
+from accountable.company import documents
+from accountable.company import sample_data as company_samples
 from accountable.company.tables import company_settings
 from accountable.crm import rules, sample_data
 from accountable.crm.tables import activities, contacts, deals, organizations, stage_changes
 from accountable.products import sample_data as product_samples
 from accountable.products.tables import name_key, products
+from accountable.quotes import sample_data as quote_samples
+from accountable.quotes.tables import quote_lines, quotes
 from accountable.users import TEAMMATES, users
 from sqlalchemy import select
 
@@ -19,6 +23,14 @@ DAYS = [date(2027, 1, 1), date(2027, 3, 1), date(2028, 2, 29), date(2027, 1, 31)
 
 def rows_of(conn, table):
     return conn.execute(select(table)).all()
+
+
+def fill_every_area(conn, today: date) -> None:
+    """In cli.fill_sample's order: the quotes last, because they read the other three."""
+    sample_data.fill(conn, today)
+    product_samples.fill(conn, today)
+    company_samples.fill(conn, datetime.combine(today, datetime.min.time()))
+    quote_samples.fill(conn, today)
 
 
 @pytest.fixture(scope="module")
@@ -32,8 +44,7 @@ def seeded(request, rows_by_day, database):
     today = request.param
     if today not in rows_by_day:
         with db.writing() as conn:
-            sample_data.fill(conn, today)
-            product_samples.fill(conn, today)
+            fill_every_area(conn, today)
         with db.reading() as conn:
             rows_by_day[today] = {
                 "today": today,
@@ -43,6 +54,8 @@ def seeded(request, rows_by_day, database):
                 "activities": rows_of(conn, activities),
                 "stage_changes": rows_of(conn, stage_changes),
                 "products": rows_of(conn, products),
+                "quotes": rows_of(conn, quotes),
+                "quote_lines": rows_of(conn, quote_lines),
                 "users": rows_of(conn, users),
             }
     return rows_by_day[today]
@@ -65,6 +78,7 @@ def test_the_amounts(seeded):
     assert len(seeded["deals"]) == 80
     assert len(seeded["activities"]) == 300
     assert len(seeded["products"]) == 12
+    assert len(seeded["quotes"]) == 40
 
 
 def test_products_have_cents_and_archived_ones_and_fit_the_sample_deals(seeded):
@@ -231,18 +245,28 @@ def test_the_same_content_each_time(database):
                     select(products.c.name, products.c.description, products.c.unit_price_cents, products.c.active)
                 )
             ],
+            [
+                tuple(row)
+                for row in conn.execute(
+                    select(quotes.c.number, quotes.c.status, quotes.c.quote_date, quotes.c.subtotal_cents)
+                )
+            ],
+            [
+                tuple(row)
+                for row in conn.execute(
+                    select(quote_lines.c.name, quote_lines.c.quantity, quote_lines.c.unit_price_cents)
+                )
+            ],
         )
 
     day = date(2026, 10, 31)
     with db.writing() as conn:
-        sample_data.fill(conn, day)
-        product_samples.fill(conn, day)
+        fill_every_area(conn, day)
         first = snapshot(conn)
-        for table in (activities, stage_changes, deals, contacts, organizations, products):
-            conn.execute(table.delete())
-        sample_data.fill(conn, day)
-        product_samples.fill(conn, day)
+        cli._wipe(conn)
+        fill_every_area(conn, day)
         assert snapshot(conn) == first
+    assert first[-2] and first[-1]
 
 
 def test_won_and_lost_columns_start_newest_first(seeded):
@@ -253,7 +277,7 @@ def test_won_and_lost_columns_start_newest_first(seeded):
 
 
 TEAMMATE_IDS = {teammate.id for teammate in TEAMMATES}
-RECORDS = ("organizations", "contacts", "deals", "activities", "products")
+RECORDS = ("organizations", "contacts", "deals", "activities", "products", "quotes")
 
 
 def test_the_four_made_up_teammates_with_robin_having_no_name(seeded):
@@ -285,7 +309,7 @@ def test_each_teammate_added_some_of_each_kind(seeded):
         assert {row.created_by for row in seeded[kind]} == TEAMMATE_IDS, kind
 
 
-@pytest.mark.parametrize("kind", ["organizations", "contacts", "deals", "products"])
+@pytest.mark.parametrize("kind", ["organizations", "contacts", "deals", "products", "quotes"])
 def test_some_records_were_last_changed_by_another_teammate_since(seeded, kind):
     changed = [row for row in seeded[kind] if row.updated_by != row.created_by]
     assert len(changed) >= (4 if kind == "products" else 5)
@@ -299,11 +323,201 @@ def test_nothing_was_changed_before_it_was_added_or_after_today(seeded, kind):
         assert row.created_at <= row.updated_at < limit
 
 
-@pytest.mark.parametrize("kind", ["organizations", "contacts", "deals", "products"])
+@pytest.mark.parametrize("kind", ["organizations", "contacts", "deals", "products", "quotes"])
 def test_records_nobody_changed_have_one_moment_for_both_times(seeded, kind):
     unchanged = [row for row in seeded[kind] if row.updated_at == row.created_at]
     assert unchanged
     assert all(row.updated_by == row.created_by for row in unchanged)
+
+
+# The sample quotes (M3, M4, M8)
+
+THIRTY_DAYS = timedelta(days=30)
+
+
+def lines_of(seeded) -> dict[int, list]:
+    lines: dict[int, list] = {quote.id: [] for quote in seeded["quotes"]}
+    for line in sorted(seeded["quote_lines"], key=lambda line: line.position):
+        lines[line.quote_id].append(line)
+    return lines
+
+
+def quotes_by_deal(seeded) -> dict[int, list]:
+    found: dict[int, list] = {}
+    for quote in sorted(seeded["quotes"], key=lambda quote: quote.id):
+        found.setdefault(quote.deal_id, []).append(quote)
+    return found
+
+
+def is_expired(quote, today: date) -> bool:
+    return quote.status == "sent" and quote.valid_until < today
+
+
+def recently_won(seeded) -> list:
+    """The deals won in this month or the two before."""
+    recent = months_back(seeded["today"], 3)
+    return [
+        deal
+        for deal in seeded["deals"]
+        if deal.stage == "won" and (deal.close_date.year, deal.close_date.month) in recent
+    ]
+
+
+def test_the_quotes_statuses_fill_every_figure_above_the_table(seeded):
+    today = seeded["today"]
+    shown = Counter("expired" if is_expired(quote, today) else quote.status for quote in seeded["quotes"])
+    assert shown == {"draft": 9, "sent": 13, "expired": 2, "accepted": 15, "declined": 1}
+
+
+def test_quotes_are_built_from_the_sample_products_with_some_prices_changed_by_hand(seeded):
+    listed = {product.id: product for product in seeded["products"]}
+    lines = seeded["quote_lines"]
+    assert all(line.name == listed[line.product_id].name for line in lines)
+    assert all(line.description == listed[line.product_id].description for line in lines)
+    at_list_price = [line for line in lines if line.unit_price_cents == listed[line.product_id].unit_price_cents]
+    assert len(at_list_price) > len(lines) / 2
+    assert len(lines) - len(at_list_price) >= 15
+    assert len({line.product_id for line in lines}) >= 8
+    assert any(line.unit_price_cents % 100 for line in lines)
+
+
+def test_most_quotes_have_at_least_three_lines_in_order_and_add_up(seeded):
+    lines = lines_of(seeded)
+    assert all(lines.values())
+    assert sum(len(each) >= 3 for each in lines.values()) >= 30
+    for quote in seeded["quotes"]:
+        own = lines[quote.id]
+        assert [line.position for line in own] == list(range(1, len(own) + 1))
+        assert all(1 <= line.quantity <= 1_000_000 and line.unit_price_cents >= 0 for line in own)
+        assert quote.subtotal_cents == sum(line.quantity * line.unit_price_cents for line in own)
+
+
+def test_every_proposal_and_negotiation_deal_has_a_quote_and_no_other_open_deal_does(seeded):
+    by_deal = quotes_by_deal(seeded)
+    stages = {deal.id: deal.stage for deal in seeded["deals"]}
+    being_quoted = [deal.id for deal in seeded["deals"] if deal.stage in ("proposal", "negotiation")]
+    assert len(being_quoted) == 16
+    assert all(deal in by_deal for deal in being_quoted)
+    assert {stages[deal] for deal in by_deal} == {"proposal", "negotiation", "won"}
+    on_open_deals = [quote for deal in being_quoted for quote in by_deal[deal]]
+    assert Counter(quote.status for quote in on_open_deals) == {"draft": 9, "sent": 15, "declined": 1}
+    assert sum(len(by_deal[deal]) > 1 for deal in being_quoted) >= 6
+
+
+def test_a_quotes_value_is_near_its_open_deals(seeded):
+    values = {deal.id: deal.value for deal in seeded["deals"]}
+    for quote in seeded["quotes"]:
+        if quote.status != "accepted":
+            assert 0.8 <= quote.subtotal_cents / (values[quote.deal_id] * 100) <= 1.2, quote.number
+
+
+def test_the_declined_quote_has_a_newer_one_on_its_deal(seeded):
+    [declined] = [quote for quote in seeded["quotes"] if quote.status == "declined"]
+    newer = [quote for quote in quotes_by_deal(seeded)[declined.deal_id] if quote.id > declined.id]
+    assert newer and all(quote.quote_date > declined.quote_date for quote in newer)
+    assert declined.sent_on < declined.decided_on <= seeded["today"]
+
+
+def test_every_deal_won_in_the_last_three_months_has_one_accepted_quote_at_its_value(seeded):
+    by_deal = quotes_by_deal(seeded)
+    won = recently_won(seeded)
+    assert len(won) == 15
+    for deal in won:
+        [accepted] = by_deal[deal.id]
+        assert accepted.status == "accepted"
+        assert (accepted.subtotal_cents + 50) // 100 == deal.value
+        assert accepted.quote_date <= accepted.sent_on < deal.close_date
+        assert accepted.decided_on == deal.close_date
+    assert sum(quote.status == "accepted" for quote in seeded["quotes"]) == 15
+
+
+def test_each_accepted_quote_was_accepted_by_whoever_won_its_deal_at_that_moment(seeded):
+    """M4: accepting is what moves a deal to Won, so the two can't disagree."""
+    won_moves = {change.deal_id: change for change in seeded["stage_changes"] if change.to_stage == "won"}
+    owners = {deal.id: deal.created_by for deal in seeded["deals"]}
+    for quote in seeded["quotes"]:
+        if quote.status == "accepted":
+            move = won_moves[quote.deal_id]
+            assert (quote.updated_by, quote.updated_at) == (move.created_by, move.changed_at)
+            assert move.changed_at.date() >= quote.decided_on - timedelta(days=1)
+            assert quote.created_by == owners[quote.deal_id]
+
+
+def test_some_organizations_have_quotes_on_more_than_one_deal(seeded):
+    organization_of = {deal.id: deal.organization_id for deal in seeded["deals"]}
+    deals_quoted: dict[int, set[int]] = {}
+    for quote in seeded["quotes"]:
+        deals_quoted.setdefault(organization_of[quote.deal_id], set()).add(quote.deal_id)
+    assert sum(len(quoted) > 1 for quoted in deals_quoted.values()) >= 5
+
+
+def test_quote_numbers_run_from_1_in_the_order_the_quotes_were_made(seeded):
+    in_order = sorted(seeded["quotes"], key=lambda quote: quote.id)
+    assert [quote.number for quote in in_order] == [f"QT-{number:04d}" for number in range(1, 41)]
+    assert all(before.quote_date <= after.quote_date for before, after in pairwise(in_order))
+
+
+def test_the_next_quote_carries_on_after_the_sample_ones(database):
+    with db.writing() as conn:
+        fill_every_area(conn, date(2027, 3, 1))
+        assert documents.take_number(conn, "quote") == "QT-0041"
+
+
+def test_quote_dates_make_sense_on_any_seeding_day(seeded):
+    today = seeded["today"]
+    for quote in seeded["quotes"]:
+        assert quote.quote_date <= today
+        assert quote.valid_until == quote.quote_date + THIRTY_DAYS
+        assert quote.created_at.date() >= quote.quote_date - timedelta(days=1)
+        if quote.status == "draft":
+            assert (quote.sent_on, quote.decided_on) == (None, None)
+        else:
+            assert quote.quote_date <= quote.sent_on <= today
+        if quote.status in ("accepted", "declined"):
+            assert quote.sent_on <= quote.decided_on <= today
+        else:
+            assert quote.decided_on is None
+
+
+def test_a_sent_quote_keeps_the_sample_company_the_tax_and_who_it_was_for(seeded):
+    """M8: as sending would have fixed them, and a draft has none of them."""
+    deals_by_id = {deal.id: deal for deal in seeded["deals"]}
+    organization_names = {row.id: row.name for row in seeded["organizations"]}
+    contact_names = {row.id: row.name for row in seeded["contacts"]}
+    company = company_samples.SAMPLE_COMPANY
+    for quote in seeded["quotes"]:
+        fixed = (
+            quote.company_name,
+            quote.company_address,
+            quote.company_email,
+            quote.company_phone,
+            quote.tax_label,
+            quote.tax_rate,
+            quote.prepared_for_organization,
+            quote.prepared_for_contact,
+        )
+        if quote.status == "draft":
+            assert fixed == (None,) * 8
+            continue
+        deal = deals_by_id[quote.deal_id]
+        assert fixed == (
+            company["company_name"],
+            company["address"],
+            company["email"],
+            company["phone"],
+            "Sales tax",
+            8875,
+            organization_names[deal.organization_id],
+            contact_names[deal.main_contact_id],
+        )
+
+
+def test_the_sample_data_is_filled_with_the_quotes_last(database, monkeypatch):
+    monkeypatch.setattr(db, "local_today", lambda: date(2027, 3, 1))
+    with db.writing() as conn:
+        cli.fill_sample(conn)
+        assert len(rows_of(conn, quotes)) == 40
+        assert {quote.company_name for quote in rows_of(conn, quotes)} == {None, "Plainsong Systems"}
 
 
 # B12, as the spec lists it.

@@ -5,11 +5,13 @@ from pathlib import Path
 
 import pytest
 from accountable import db
+from accountable.company.tables import company_settings
 from accountable.crm.tables import activities, contacts, deals
 from accountable.products.tables import products
+from accountable.quotes.tables import quote_lines, quotes
 from conftest import TODAY, using_database
 from limits_data import fill
-from sqlalchemy import event, func, select
+from sqlalchemy import event, func, select, update
 
 DASHBOARD_LIMIT_MS = 200
 LIST_LIMIT_MS = 400
@@ -48,6 +50,23 @@ def test_the_data_really_is_at_the_limits(full):
         assert conn.scalar(select(func.count()).select_from(deals)) == 500
         assert conn.scalar(select(func.count()).select_from(activities)) == 5000
         assert conn.scalar(select(func.count()).select_from(products)) == 500
+        assert conn.scalar(select(func.count()).select_from(quotes)) == 1000
+        assert conn.scalar(select(func.count()).select_from(quote_lines)) == 5000
+        per_quote = (
+            select(func.count().label("lines")).select_from(quote_lines).group_by(quote_lines.c.quote_id).subquery()
+        )
+        assert conn.scalar(select(func.max(per_quote.c.lines))) == 100
+    # The 100-line quote is a draft on an open deal, the newest, so the stress tests can type in it.
+    newest = full.get("/api/quotes").json()[0]
+    longest = full.get(f"/api/quotes/{newest['id']}").json()
+    assert (newest["number"], longest["status"], longest["deal"]["open"], len(longest["lines"])) == (
+        "QT-1000",
+        "draft",
+        True,
+        100,
+    )
+    assert longest["company"]["name"]
+    assert {row["status"] for row in full.get("/api/quotes").json()} == {"draft", "sent", "accepted", "declined"}
 
 
 def test_the_dashboard_is_quick(full):
@@ -56,7 +75,7 @@ def test_the_dashboard_is_quick(full):
     assert elapsed < DASHBOARD_LIMIT_MS
 
 
-@pytest.mark.parametrize("path", ["/api/organizations", "/api/contacts", "/api/deals", "/api/products"])
+@pytest.mark.parametrize("path", ["/api/organizations", "/api/contacts", "/api/deals", "/api/products", "/api/quotes"])
 def test_lists_are_quick(full, path):
     elapsed = median_ms(full, path)
     print(f"{path}: {elapsed:.1f}ms")
@@ -90,6 +109,21 @@ QUERIES = {
 }
 
 
+def statements_for(api, address: str) -> list[str]:
+    """What the database was asked while the app answered one read."""
+    statements: list[str] = []
+
+    def count(_conn, _cursor, statement, *_rest) -> None:
+        statements.append(statement)
+
+    event.listen(db.engine(), "before_cursor_execute", count)
+    try:
+        assert api.get(address).status_code == 200
+    finally:
+        event.remove(db.engine(), "before_cursor_execute", count)
+    return statements
+
+
 @pytest.mark.parametrize(("path", "most"), QUERIES.items())
 def test_a_screen_asks_the_database_only_a_few_times(api, make, path, most):
     organization = make.organization()
@@ -102,15 +136,35 @@ def test_a_screen_asks_the_database_only_a_few_times(api, make, path, most):
     make.product("Archived", active=False)
     api.post(f"/api/deals/{deal}/move", json={"stage": "qualified"})
 
-    statements: list[str] = []
+    statements = statements_for(
+        api, path.format(organization=organization, contact=contact, deal=deal, product=product)
+    )
+    assert len(statements) <= most, statements
 
-    def count(_conn, _cursor, statement, *_rest) -> None:
-        statements.append(statement)
 
-    event.listen(db.engine(), "before_cursor_execute", count)
-    try:
-        address = path.format(organization=organization, contact=contact, deal=deal, product=product)
-        assert api.get(address).status_code == 200
-    finally:
-        event.remove(db.engine(), "before_cursor_execute", count)
+# A quote's page reads the quote with its deal, and what a draft follows, in one query, then
+# its lines. The PDF is drawn from the same two.
+QUOTE_QUERIES = {
+    "/api/quotes": 1,
+    "/api/quotes?deal_id={deal}": 1,
+    "/api/quotes?organization_id={organization}": 1,
+    "/api/quotes/new?deal_id={deal}": 1,
+    "/api/quotes/{quote}": 2,
+}
+
+
+@pytest.mark.parametrize(("path", "most"), QUOTE_QUERIES.items())
+@pytest.mark.parametrize("status", ["draft", "sent"])
+def test_a_quotes_screen_asks_the_database_only_a_few_times(api, make, path, most, status):
+    with db.writing() as conn:
+        conn.execute(update(company_settings).values(company_name="Plainsong Systems"))
+    organization = make.organization()
+    deal = make.deal(organization_id=organization)
+    line = {"product_id": make.product(), "quantity": 2, "unit_price_cents": 4950}
+    quote = api.post("/api/quotes", json={"deal_id": deal, "lines": [line]}).json()["id"]
+    if status == "sent":
+        sent = api.post(f"/api/quotes/{quote}/send", headers={"content-type": "application/json"})
+        assert sent.status_code == 200, sent.text
+
+    statements = statements_for(api, path.format(organization=organization, deal=deal, quote=quote))
     assert len(statements) <= most, statements

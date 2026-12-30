@@ -143,7 +143,7 @@ frontend/src/
                                   changed a record and the hooks that save and delete one, saveErrors.ts, which shows a
                                   save's errors beside its fields, useCloseIfUnreadable.ts, and notify.ts, which
                                   shows messages and keeps each to its session
-  components/                     Shell, SignIn, UserMenu, DataTable, RecordPicker, ConfirmDelete, LoadFailed, Chip and
+  components/                     Shell, SignIn, UserMenu, DataTable, RecordPicker, ConfirmDelete, Confirm, LoadFailed, Chip and
                                   others, RecordLayout: a record page's header, panels, the panels other areas add and
                                   who added and changed it, MoneyInput: a box for dollars and cents with its $, and
                                   Search: the top bar's search box, which knows nothing about any area's records
@@ -165,8 +165,8 @@ frontend/src/
   quotes/                         quotes, which imports only crm/queries.ts, crm/deals.ts, products/queries.ts and
                                   company/
     queries.ts                    the quotes' types, reads and saves
-    status.ts                     the statuses, a sent quote's expiry from today, their chips, and the figures above
-                                  the Quotes table
+    status.tsx                    the statuses, a sent quote's expiry from today, their chips, the figures above
+                                  the Quotes table, and whether a quote can be accepted
     QuoteDocument.tsx             the quote document, as the preview draws it
     QuoteForm.tsx                 a draft's form and its lines
     panels.tsx                    the Quotes panels on a deal's and an organization's page
@@ -219,7 +219,7 @@ Versions were checked on 2026-10-31. All of them accept React 19.3, and Tailwind
 | Backend | FastAPI, Uvicorn, SQLAlchemy Core, Alembic, Pydantic |
 | Postgres | psycopg 3, SQLAlchemy's driver for it |
 | Checking tokens | PyJWT, with `cryptography` for Supabase's signing keys |
-| PDFs | fpdf2, which brings fontTools, Pillow and defusedxml |
+| PDFs | fpdf2, which brings fontTools and Pillow |
 | Frontend tools | `typescript`, `@vitejs/plugin-react`, `@tailwindcss/vite` |
 | Test tools | Vitest, `@vitest/coverage-v8`, `@testing-library/react`, `@testing-library/dom`, `@testing-library/user-event`, `jsdom`, `pytest`, `pytest-cov`, `httpx`, `pypdf`, `@playwright/test` |
 | Code checks | Prettier, ESLint 9 with `typescript-eslint`, `eslint-plugin-react-hooks` and `eslint-plugin-jsx-a11y`, ruff, ty, gitleaks, lefthook for the git hook, GitHub Actions for CI |

@@ -7,6 +7,7 @@ from accountable.company import documents
 from accountable.company.tables import company_settings, number_counters
 from accountable.crm.tables import activities, contacts, deals, organizations, stage_changes
 from accountable.products.tables import products
+from accountable.quotes.tables import quote_lines, quotes
 from accountable.users import users
 from alembic import command, op
 from alembic.autogenerate import compare_metadata
@@ -14,7 +15,8 @@ from alembic.config import Config
 from alembic.migration import MigrationContext
 from alembic.script import ScriptDirectory
 from conftest import insert_row
-from sqlalchemy import column, delete, func, insert, inspect, select, table
+from sqlalchemy import column, delete, func, insert, inspect, select, table, update
+from sqlalchemy.exc import IntegrityError
 
 
 def live() -> dict:
@@ -86,6 +88,9 @@ def test_the_spec_indexes_exist(database):
     assert ("follow_up_date",) in indexes["activities"]
     assert ("deal_id",) in indexes["stage_changes"]
     assert ("changed_at",) in indexes["stage_changes"]
+    assert ("deal_id",) in indexes["quotes"]
+    assert ("quote_id", "position") in indexes["quote_lines"]
+    assert ("product_id",) in indexes["quote_lines"]
 
 
 def test_product_names_have_a_unique_index(database):
@@ -114,18 +119,21 @@ def test_users_and_who_added_each_record_are_built(database):
     built = live()
     assert built["users"]["columns"]["id"] == ("TEXT", False)
     assert built["users"]["columns"]["email"] == ("TEXT", False)
-    for record in ("organizations", "contacts", "deals", "activities", "products"):
+    for record in ("organizations", "contacts", "deals", "activities", "products", "quotes"):
         assert (("created_by",), "users", None) in built[record]["foreign_keys"], record
         assert (("updated_by",), "users", None) in built[record]["foreign_keys"], record
     assert (("created_by",), "users", None) in built["stage_changes"]["foreign_keys"]
     assert built["deals"]["columns"]["value"] == ("BIGINT", False)
     assert built["products"]["columns"]["unit_price_cents"] == ("BIGINT", False)
+    assert built["quotes"]["columns"]["subtotal_cents"] == ("BIGINT", False)
+    assert built["quote_lines"]["columns"]["unit_price_cents"] == ("BIGINT", False)
 
 
 def test_the_check_constraints_match(database):
     actual, expected = live(), declared()
     assert actual["activities"]["checks"] == {"ck_activities_one_parent": "(contact_id IS NULL) != (deal_id IS NULL)"}
     assert actual["company_settings"]["checks"] == {"ck_company_settings_one_row": "id = 1"}
+    assert actual["quotes"]["checks"] == {"ck_quotes_status": "status IN ('draft', 'sent', 'accepted', 'declined')"}
     for name in expected:
         assert actual[name]["checks"] == expected[name]["checks"], name
 
@@ -134,6 +142,58 @@ def test_foreign_keys_and_their_delete_rules_match(database):
     actual, expected = live(), declared()
     for name in expected:
         assert actual[name]["foreign_keys"] == expected[name]["foreign_keys"], name
+
+
+def test_a_quote_holds_its_deal_and_goes_with_no_delete_rule(database):
+    """So the database refuses the delete of a deal with quotes too, should one get past the route's check (D4)."""
+    built = live()
+    assert (("deal_id",), "deals", None) in built["quotes"]["foreign_keys"]
+    assert (("quote_id",), "quotes", "CASCADE") in built["quote_lines"]["foreign_keys"]
+    assert (("product_id",), "products", None) in built["quote_lines"]["foreign_keys"]
+    assert built["quotes"]["columns"]["deal_id"] == ("INTEGER", False)
+
+
+def a_deal(conn) -> int:
+    return insert_row(
+        conn,
+        deals,
+        name="Annual support",
+        stage="proposal",
+        value=1,
+        probability=40,
+        close_date=WHEN.date(),
+        position=0,
+    )
+
+
+def a_quote(conn, deal: int, status: str) -> int:
+    dates = {"quote_date": WHEN.date(), "valid_until": WHEN.date()}
+    return insert_row(conn, quotes, number="QT-0001", deal_id=deal, status=status, subtotal_cents=0, **dates)
+
+
+def test_the_database_keeps_a_deal_to_one_accepted_quote(database):
+    """QT19: any number of drafts, sent and declined quotes, and one accepted."""
+    with db.writing() as conn:
+        deal, other_deal = a_deal(conn), a_deal(conn)
+        for status in ("draft", "draft", "sent", "sent", "declined", "declined", "accepted"):
+            a_quote(conn, deal, status)
+        a_quote(conn, other_deal, "accepted")
+        waiting = a_quote(conn, deal, "sent")
+    with pytest.raises(IntegrityError), db.writing() as conn:
+        conn.execute(update(quotes).where(quotes.c.id == waiting).values(status="accepted"))
+
+
+def test_the_database_refuses_a_status_that_isnt_one_of_the_four(database):
+    with pytest.raises(IntegrityError), db.writing() as conn:
+        a_quote(conn, a_deal(conn), "expired")
+
+
+def test_the_database_refuses_to_delete_a_deal_with_a_quote(database):
+    with db.writing() as conn:
+        deal = a_deal(conn)
+        a_quote(conn, deal, "draft")
+    with pytest.raises(IntegrityError), db.writing() as conn:
+        conn.execute(delete(deals).where(deals.c.id == deal))
 
 
 def built_tables() -> dict[str, str]:
@@ -446,6 +506,36 @@ def test_upgrading_from_before_the_counters_keeps_every_row_and_starts_each_coun
         assert documents.take_number(conn, "quote") == "QT-0001"
 
 
+@pytest.fixture
+def database_from_before_quotes(tmp_path, monkeypatch):
+    path = tmp_path / "before-quotes.db"
+    monkeypatch.setenv("ACCOUNTABLE_DB", str(path))
+    db.dispose()
+    fill_at(path, "0006")
+    yield path
+    db.dispose()
+
+
+def test_upgrading_from_before_quotes_keeps_every_row_and_the_count_of_numbers(database_from_before_quotes):
+    """Invoices may have taken numbers already, and a quote's first number is still 1."""
+    with db.writing() as conn:
+        assert [documents.take_number(conn, "invoice") for _ in range(2)] == ["INV-0001", "INV-0002"]
+    before = everything()
+    assert "quotes" not in inspect(db.engine()).get_table_names()
+    db.dispose()
+
+    assert db.prepare_database(nothing) is False
+
+    assert all(before.values())
+    assert everything() == before
+    with db.writing() as conn:
+        for added in (quotes, quote_lines):
+            assert conn.execute(select(func.count()).select_from(added)).scalar_one() == 0
+        assert documents.take_number(conn, "invoice") == "INV-0003"
+        assert documents.take_number(conn, "quote") == "QT-0001"
+        assert conn.exec_driver_sql("PRAGMA foreign_key_check").all() == []
+
+
 def test_a_new_database_starts_with_the_blank_settings_before_the_sample_data(database):
     [settings] = the_settings()
     assert {name: settings[name] for name in BLANK_SETTINGS} == BLANK_SETTINGS
@@ -462,7 +552,7 @@ def test_the_migrations_see_every_areas_tables():
     """A table is in the metadata only once its module is imported. Without its import, autogenerate would drop it."""
     env = (db.MIGRATIONS / "env.py").read_text()
     areas = sorted(path.parent.name for path in db.MIGRATIONS.parent.glob("*/tables.py"))
-    assert {"company", "crm", "products"} <= set(areas)  # The check is looking in the right place.
+    assert {"company", "crm", "products", "quotes"} <= set(areas)  # The check is looking in the right place.
     for area in areas:
         assert f"from accountable.{area} import tables" in env, area
 
@@ -492,6 +582,24 @@ def test_on_postgres_prices_are_64_bit(postgres_sql):
     """Postgres's integer stops at about $21 million in cents, far short of the $1 trillion allowed (G3)."""
     created = postgres_sql[postgres_sql.index("CREATE TABLE products") :]
     assert "unit_price_cents BIGINT NOT NULL" in created[: created.index(";")]
+
+
+def test_on_postgres_a_quotes_cents_are_64_bit(postgres_sql):
+    """As a product's price is: a subtotal and a line's price both go to $1 trillion in cents (QT9, QT10)."""
+    created = postgres_sql[postgres_sql.index("CREATE TABLE quotes") :]
+    assert "subtotal_cents BIGINT NOT NULL" in created[: created.index(";")]
+    created = postgres_sql[postgres_sql.index("CREATE TABLE quote_lines") :]
+    assert "unit_price_cents BIGINT NOT NULL" in created[: created.index(";")]
+
+
+def test_on_postgres_the_one_accepted_quote_index_is_partial(postgres_sql):
+    assert "CREATE UNIQUE INDEX ix_quotes_one_accepted ON quotes (deal_id) WHERE status = 'accepted'" in postgres_sql
+
+
+def test_on_postgres_a_quotes_status_is_checked(postgres_sql):
+    created = postgres_sql[postgres_sql.index("CREATE TABLE quotes") :].split(";")[0]
+    assert "CONSTRAINT ck_quotes_status CHECK (status IN ('draft', 'sent', 'accepted', 'declined'))" in created
+    assert "FOREIGN KEY(deal_id) REFERENCES deals (id)," in created
 
 
 def test_on_postgres_every_table_gets_row_level_security(postgres_sql):

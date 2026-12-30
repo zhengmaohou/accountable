@@ -104,10 +104,12 @@ def change_stage(
     probability: int | None = None,
     close_date: date | None = None,
     to_top: bool = True,
+    value: int | None = None,
 ) -> StageResult:
     """The one way a deal changes stage, however that's asked for.
 
     A probability or close date passed in is what this request gave, and is kept.
+    A value passed in becomes the deal's, as accepting a quote passes its own (QT18).
     The caller's transaction covers all of it, so a failure leaves nothing done.
     """
     deal = conn.execute(select(deals).where(deals.c.id == deal_id)).one()
@@ -138,6 +140,8 @@ def change_stage(
         values["close_date"] = close_date
     if to_top:
         values["position"] = top_position(conn, new_stage)
+    if value is not None:
+        values["value"] = value
 
     conn.execute(update(deals).where(deals.c.id == deal_id).values(**values))
 

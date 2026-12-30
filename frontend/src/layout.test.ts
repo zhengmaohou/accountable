@@ -115,12 +115,27 @@ describe("the layout rules", () => {
     expect(importing.filter(({ target }) => ![undefined, area].includes(areaOf(target)))).toEqual([]);
   });
 
-  it("never let a later area import another, though there's no later area yet to check", () => {
+  it("never let a later area import another", () => {
+    // Quotes is the only later area so far, so this has nothing to catch until invoices or bills arrive.
+    expect(AREAS.filter((area) => !FIRST_AREAS.includes(area))).toContain("quotes");
     const wrong = appCode()
       .filter(isLaterArea)
       .flatMap((file) => imported(file).map((target) => ({ file, target })))
       .filter(({ file, target }) => isLaterArea(target) && areaOf(target) !== areaOf(file));
     expect(wrong).toEqual([]);
+  });
+
+  it("hold quotes/, the first later area, to the three files it builds on", () => {
+    const fromOtherAreas = appCode()
+      .filter((file) => areaOf(file) === "quotes")
+      .flatMap(imported)
+      .filter((target) => ![undefined, "quotes"].includes(areaOf(target)));
+    // All three, so the check is looking in the right place, and nothing more.
+    expect([...new Set(fromOtherAreas)].sort()).toEqual(["crm/deals.ts", "crm/queries.ts", "products/queries.ts"]);
+  });
+
+  it("let App.tsx hand the quotes' panels to the CRM's pages, which never import them", () => {
+    expect(imported("App.tsx")).toEqual(expect.arrayContaining(["quotes/panels.tsx", "quotes/pages/Quote.tsx"]));
   });
 });
 

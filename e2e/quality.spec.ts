@@ -28,6 +28,8 @@ async function recordPaths(request: APIRequestContext) {
     `/contacts/${await get("/contacts")}`,
     `/deals/${await get("/deals")}`,
     `/products/${await get("/products")}`,
+    // The newest sample quote, a draft, so its form and its preview are both on the page.
+    `/quotes/${await get("/quotes")}`,
   ];
 }
 
@@ -89,6 +91,21 @@ test("a walk through every screen and main action logs no console errors", async
   await page.getByRole("dialog").getByRole("button", { name: "Save activity" }).click();
   await expect(page.getByTestId("timeline-entry").first()).toContainText("Walked through it");
 
+  // A draft's page: the list of products to add, and the dialog that asks before sending.
+  const quotes: { id: number; status: string }[] = await (await request.get("/api/quotes")).json();
+  await page.goto(`/quotes/${quotes.find((quote) => quote.status === "draft")!.id}`);
+  await expect(page.getByRole("region", { name: "Quote document" })).toContainText("Subtotal");
+  await page.getByRole("button", { name: "Add product" }).click();
+  await expect(page.getByRole("option").first()).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Mark as sent" }).click();
+  await expect(page.getByRole("alertdialog")).toContainText("It can't be changed after this.");
+  await page.getByRole("alertdialog").getByRole("button", { name: "Cancel" }).click();
+  await page.goto(`/quotes/${quotes.find((quote) => quote.status === "accepted")!.id}`);
+  await expect(page.getByRole("region", { name: "Quote document" })).toContainText("Subtotal");
+  await page.goto("/quotes/new");
+  await expect(page.getByRole("heading", { level: 1, name: "This deal no longer exists" })).toBeVisible();
+
   await page.goto("/pipeline");
   await expect(card(page, "Walked")).toBeVisible();
   await dropAtEnd(page, "Walked", "lost");
@@ -104,6 +121,9 @@ test("a walk through every screen and main action logs no console errors", async
   expect((await saved).ok()).toBe(true);
   await expect(page.getByText("Settings saved.")).toBeVisible();
 });
+
+/** How many presses of Tab cross the top bar: its sections, the search box and the menu. */
+const TOP_BAR_STOPS = TOP_BAR.length + 2;
 
 async function tabThrough(page: Page, presses: number) {
   const reached = new Set<string>();
@@ -134,7 +154,7 @@ async function tabThrough(page: Page, presses: number) {
 test("every control can be reached by Tab and shows a focus ring", async ({ page }) => {
   await page.goto("/organizations");
   await expect(page.locator("tbody tr").first()).toBeVisible();
-  const table = await tabThrough(page, 21);
+  const table = await tabThrough(page, TOP_BAR_STOPS + 13);
   for (const name of [
     "A Dashboard",
     "A Deals",
@@ -152,23 +172,53 @@ test("every control can be reached by Tab and shows a focus ring", async ({ page
 
   await page.goto("/");
   await expect(page.getByTestId("follow-up").first()).toBeVisible();
-  const dashboard = await tabThrough(page, 19);
+  const dashboard = await tabThrough(page, TOP_BAR_STOPS + 11);
   expect([...dashboard].some((name) => name.startsWith("INPUT Mark "))).toBe(true);
   expect([...dashboard]).toContain("A Open the pipeline");
 
   await page.goto("/pipeline");
   await expect(page.locator("[data-deal]").first()).toBeVisible();
-  const board = await tabThrough(page, 13);
+  const board = await tabThrough(page, TOP_BAR_STOPS + 5);
   expect([...board].some((name) => name.startsWith("BUTTON Add deal to "))).toBe(true);
   expect([...board].some((name) => name.startsWith("A $"))).toBe(true);
 
   await page.goto("/products");
   await expect(page.locator("tbody tr").first()).toBeVisible();
-  const products = await tabThrough(page, 18);
+  const products = await tabThrough(page, TOP_BAR_STOPS + 10);
   for (const name of ["BUTTON Add product", "INPUT Search products", "INPUT Show archived (2)", "BUTTON Unit price"]) {
     expect([...products], name).toContain(name);
   }
   expect([...products].some((name) => name.startsWith("BUTTON Archive "))).toBe(true);
+
+  await page.goto("/quotes");
+  await expect(page.locator("tbody tr").first()).toBeVisible();
+  const quotes = await tabThrough(page, TOP_BAR_STOPS + 10);
+  for (const name of ["A Quotes", "BUTTON New quote", "INPUT Search quotes", "BUTTON Number"]) {
+    expect([...quotes], name).toContain(name);
+  }
+  // The six figures, which are the table's filters.
+  expect([...quotes].filter((name) => /^BUTTON (All|Draft|Sent|Expired|Accepted|Declined)\d/.test(name))).toHaveLength(
+    6,
+  );
+  expect([...quotes].some((name) => name.startsWith("BUTTON Edit "))).toBe(false);
+
+  // A draft's page, the newest sample quote: its buttons, then its form, line by line.
+  await page.locator("tbody tr a").first().click();
+  await expect(page.getByRole("group", { name: /^Line 1: / })).toBeVisible();
+  const draft = await tabThrough(page, TOP_BAR_STOPS + 15);
+  for (const name of [
+    "BUTTON Save quote",
+    "BUTTON Mark as sent",
+    "BUTTON Copy to new draft",
+    "BUTTON Download PDF",
+    "INPUT Valid until",
+    "TEXTAREA Description",
+    "INPUT Quantity",
+    "INPUT Unit price",
+  ]) {
+    expect([...draft], name).toContain(name);
+  }
+  expect([...draft].some((name) => name.startsWith("BUTTON Remove "))).toBe(true);
 });
 
 /** How many lines each element's text takes up. */

@@ -580,3 +580,75 @@ describe("a row that leaves the table", () => {
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Edit Alpha" }));
   });
 });
+
+describe("a table whose rows are only opened, as quotes are", () => {
+  function showPlain(rows: Row[] | undefined, address = "/", extra = {}) {
+    const onAdd = vi.fn();
+    render(
+      <MemoryRouter initialEntries={[address]}>
+        <DataTable
+          noun="thing"
+          rows={rows}
+          columns={COLUMNS}
+          defaultSort={{ id: "name", desc: false }}
+          rowId={(row) => row.id}
+          rowName={(row) => row.name}
+          rowHref={(row) => `/things/${row.id}`}
+          onAdd={onAdd}
+          {...extra}
+        />
+        <Address />
+      </MemoryRouter>,
+    );
+    return onAdd;
+  }
+
+  it("has no Edit or Delete on its rows, and no column for them", () => {
+    showPlain(ROWS);
+    expect(names()).toEqual(["alpha", "Bravo", "Charlie"]);
+    expect(document.querySelectorAll("tbody button")).toHaveLength(0);
+    expect(screen.getAllByRole("columnheader").map((heading) => heading.textContent)).toEqual([
+      "Name",
+      "City",
+      "Stage",
+      "Amount",
+    ]);
+    expect(document.querySelectorAll("tbody tr:first-child td")).toHaveLength(4);
+    expect(screen.getByRole("link", { name: "alpha" }).getAttribute("href")).toBe("/things/2");
+  });
+
+  it("says its own words when it's empty, on its own button", async () => {
+    const onAdd = showPlain([], "/", {
+      emptyMessage: "No things yet. Add the first one from an open deal.",
+      addLabel: "New thing",
+    });
+    expect(screen.getByText("No things yet. Add the first one from an open deal.")).toBeTruthy();
+    expect(screen.queryByText("No things yet. Add the first one.")).toBeNull();
+    await user().click(screen.getByRole("button", { name: "New thing" }));
+    expect(onAdd).toHaveBeenCalledTimes(1);
+  });
+
+  const EXPIRED = { message: "No expired things.", showAll: "Show all things" };
+
+  it("says a filter has none, with a button that shows them all", async () => {
+    showPlain([], "/?status=expired&sort=amount", { filtered: true, clearParams: ["status"], emptyFilter: EXPIRED });
+    expect(screen.getByText("No expired things.")).toBeTruthy();
+    expect(screen.queryByText("No things match.")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Clear search" })).toBeNull();
+    await user().click(screen.getByRole("button", { name: "Show all things" }));
+    expect(screen.getByTestId("address").textContent).toBe("?sort=amount");
+  });
+
+  it("says nothing matches when a search within the filter finds none, and clearing it clears the filter too", async () => {
+    showPlain(ROWS, "/?status=expired&q=zzz", { filtered: true, clearParams: ["status"], emptyFilter: EXPIRED });
+    expect(screen.getByText("No things match.")).toBeTruthy();
+    expect(screen.queryByText("No expired things.")).toBeNull();
+    await user().click(screen.getByRole("button", { name: "Clear search" }));
+    expect(screen.getByTestId("address").textContent).toBe("");
+  });
+
+  it("reads a filter with none as a search with none unless told what to say", () => {
+    showPlain([], "/?status=expired", { filtered: true, clearParams: ["status"] });
+    expect(screen.getByText("No things match.")).toBeTruthy();
+  });
+});

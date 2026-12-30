@@ -13,13 +13,21 @@ Part of the [spec](../spec.md), which has the summary, the terms, the quality ru
 | Sent | Accepted or declined | Accept (QT18), Decline (QT20) |
 | Accepted, Declined | Nothing | |
 
+A move the table doesn't allow is refused, in these words:
+
+| Asked for | Message |
+|---|---|
+| Marking as sent a quote that isn't a draft | QT-0004 has already been sent. |
+| Accepting or declining a draft | QT-0004 is still a draft. Mark it as sent first. |
+| Accepting or declining an accepted or declined quote | QT-0004 has already been accepted. Or declined, as it was. |
+
 - **QT3.** A sent quote shows as Expired from the day after its valid-until date, everywhere a status shows: its page, the Quotes table, the figures above it and the panels. On the valid-until date itself it's still Sent, as a deal due today isn't late. Expired is how a sent quote shows, worked out from today, and is never saved, so an expired quote can still be accepted or declined: the team decides whether to honor a late yes.
 
 ### Adding a quote
 
 - **QT4.** New quote, on an open deal's Quotes panel or beside the Quotes section's title, opens the page for a new draft. From the Quotes section it first asks which deal, in a dialog with a searchable picker that lists open deals only, as in F3 but with no offer to add one. A closed deal's panel has no New quote, and says "Quotes can be added while the deal is open."
 - **QT5.** Nothing is saved, and no number is taken, until Save quote. Leaving the page before then drops the new draft, as leaving the Company settings page drops what's typed (B10). The first save is what creates the quote: it takes the quote's number (B15), so a draft nobody saved never uses up a number, and sets the quote's date to today. Its valid-until date starts 30 days after that, such as Dec 5, 2026 for a quote dated Nov 5, 2026, and can be changed while it's a draft. It can't be before the quote's date, with "Choose a date on or after the quote's date" beside it, and sending needs it to be today or later (QT16).
-- **QT6.** A quote can be added or copied (QT21) only while its deal is open. A deal that closes some other way, such as being dragged to Lost, keeps its quotes as they are.
+- **QT6.** A quote can be added or copied (QT21) only while its deal is open, and otherwise the API refuses with "This deal is closed, so it can't take a new quote." A deal that closes some other way, such as being dragged to Lost, keeps its quotes as they are, and a draft among them can still be saved, though not sent (QT16).
 
 ### Lines
 
@@ -193,7 +201,7 @@ The tax in the sketch is 8.875% of $23,988.00, which is $2,128.935, a half cent 
 - **Company, top left:** the company's details as QT26 says: the name in Instrument Sans semibold at 18 points, then the address over its lines, the email and the phone, each at 9 points in muted ink. Blank ones are left out.
 - **Quote, top right:** "Quote" in Instrument Sans semibold at 24 points. A draft has a Draft chip after it, in the quiet tone, on the paper band with paper muted ink. Below come Number, Date and Valid until, each a label at 9 points semibold in muted ink, with its value beside it at 10 points in JetBrains Mono, lined up on the right.
 - **Prepared for:** the label at 9 points semibold in muted ink, then the organization at 11 points semibold, then the contact's name at 10 points.
-- **Lines:** the column headings Item, Qty, Unit price and Amount at 9 points semibold in muted ink, on the paper band with a 6-point radius. Each line has its name at 10 points semibold, its description under it at 9 points in muted ink with its line breaks kept, and its quantity, unit price and amount at 9.5 points in JetBrains Mono, lined up on the right. Lines are separated by space, not lines. Long descriptions wrap within the Item column.
+- **Lines:** the column headings Item, Qty, Unit price and Amount at 9 points semibold in muted ink, on the paper band with a 6-point radius. Each line has its name at 10 points semibold, its description under it at 9 points in muted ink with its line breaks kept, and its quantity, unit price and amount at 9.5 points in JetBrains Mono, lined up on the right. Qty, Unit price and Amount are each as wide as their widest figure, and Item has the rest. Lines are separated by space, not lines. Long names and descriptions wrap within the Item column.
 - **Totals, at the right under the lines:** Subtotal and the tax, labeled as QT13 says, at 10 points, then Total on a Sea Green block with a 6-point radius and Midnight text, its label at 11 points semibold and its amount at 12 points in JetBrains Mono. Amounts line up with the Amount column, and every amount carries its `$`.
-- **Foot of each page:** the quote's number on the left and "Page 1 of 2" on the right, at 8 points in muted ink.
-- **Pages:** the preview is one sheet that grows with the lines. The PDF starts a new page when the next line won't fit, never splitting a line across two pages, and repeats the column headings at the top of the next. The totals stay together, on the last page.
+- **Foot of each page:** the quote's number on the left and "Page 1 of 2" on the right, at 8 points in muted ink. The preview is one sheet, so its foot has the number alone, and a new draft's has none until its first save, nor a Number at the top.
+- **Pages:** the preview is one sheet that grows with the lines. The PDF starts a new page when the next line won't fit, never splitting a line across two pages, and repeats the column headings at the top of the next. The totals stay together, on the last page. A line too long for any one page, such as one with a description of thousands of characters, is the only thing that runs on from one page to the next.

@@ -114,6 +114,22 @@ def test_the_routes_were_found():
     assert ("PATCH", "/api/products/{product_id}") in ROUTES
     assert ("PATCH", "/api/products/{product_id}", "description") in BODY_TEXT
     assert not [path for method, path in ROUTES if method == "DELETE" and path.startswith("/api/products")]
+    assert [route for route in ROUTES if route[1].startswith("/api/quotes")] == [
+        ("GET", "/api/quotes"),
+        ("GET", "/api/quotes/new"),
+        ("GET", "/api/quotes/{quote_id}"),
+        ("GET", "/api/quotes/{quote_id}/pdf"),
+        ("PATCH", "/api/quotes/{quote_id}"),
+        ("POST", "/api/quotes"),
+        ("POST", "/api/quotes/{quote_id}/accept"),
+        ("POST", "/api/quotes/{quote_id}/copy"),
+        ("POST", "/api/quotes/{quote_id}/decline"),
+        ("POST", "/api/quotes/{quote_id}/send"),
+    ]
+    assert target("GET", "/api/quotes/new") == "/api/quotes/new?deal_id=1"
+    assert target("GET", "/api/quotes") == "/api/quotes"
+    assert ("POST", "/api/quotes", "valid_until") in BODY_TEXT
+    assert ("PATCH", "/api/quotes/{quote_id}", "valid_until") in BODY_TEXT
     assert QUERY_TEXT == [("GET", "/api/search", "q")]
     assert LOCAL_SIGN_IN_TEXT == [("POST", "/api/local/sign-in", "user_id")]
     assert len(RECORD_ROUTES) > 15
@@ -209,7 +225,8 @@ def test_a_nul_character_is_refused_in_every_query(client, method, path, name):
 
 @pytest.mark.parametrize("method, path", READS)
 @pytest.mark.parametrize("origin", OPEN_ORIGINS)
-def test_no_read_lets_another_origin_see_the_reply(client, method, path, origin):
+def test_no_read_lets_another_origin_see_the_reply(client, make, method, path, origin):
+    make.deal()  # The one record a read here names: a new quote's deal, as deal_id=1.
     reply = client.get(target(method, path), headers={"origin": origin})
     assert reply.status_code == 200
     assert not [name for name in reply.headers if name.lower().startswith("access-control-")]
