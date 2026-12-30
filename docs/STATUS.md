@@ -540,6 +540,34 @@ Not tried: four runs at once, though the queue is the same for any number, and a
 
 `npm run check` passes in the main checkout: 3,849 tests in 6m 01s, of which 2,376 backend, 1,189 frontend, 275 end-to-end and 9 speed, with four unit tests at a second or more, three of the known kinds and one timeline test that isn't on the list in a quiet run.
 
+## Invoices: design
+
+On the `invoices` branch, `docs/spec.md` and the area files now describe Accountable with invoices and payments in it, as it will be once the branch merges. Nothing is built yet. `docs/specs/invoices.md` is new, with requirements IN1 to IN37, the company settings gain B18 to B21 for how invoices look, and the intent is in `docs/changes/invoices/intent.md`.
+
+The spec settles these, which the intent left open:
+
+- **One layout for the preview and the PDF (IN20).** The backend places everything on an invoice's page, and the preview and the PDF each only draw that. It's what makes "a PDF that looks like its preview" something a test can hold to, for every design, color and logo, and it leaves one copy of each design to keep. The cost is that the live preview asks the backend each time typing pauses.
+- **The PDF library.** The spec names ReportLab, with Pillow, which it needs. Both resolve with uv for Linux as ready-made wheels, with no system packages. They're new dependencies, and the plan still has to make the case for them.
+- **Fonts on the PDF.** The same three typefaces as the app, as TrueType files in the backend, because the Fontsource packages hold only web fonts.
+- **Where the look lives.** The design, the accent color and the logo are company settings, kept and saved in `company/` with the rest of the Company settings form, so one Save settings saves them and a later area can read them. The sample invoice beside them is the invoices' own, handed to the page through `App.tsx`. The logo's bytes sit in the settings' one row and no ordinary read selects them.
+- **The logo travels as JSON.** It's base64 text in the settings' save, so the API still takes nothing but JSON, and the backend checks it by reading it as a picture.
+- **The three designs:** Classic, Modern and Minimal, each using the accent color its own way, with the app's fonts on white paper in both modes.
+- **Statuses.** Four are kept, draft, issued, paid and void, and six are shown. Part paid and overdue are worked out on each read, and an overdue invoice that's part paid shows as Overdue.
+- **Limits the intent didn't give:** 1 to 100 lines, Bill to of up to 8 lines and 500 characters, a logo of up to 2,000 pixels a side as well as 1 MB, 4.5:1 against white for the accent color, a payment dated today or earlier, and no issuing until a company name is saved.
+- **Deals.** An invoice holds its deal and not its organization. A deal with invoices can still change stage, and an invoice's organization is its deal's as it is today.
+- **Search.** The top bar's search doesn't find invoices. The Invoices table's own search does.
+- **The Money section** is headed Money, with panels that name themselves, Customers owe and Payments received, as the bills intent expects, so whichever of the two merges second puts both under the one heading.
+- **Sample data.** One void invoice with its replacement, beyond the statuses the intent lists, so that every status has an example, and a payment in each of the last 12 months.
+- **Speed.** Q1's limits now include 500 invoices with 1,500 lines and 1,000 payments, and three new timings: the Money section's data, an invoice's preview and its PDF.
+- **Requirement ids.** Everything invoices adds is numbered IN in its own file, the sample data's rules included, so it can't clash with an M or H number another branch adds.
+
+Not settled, and not checked:
+
+- **ReportLab on Render.** It installs for Linux, but no PDF has been made there. The by-hand check of the shared app in `docs/specs/testing.md` covers it.
+- **The font files and the sample logo don't exist yet.** The fonts have to be fetched once from their own projects, which needs the internet, and the sample company's logo has to be drawn.
+- **The clearing steps under Running Accountable, below, are as they were.** They describe the app as it is. The build has to add the invoices' three tables and the settings' design, accent color and logo to them (C11).
+- **Merging.** The migration is written as `0007`, which quotes and bills will each use too, so the later ones renumber. All three branches add a section to the top bar, and bills adds a Money section of its own.
+
 ## Running Accountable
 
 Accountable runs two ways:

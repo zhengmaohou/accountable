@@ -20,14 +20,14 @@ Each person's row is added the first time the backend sees their token, and upda
 
 **Who on every record**
 
-Organizations, contacts, deals, activities and products each also have:
+Organizations, contacts, deals, activities, products, invoices and an invoice's payments each also have:
 
 | Column | Type | Notes |
 |---|---|---|
 | created_by | foreign key to users | who added it. Blank only on records from before sign-in (U12) |
 | updated_by | foreign key to users | who last changed it, following U10. The same as `created_by` until someone changes it |
 
-Stage changes also have `created_by`, for who moved the deal (U11).
+Stage changes also have `created_by`, for who moved the deal (U11). A payment is never edited, so its `created_by` is who recorded it (IN5).
 
 The company settings have `updated_by` alone, for who last changed them (B9). Their one row is added by a migration, not a person, so there's no `created_by`.
 
@@ -94,7 +94,7 @@ Stage changes get their own table because they aren't activities: they have no t
 | unit_price_cents | 64-bit integer | whole US cents, 0 to 100,000,000,000,000, which is $1 trillion |
 | active | boolean | true by default, and false once archived |
 
-The products table belongs to the price list, not the CRM, so it's in `products/tables.py` ([Layout rules](architecture.md#layout-rules)). Nothing links to it yet.
+The products table belongs to the price list, not the CRM, so it's in `products/tables.py` ([Layout rules](architecture.md#layout-rules)). An invoice's lines point at it, each at the product it was picked from.
 
 **company_settings**
 
@@ -107,7 +107,13 @@ The products table belongs to the price list, not the CRM, so it's in `products/
 | tax_rate | integer | thousandths of a percent, 0 to 100,000, so 8.875% is 8875. 0 by default |
 | payment_terms_days | integer | 0 to 365. 30 by default |
 | quote_prefix, invoice_prefix | text | required. `QT-` and `INV-` by default |
+| design | text | `classic`, `modern` or `minimal`. `classic` by default (B18) |
+| accent_color | text | `#` and six hex digits in capitals. `#073B4C` by default (B19) |
+| logo | bytes | the PNG or JPEG as it was uploaded, up to 1 MB. Blank with no logo (B20) |
+| logo_type | text | `image/png` or `image/jpeg`, from the bytes themselves. Blank with no logo |
 | updated_by | foreign key to users | who last changed them. Blank at the defaults, until someone saves them |
+
+The logo's bytes are in the row, so the settings stay one row, seed, empty and the clearing steps treat the logo as they treat the rest (C4, C11), and it needs no table of its own. But no read of the settings selects them: `GET /settings` and `current_settings` in `company/documents.py` name every column but `logo`, and only `GET /settings/logo` and the drawing of a PDF read the bytes, through `logo` in `company/documents.py`. The column is `bytea` on Postgres and a blob on SQLite, both from SQLAlchemy's `LargeBinary`.
 
 The table holds one row, with `id` 1. The migration that makes the table adds it with the defaults, and a check constraint keeps `id` at 1, so no second row can appear. The API has no route that adds or deletes one. Each setting's default, and `updated_by`'s blank, are kept in the table itself, as server defaults, so the migration's row takes them from there. The clearing steps in [C11](running.md#running-and-keeping-data) set those columns back with Postgres's `DEFAULT`, rather than writing the values out a second time, and set `updated_at` to the time of clearing, because it has no default in the database. The tax rate is a whole number of thousandths, because SQLite has no exact decimal type and would keep 8.875 as a binary fraction, and the same column type then works on both databases.
 
@@ -118,7 +124,44 @@ The table holds one row, with `id` 1. The migration that makes the table adds it
 | kind | text | `quote` or `invoice`. Unique |
 | last_number | integer | the last number that kind has taken, so the next is one more (B15) |
 
-A kind's row is added when it takes its first number, so the migration adds none, and a kind with no row starts at 1. It belongs to `company/`, beside the prefixes, and `company/documents.py`'s `take_number` is the one thing that changes it. Seed, empty and the clearing steps delete its rows, as they delete the documents, so each count starts again at 1.
+A kind's row is added when it takes its first number, so the migration adds none, and a kind with no row starts at 1. It belongs to `company/`, beside the prefixes, and `company/documents.py`'s `take_number` is the one thing that changes it. Seed, empty and the clearing steps delete its rows, as they delete the documents, so each count starts again at 1. Issuing an invoice is the first thing to take a number (IN12).
+
+**invoices**
+
+| Column | Type | Notes |
+|---|---|---|
+| deal_id | foreign key | required, fixed once saved, and it holds the deal (D4, IN4), so it has no delete rule |
+| status | text | `draft`, `issued`, `paid` or `void`. Part paid and overdue aren't kept: they're worked out on each read (IN2) |
+| bill_to | text | required, up to 8 lines and 500 characters |
+| number | text | blank on a draft. Unique, and never changed once given (IN12, IN14) |
+| issued_on, due_on | date | blank on a draft |
+| company_name, company_address, company_email, company_phone | text | the settings' as they were at issue. Blank on a draft, and the last three blank if the settings' were |
+| tax_label | text | the settings' at issue |
+| tax_rate | integer | thousandths of a percent, the settings' at issue. Blank on a draft |
+| subtotal_cents, tax_cents, total_cents | 64-bit integer | worked out and kept at issue. Blank on a draft, whose sums are worked out on each read at the settings' rate (IN9) |
+
+**invoice_lines**
+
+| Column | Type | Notes |
+|---|---|---|
+| invoice_id | foreign key | deleted with the invoice, which only a draft can be |
+| product_id | foreign key | the product the line was picked from. Products are never deleted (G9), so it has no delete rule |
+| position | integer | the line's place on the invoice, from 0 |
+| description | text | required, up to 200 characters. It starts as the product's name |
+| quantity | integer | 1 to 1,000,000 (B17) |
+| unit_price_cents | 64-bit integer | whole US cents, 0 to $1 trillion. It starts as the product's price |
+
+**invoice_payments**
+
+| Column | Type | Notes |
+|---|---|---|
+| invoice_id | foreign key | no delete rule: only a draft is ever deleted, and a draft has no payments |
+| paid_on | date | today or earlier |
+| amount_cents | 64-bit integer | whole US cents, more than 0 |
+| method | text | `bank_transfer`, `card`, `check`, `cash` or `other` |
+| reference | text | optional, up to 200 characters |
+
+The three tables belong to invoices, so they're in `invoices/tables.py`, which gives seed and empty `invoices` and `invoice_payments` to count as `RECORDS`. The payments' table is named for its invoices so that another area's payments, such as those on bills, can have a table of their own. An invoice keeps no balance: it's the total less the payments, worked out when it's read.
 
 Notes:
 
@@ -130,8 +173,9 @@ Notes:
 - **Migrations:** these run when the backend starts, all in one transaction, on both databases. On SQLite they run with foreign keys off, because SQLite makes most table changes by rebuilding the table, and dropping the old table with foreign keys on would run its delete rules, blanking links and deleting activities. Steps that only SQLite needs, such as those rebuilds, are skipped on Postgres, where Postgres can change a table in place. Every migration, the first ones included, runs from an empty database on both, so a new Supabase project gets the whole history.
 - **Row-level security:** on Postgres, the migrations turn on row-level security for every table, Alembic's version table included, with no policies ([Security](security.md#the-database)). SQLAlchemy has no way to say this, so it's the one place the migrations use raw SQL, and it runs only on Postgres.
 - **Row-level security check:** on Postgres, once the migrations have run, the backend reads Postgres's catalog through SQLAlchemy Core and refuses to start if any table in the `public` schema has row-level security off. It runs inside the migrations' transaction, so a start that fails it changes nothing. The message names each one, such as "Row-level security is off for these tables: notes. Turn it on in a migration." That catches a later migration that forgot, and a table added in Supabase's dashboard. The check lives in `db.py`.
-- **Indexes:** on every foreign key, `deals (stage, position)`, `activities (occurred_at)`, `activities (follow_up_date)` and `stage_changes (changed_at)`, and unique ones on `products (name_key)` and `number_counters (kind)`.
-- **Held records:** a later area's column that holds a deal or an organization (D4), such as an invoice's `deal_id`, is a foreign key with no delete rule, so the database refuses the delete too, should one ever get past the route's check.
+- **Indexes:** on every foreign key, `deals (stage, position)`, `activities (occurred_at)`, `activities (follow_up_date)`, `stage_changes (changed_at)` and `invoice_payments (paid_on)`, and unique ones on `products (name_key)`, `number_counters (kind)` and `invoices (number)`. Both databases let any number of drafts have a blank number in a unique index.
+- **Held records:** a later area's column that holds a deal or an organization (D4), such as an invoice's `deal_id`, is a foreign key with no delete rule, so the database refuses the delete too, should one ever get past the route's check. `invoices.deal_id` is the first.
+- **Invoice numbers:** `take_number` gives each one inside the write lock, so two issued at the same moment can't get the same number (B15). The unique index on `invoices (number)` is there behind it, so should that ever fail, the second save fails rather than two invoices sharing a number.
 - **Times:** stored in UTC with no time zone, on both databases, so the API always sends times with a `Z`. Otherwise the browser would read a UTC time as local.
 - **Unique product names:** the database refuses a second product with the same `name_key`, so two saves at once can't both get through, and the API turns that refusal into the message beside the name (G8), never a 500. The key is worked out in Python, so it's the same on both databases. An index on the database's own `lower(name)` would differ between them, because SQLite's `lower()` only knows the letters A to Z, and an index can't use the lowercase function `db.py` gives SQLite. Saves check the key first, inside the write lock, so the usual case never reaches the refusal. Postgres also refuses an index entry over 2,704 bytes, its own few included, and that refusal isn't a duplicate, so it would be a 500. A name has at most 200 characters (G2), and no character's key is more than 12 bytes, so a key is at most 2,400 bytes, inside the 2,690 Postgres 16 took (`INDEXED_KEY_BYTES` in `products/tables.py`).
 - **Prices:** whole cents in a 64-bit integer, as `deals.value` is for whole dollars. The API takes `unit_price_cents` as a whole number and refuses anything else, so `49.5` is refused, not rounded. The browser holds whole numbers exactly up to about 9 quadrillion, far past the limit.
@@ -155,9 +199,23 @@ Adding a deal at Won uses step 4 and writes no `stage_changes` row. Moving a car
 
 Every add and save sets `created_by` and `updated_by` from the token, never from the request.
 
-Saving the company settings reads the row, applies what was sent, checks the result against B4 to B7, and writes it, all in one transaction under the write lock. It sets `updated_by` and `updated_at` only if a value changed, as U10 says. The messages for their fields live in `company/schemas.py`, and `main.py` hands them to the error handler for a request to `/api/settings`.
+Saving the company settings reads the row, applies what was sent, checks the result against B4 to B7, and writes it, all in one transaction under the write lock. It sets `updated_by` and `updated_at` only if a value changed, as U10 says. The messages for their fields live in `company/schemas.py`, and `main.py` hands them to the error handler for a request to `/api/settings`. A logo sent with a save is checked by `company/logo.py` before anything is written (B20): its base64 text against the longest that 1 MB encodes to, then, decoded, as a picture. The imaging library reads the picture's format and its size in pixels first, which decide whether it's refused, and only then unpacks it once, to be sure the file is whole. The accent color's contrast against white is worked out from its six digits by the same sum as the page's, and both sides run the same cases (B19).
 
-A deal's and an organization's delete check what holds the record first, inside the delete's own transaction, under the write lock, so nothing can come to hold it between the check and the delete. Each area gives `main.py` its holds in `holds.py`'s terms: the column that points at the held record, and the word for one of its records, such as `invoice`. `main.py` puts every area's on the app, and the CRM's routes read them from there, so they never name another area. Those routes' delete-impact replies list what holds the record, kind by kind, and a delete of a held record gets a 409 in the dialog's words (D4).
+A deal's and an organization's delete check what holds the record first, inside the delete's own transaction, under the write lock, so nothing can come to hold it between the check and the delete. Each area gives `main.py` its holds in `holds.py`'s terms: the column that points at the held record, and the word for one of its records, such as `invoice`. `main.py` puts every area's on the app, and the CRM's routes read them from there, so they never name another area. Those routes' delete-impact replies list what holds the record, kind by kind, and a delete of a held record gets a 409 in the dialog's words (D4). Invoices give one hold: `invoices.deal_id`, with the word `invoice`.
+
+`invoices/rules.py` holds what can happen to an invoice. Each step is one transaction under the write lock, and takes today's date and the person as arguments, so tests can fix them. The routes and the sample data both go through it, so a sample invoice is issued and paid the way a real one is:
+
+1. **Save a draft:** check it's a draft, and replace its lines whole. Nothing is worked out to keep.
+2. **Issue:** check it's a draft and that the settings have a company name. Take the number (B15), set the issue date to today and the due date to that plus the payment terms, copy the company's details and the tax label and rate from the settings, work out the subtotal, tax and total with `company/tax.py` and keep them, and set the status to `issued` (IN12, IN13).
+3. **Record a payment:** check it's issued, and that the amount is no more than the balance as it stands inside the lock. Add the payment, and set the status to `paid` if nothing is left (IN16, IN17).
+4. **Delete a payment:** remove it, and set a paid invoice back to `issued` (IN18).
+5. **Void:** check it's issued and has no payments, and set the status to `void` (IN15).
+
+Each step records the person as who last changed the invoice (U10). A step the invoice's status doesn't allow changes nothing and gets a 409 ([API](#api)).
+
+What an invoice shows as (IN2) is one function of its status, its due date, what's been paid and today, in `invoices/rules.py`. The list works it out for every row from one grouped query of the payments and one of the drafts' lines, never a query for each invoice, as last activity is worked out. The Money section's figures come from grouped queries too: the balances by how late they are, and the payments by month, over the 12 months `months.py` gives (IN29 to IN31).
+
+The paper (IN19 to IN24) is made in two steps, so that the preview and the PDF can't differ. `invoices/layout.py` lays an invoice out in one of the three designs. Given the invoice as kept, its payments, what it shows as, the look and whether there's a logo, it returns pages of items, each a piece of text, a fill, a rule or the logo's box, with its place in points and its font, size and color. It measures text with the font files the PDF carries, in `invoices/fonts/`, so it knows where every line and page breaks. It reads no database and no clock: today reaches it as an argument. `invoices/pdf.py` then draws those pages with the PDF library, item by item, through calls that take plain text, and adds nothing of its own. The preview routes send the same pages as JSON, for the browser to draw (IN20). A draft's preview is laid out from the request, with the saved settings, and saves nothing.
 
 Every write takes one lock in `db.py`, because FastAPI runs requests on separate threads and renumbering reads a column before writing it, so two quick moves could otherwise undo each other. Teammates' moves on the shared app go through the same lock. It lives in the process, so the shared app runs as one process (W6).
 
@@ -192,8 +250,23 @@ All routes are under `/api` and use JSON. Every route needs a valid token in the
 | `GET /products/{id}` | One product |
 | `PATCH /products/{id}` | Edit the fields sent. `active` set to false archives the product, and set to true restores it. |
 | `GET /search?q=` | Up to 5 organizations, contacts, deals and active products whose names hold `q`, with a count for each kind (K1 to K5). `q` is 1 to 100 characters once the spaces at its ends are gone. |
-| `GET /settings` | The company settings, with who last changed them and when (B9) |
-| `PATCH /settings` | Change the settings sent. The checks apply to the settings as they'd be after the save (B5), so while no company name is saved, a save that leaves it out is refused. |
+| `GET /settings` | The company settings, with who last changed them and when (B9). `logo` is null, or the logo's type and a fingerprint of its bytes, never the bytes themselves |
+| `PATCH /settings` | Change the settings sent. The checks apply to the settings as they'd be after the save (B5), so while no company name is saved, a save that leaves it out is refused. `logo` is `{"data": "..."}`, the file as base64 text, to set one, or null to remove it (B20) |
+| `GET /settings/logo` | The logo's bytes, as `image/png` or `image/jpeg`. A 404 with no logo |
+| `GET /invoices` | Every invoice, each with what it shows as, its deal and organization, its dates, total, paid and balance. `?deal_id=7` gives one deal's, and `?organization_id=3` those of one organization's deals (IN27, IN28) |
+| `POST /invoices` | Add a draft: `deal_id`, `bill_to` and `lines`, each with `product_id`, `description`, `quantity` and `unit_price_cents` |
+| `GET /invoices/{id}` | One invoice, with its lines, payments and sums |
+| `PATCH /invoices/{id}` | Change a draft's `bill_to` or `lines`. Lines sent replace the lot |
+| `DELETE /invoices/{id}` | Delete a draft (IN11) |
+| `POST /invoices/{id}/issue` | Issue a draft (IN12) |
+| `POST /invoices/{id}/void` | Void an issued invoice with no payments (IN15) |
+| `POST /invoices/{id}/payments` | Record a payment: `paid_on`, `amount_cents`, `method` and `reference` (IN16) |
+| `DELETE /invoices/{id}/payments/{payment_id}` | Delete a payment (IN18) |
+| `GET /invoices/{id}/preview` | The invoice's paper as pages of items, as its PDF would be drawn at that moment (IN20) |
+| `POST /invoices/preview` | The paper of a draft as typed, from `bill_to` and `lines`, with its sums. It saves nothing |
+| `POST /invoices/sample-preview` | The paper of the sample invoice (IN33), in the `design` and `accent_color` sent, with a logo's box if `logo` is true. It saves nothing |
+| `GET /invoices/{id}/pdf` | The PDF of an issued, paid or void invoice (IN23) |
+| `GET /invoices/money` | The Money section's figures in one reply: what's owed, what's overdue, the five blocks and the payments by month (IN29 to IN31) |
 
 The local copy also has these two, which need no token and which the shared app doesn't have (U16):
 
@@ -207,6 +280,25 @@ Signing in to the shared app goes from the browser straight to Supabase Auth, so
 `DELETE /organizations/{id}` and `DELETE /deals/{id}` get a 409 while another area's records hold the record (D4), such as `{"detail": "This deal has 2 quotes and 1 invoice, so it can't be deleted."}`, and their `delete-impact` replies carry `held_by`, a list of `{"noun": "quote", "count": 2}`, empty when nothing holds the record. Contacts are never held, so theirs doesn't.
 
 Each area's routes start with words of its own after `/api`, such as `/api/products` or `/api/settings`, never another area's, so `main.py` can give a field error the messages of the area whose route it reached. A later area's lists for a deal or an organization go under its own words, such as `/api/quotes?deal_id=7`, not under `/api/deals`. Routes that belong to no area, such as `/api/search`, have messages of their own or none.
+
+An invoice's replies carry `status` as what it shows as: `draft`, `issued`, `part_paid`, `overdue`, `paid` or `void` (IN2). They carry `subtotal_cents`, `tax_cents`, `total_cents`, `paid_cents` and `balance_cents`, all worked out by the backend, with `tax_label`, and `tax_rate` as text, as the settings send it. A draft's are at the settings' rate, and an issued invoice's are the ones it kept. Requests send lines and never sums: any amount, total or balance in a request is ignored, as any unknown field is (IN9). Every invoice route starts with `/api/invoices`, the payments' included, so the area has one word of its own.
+
+The invoice routes answer 409, and change nothing, when the invoice's status doesn't allow what's asked, each in the words the page shows:
+
+| Asked | `detail` |
+|---|---|
+| Changing or deleting an invoice that isn't a draft | This invoice has been issued, so it can't be changed. To fix a mistake, void it and create another. |
+| Issuing one that isn't a draft | This invoice has already been issued. |
+| Issuing with no company name saved | Enter the company name in Company settings before issuing an invoice. |
+| Voiding one with payments | This invoice has payments, so it can't be voided. |
+| Voiding a draft, or one already void or paid off | Only an issued invoice can be voided. |
+| A payment on a draft | Issue the invoice before recording a payment. |
+| A payment on a paid or void invoice | This invoice has nothing left to pay. |
+| A draft's PDF | Issue the invoice to download its PDF. |
+
+A payment for more than the balance is a field error, a 422 with its message beside `amount_cents`, like any other field. So is a new invoice for a deal that isn't won, beside `deal_id`, and a line whose product doesn't exist, or is archived and wasn't already on the draft, beside the line (IN7).
+
+`GET /invoices/{id}/pdf` sends `application/pdf` with `Content-Disposition: attachment` and the number as the file's name, such as `INV-0042.pdf`. `GET /settings/logo` sends the type the logo was found to be, with `X-Content-Type-Options: nosniff` ([Security](security.md#files-and-documents)). The preview routes send `pages`, each with its size in points and its items in the order they're drawn.
 
 Products have no delete route, so `DELETE /products/{id}` gets a 405 (G9). A product's name that's taken gets a 422 with a message beside `name`, like any other field (G2).
 

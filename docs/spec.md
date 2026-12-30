@@ -6,38 +6,41 @@ The look is set by [Visual design](specs/visual-design.md#visual-design) and the
 
 ## Problem
 
-A small business keeps track of its customers and sales in spreadsheets, inboxes and people's heads. Nobody can see at a glance which companies we deal with, who our contacts are, what's in the sales pipeline, what happened last with a customer or what needs doing next. Prices live in people's heads and old emails too, so the same thing gets quoted at different prices.
+A small business keeps track of its customers and sales in spreadsheets, inboxes and people's heads. Nobody can see at a glance which companies we deal with, who our contacts are, what's in the sales pipeline, what happened last with a customer or what needs doing next. Prices live in people's heads and old emails too, so the same thing gets quoted at different prices. And once a deal is won, the billing happens somewhere else, so nobody can see what customers owe, which invoices are overdue or who has paid.
 
 ## What Accountable is
 
-Accountable is a business management system: a sales CRM that will grow into a full Business OS, including ERP. Today it's a complete sales CRM for a small team, shared on the web: a private Salesforce that does the everyday CRM essentials really well. It also holds the business's price list, its first step beyond the CRM, which quotes and invoices will use later. It should feel sharp, modern and professional, and be a pleasure to use.
+Accountable is a business management system: a sales CRM that will grow into a full Business OS, including ERP. Today it's a complete sales CRM for a small team, shared on the web: a private Salesforce that does the everyday CRM essentials really well. Beyond the CRM, it holds the business's price list and bills its customers: an invoice for a won deal, built from the price list, in the business's own design, with the payments recorded against it. Quotes will use the price list later. It should feel sharp, modern and professional, and be a pleasure to use.
 
 **Who uses it:** a small sales team, sharing one Accountable every day with their own real data. Each person signs in with their own email and password, everyone works on the same records, and each record shows who added it. They start from the sample data to look around, then clear it and type in their own records. No other systems are involved yet.
 
 **Two ways to run it:** the **shared app** is the team's, on Render, with its data in Postgres on Supabase. The **local copy** runs on one computer with `npm run dev`, with the sample data and made-up teammates to sign in as, and needs neither Supabase nor the internet. It's where the app is built and tried out, and nothing done in it reaches the team's data. [running.md](specs/running.md) has both.
 
-**Six sections:**
+**Seven sections:**
 
 | Section | What it's for |
 |---|---|
-| Dashboard | The landing page: how sales are going at a glance, and what needs doing next |
+| Dashboard | The landing page: how sales are going at a glance, what needs doing next, and below those, what customers owe and what they've paid |
 | Organizations | The companies we do business with, each with its contacts, its deals and a combined timeline |
 | Contacts | The people we deal with, including leads and customers, each with a timeline |
 | Deals | The potential sales, each with its stage, value, close date and timeline |
 | Pipeline | The deals as cards on a board, one column per stage, moved by dragging |
 | Products | The price list: what the business sells, and at what price |
+| Invoices | What customers have been billed for won deals, each with its status, its balance and its payments |
 
 Around them, a search box in the top bar finds any organization, contact, deal or active product, and a menu under your initials holds the theme, Company settings and Sign out.
 
-**Five kinds of record:**
+**Seven kinds of record:**
 
 - **Organization:** a company we do business with. It has many contacts and many deals.
 - **Contact:** a person we deal with, at an organization, with a status of lead, qualified or customer.
 - **Deal:** a potential sale, with an organization and a main contact, moving through six stages.
 - **Activity:** a note, call or email that happened, or needs to happen, with a contact or a deal, with an optional follow-up date.
 - **Product:** something the business sells, with a unique name, a description and a unit price in dollars and cents. It's archived rather than deleted once it's no longer sold.
+- **Invoice:** a bill to a customer for a won deal, with lines picked from the products, the tax on top, and once issued a number, an issue date and a due date. Only a draft can be changed or deleted. A mistake on an issued one is fixed by voiding it.
+- **Payment:** money received against an issued invoice, in full or in part, with its date, amount, method and an optional reference.
 
-**One set of company settings:** the business's own details for its quotes and invoices, shared by the whole team: its name, address, email and phone, a tax label and rate, the payment terms and the prefixes for quote and invoice numbers. Quotes and invoices come later, so nothing uses the settings yet. What they'll share is ready for them: the counter that numbers them and the sums for their totals ([B15 to B17](specs/settings.md#for-quotes-and-invoices)).
+**One set of company settings:** the business's own details for its quotes and invoices, shared by the whole team: its name, address, email and phone, a tax label and rate, the payment terms, the prefixes for quote and invoice numbers, and how its invoices look: one of three designs, an accent color and a logo. Invoices use them, with the counter that numbers them and the sums for their totals ([B15 to B17](specs/settings.md#for-quotes-and-invoices)), which quotes will share when they come.
 
 **Not in Accountable yet:**
 
@@ -48,13 +51,17 @@ Around them, a search box in the top bar finds any organization, contact, deal o
 - A warning when two people edit the same record, or the company settings, at once. The last save wins.
 - A history of every change. Each record keeps who added it and who last changed it, and the company settings keep who last changed them, nothing in between.
 - A layout for phones
-- Quotes, invoices and bills. The counter for quote and invoice numbers and the sums for their totals are ready, but nothing uses them yet.
-- A company logo
+- Quotes and bills. The counter for quote numbers is ready, but nothing uses it yet.
+- Credit notes or refunds. A mistake on an issued invoice is fixed by voiding it and creating another.
+- Emailing invoices, payment reminders, online payment or recurring invoices
+- Creating an invoice from a quote
+- Accounting entries
+- The company's logo or designs anywhere but on its invoices
 - Personal settings. The theme belongs to the browser (L2), and the company settings to the team.
 - AI features
 - Email, calendar or phone integrations
 - Currencies other than US dollars, or more than one tax rate
-- Products on deals, quotes or invoices
+- Products on deals. An invoice's lines are picked from the products, and a deal still names none.
 - Stock levels, product categories, units of measure or variants
 - Price lists for particular customers, or discounts
 - Reports beyond the dashboard
@@ -93,7 +100,17 @@ Around them, a search box in the top bar finds any organization, contact, deal o
 | Tax rate | The sales tax as a percentage, from 0 to 100 with up to three decimal places, such as 8.875% |
 | Payment terms | How many days customers have to pay, from 0 to 365 |
 | Number prefix | The start of a quote's or an invoice's number, such as QT- or INV- |
-| Held record | A deal or an organization that a record in another area points at, such as an invoice on the deal. It can't be deleted (D4). Nothing holds one yet. |
+| Held record | A deal or an organization that a record in another area points at, such as an invoice on the deal. It can't be deleted (D4). An invoice holds its deal, and nothing holds an organization yet. |
+| Draft invoice | An invoice not issued yet. It has no number, owes nothing, and can be changed or deleted. |
+| Issued invoice | An invoice that has its number, its issue date and its due date. What it says never changes after. |
+| Balance | An issued invoice's total less its payments: what's still owed |
+| Part paid | Issued, with some of it paid and a balance left |
+| Overdue invoice | Issued, with a balance, and a due date before today. An invoice due today isn't overdue. |
+| Void invoice | An issued invoice cancelled to fix a mistake. It keeps its number and owes nothing. |
+| Bill to | Who an invoice is for, as its paper says it: free text typed on the invoice, starting from the deal's organization and main contact |
+| Paper | An invoice as the customer sees it: the preview on screen and the PDF, which are drawn from one layout |
+| Design | One of the three looks an invoice's paper can have: Classic, Modern or Minimal |
+| Accent color | The business's own color on its invoices, dark enough to read on white |
 
 | Stage | Usual probability |
 |---|---|
@@ -106,14 +123,14 @@ Around them, a search box in the top bar finds any organization, contact, deal o
 
 ## Quality
 
-- **Q1.** At 1,000 contacts, 500 deals, 5,000 activities and 500 products, in the local copy: the dashboard's data arrives in under 200ms, a table opens in under a second, a table's search keystroke updates within 100ms, the top bar's search shows its results within 300ms of the last keystroke, and dragging a card stays smooth, meaning no task longer than about 250ms, which leaves room for cards to slide apart during a drag. The shared app on Render's free plan is slower, and isn't held to these figures ([deploy.md](specs/deploy.md#free-plan-limits)).
+- **Q1.** At 1,000 contacts, 500 deals, 5,000 activities, 500 products and 500 invoices with 1,500 lines and 1,000 payments, in the local copy: the dashboard's data arrives in under 200ms, and so does its Money section's, a table opens in under a second, a table's search keystroke updates within 100ms, the top bar's search shows its results within 300ms of the last keystroke, and so does an invoice's preview, an invoice's PDF arrives in under a second, and dragging a card stays smooth, meaning no task longer than about 250ms, which leaves room for cards to slide apart during a drag. The shared app on Render's free plan is slower, and isn't held to these figures ([deploy.md](specs/deploy.md#free-plan-limits)).
 - **Q2.** No errors in the browser's console, on any screen, at any time.
 - **Q3.** All controls can be reached by keyboard, with a visible focus ring. Animations respect the system's reduced motion setting.
 - **Q4.** Chrome is the one supported and tested browser. Safari and Firefox may work, but nobody has checked.
 
 ## Area files
 
-Each area of the product has a file in `docs/specs/` with its requirements and, where it has one, its screen. The files under Across every area describe how the whole product looks and is built. Requirement ids, such as T5 or P4, are unique across the files. The next three areas' ids are agreed ahead of them, so that three people writing at once can't pick the same letters: QT for quotes, IN for invoices and BL for bills, such as QT1. Q and B are already Quality's and the company settings'. What one of them adds to another area's screen, such as its section of the dashboard, is numbered in its own file too.
+Each area of the product has a file in `docs/specs/` with its requirements and, where it has one, its screen. The files under Across every area describe how the whole product looks and is built. Requirement ids, such as T5 or P4, are unique across the files. Three areas' ids were agreed ahead of them, so that three people writing at once couldn't pick the same letters: QT for quotes, IN for invoices and BL for bills, such as QT1. Q and B are already Quality's and the company settings'. What one of them adds to another area's screen, such as its section of the dashboard, is numbered in its own file too.
 
 **Product areas**
 
@@ -128,7 +145,8 @@ Each area of the product has a file in `docs/specs/` with its requirements and, 
 | [products.md](specs/products.md) | The price list: unit prices in dollars and cents, unique names, archiving and restoring, the product page, and their screens | G1 to G12 |
 | [dashboard.md](specs/dashboard.md) | The dashboard's figures, charts and lists, the sections other areas add below them, and its screen | H1 to H10 |
 | [running.md](specs/running.md) | The local copy and the shared app, sample data, keeping data, and the commands and first run | M1 to M7, C1 to C11 |
-| [settings.md](specs/settings.md) | The company settings: the page, each field's rules, saving, who last changed them, the sample company and the defaults, the numbers and sums quotes and invoices will use, and the page's screen | B1 to B17 |
+| [settings.md](specs/settings.md) | The company settings: the page, each field's rules, saving, who last changed them, the sample company and the defaults, the numbers and sums quotes and invoices share, how invoices look, which is a design, an accent color and a logo, and the page's screen | B1 to B21 |
+| [invoices.md](specs/invoices.md) | Invoices and payments: drafts, issuing, voiding, payments and balances, the paper as a preview and a PDF in three designs, the Invoices table, the panels on a deal and an organization, the dashboard's Money section, the sample invoices, and their screens | IN1 to IN37 |
 | [deploy.md](specs/deploy.md) | The shared app on Render: `render.yaml`, building, starting, settings and the free plans' limits | W1 to W9 |
 
 **Across every area**
@@ -139,5 +157,5 @@ Each area of the product has a file in `docs/specs/` with its requirements and, 
 | [architecture.md](specs/architecture.md) | How the parts connect in each copy, every file and folder, the layout rules and the libraries |
 | [backend.md](specs/backend.md) | The data model, including users and who added each record, the backend rules and the API |
 | [frontend.md](specs/frontend.md) | Server data, signing in, today's date, instant updates, board figures, dragging, dialogs inside dialogs, search and the theme |
-| [security.md](specs/security.md) | Signing in and the token check, keys and settings, row-level security, and which addresses can reach the app |
+| [security.md](specs/security.md) | Signing in and the token check, keys and settings, row-level security, which addresses can reach the app, and the logo's upload and what's typed onto a PDF |
 | [testing.md](specs/testing.md) | The type checks, tests, code checks, hooks, subagents and CI, and which tests cover which requirements |
