@@ -596,7 +596,7 @@ It took four runs to end on that pass. The first passed, and its list showed one
 
 Still to do:
 
-- **The review and `docs/IMPROVE.md`,** which come after the ui-check below.
+- **`docs/IMPROVE.md`,** which comes after the ui-check and the review below.
 - **Tests that fail on a busy computer:** the two timing tests in run two failed on code that hadn't changed. That's for `docs/IMPROVE.md` or a change of its own, not this one.
 - **The project owner, on the shared app** (plan's first risk): `npm start` against Supabase runs migration `0007` there. Then a bill number used twice for one supplier, which Postgres refuses in its own way, deleting an organization that has bills, and the clearing steps below, which now truncate `bills` too. Nothing here ran against Postgres: the migration was checked as the SQL Alembic writes for it.
 - **Before merging:** `quotes` and `invoices` each add a migration `0007` too. The one-head test fails the merge until the later one is renumbered. The invoices change adds a Money section as well, and whichever merges second puts both under the one heading.
@@ -614,6 +614,33 @@ It found nothing broken and nothing off-brand, and two nits:
 Left for a change of its own: the revenue chart's money and month labels are 500 too, in the CRM's `RevenueChart.tsx`, which this change doesn't touch. Either that chart or the type table's Chart axis line should change, and how the dashboard looks is the owner's call.
 
 `npm run check` passed before the ui-check and again with the fix: 4,583 tests each time, with other worktrees' runs on the computer. The first run's list had one test from this change at 1.2 seconds, the Bills table test that shows each bill's values, which takes under 0.1 seconds alone. The second run's list had none.
+
+## Bills: review
+
+The reviewer went through the branch against `main` and found one Important bug and four nits. It can't run anything, so its three unconfirmed findings were tried in Chrome on a temporary database, which was stopped after.
+
+**Fixed, the Important one: a double click on a row's Mark paid marked two bills (BL9).** The guard against a second press was kept for each bill. Once the first mark was saved and the bills read again, the table sorted the paid bill away and the next unpaid bill took its row. So the second press landed on a bill the guard had never seen, and that bill was marked paid too. On the sample data, three double clicks with 100, 150 and 250ms between the presses each marked two bills.
+
+Now no Mark paid or Mark unpaid button marks anything from the moment a mark is saved until half a second after everything has been read again, whichever bill's button it is. A press on another bill while the first is still on its way goes through, as before, and so does the message's Mark unpaid. The same three double clicks on the fixed code each marked one bill. BL9, `frontend.md` and `testing.md` say so.
+
+Four checks failed on the code as it was, and pass now:
+
+- **`queries.test.tsx`:** a press on another bill within the half second, and one while a slower read is still going after the table has its bills back. One earlier test expected another bill to be markable in that half second, which is the fault itself, so it now expects the opposite.
+- **`Bills.test.tsx`:** a press on the bill the table has moved into the marked bill's row.
+- **`e2e/bills.spec.ts`:** in a browser, with the page's clock held still, a second click on the same spot sends nothing, and a third, once the half second is over, marks the bill under it.
+
+What it costs: when marking bills one after another, a press that comes sooner than half a second after the table has caught up with the last mark does nothing, and the button doesn't show that. Nothing wrong is saved, and the next press works.
+
+Left as they are, because the owner asked for the Important findings only:
+
+- **A bill dated December 2, 9999 or later gets a 500 through the API,** not a message, because `add_bill` works out 30 days after the bill date even when a due date is sent (BL15). Confirmed: one dated `9999-12-01` is added, and one dated `9999-12-02` fails.
+- **No test that Add bill fills in the supplier on the one-supplier view** (BL13). The code does it, and the ui-check saw it.
+- **An amount or a tax past $1 trillion gets "Enter an amount in dollars and cents",** not "Keep the amount to $1 billion or less" (BL14).
+- **Not a fault:** the reviewer thought keyboard focus was lost after Mark paid under All. In Chrome it stays on the row's button where the row stays in the table, and moves to the search box where the row moves past the 50 drawn.
+
+Two things for `docs/IMPROVE.md`. The ui-check's browser stayed open on the Playwright MCP server for two and a half hours after its report, holding about 1.5GB while test runs were fitting their workers to the memory left. And the one end-to-end test that had to be seen failing waited 23 minutes for a turn behind two other worktrees' full checks.
+
+`npm run check` passes with the fix: 4,586 tests, three more than before.
 
 ## Running Accountable
 

@@ -91,31 +91,42 @@ export function useSaveBill(id?: number) {
 /** The longest a double click takes. Its second press can land after the first has been saved. */
 const DOUBLE_CLICK_MS = 500;
 
+type Asking = { id: number; paid: boolean };
+
 /**
  * Marks a bill paid or unpaid, and says so (BL9). Each bill is marked once however quickly
- * it's asked for. A button only disables once the page redraws, and once a mark is saved
- * the button turns into its opposite under the pointer, so a double click's second press
- * would undo the first. Marking paid's message has Mark unpaid on it, so a slip takes one
- * click to put right, and that press is meant, so it goes through at once.
+ * it's asked for. A button only disables once the page redraws. And once a mark is saved,
+ * everything is read again: the button turns into its opposite under the pointer, or the
+ * table sorts the bill away and puts another bill's button there. So a double click's second
+ * press would undo the first, or mark a bill nobody chose. Marking paid's message has Mark
+ * unpaid on it, so a slip takes one click to put right, and that press is meant, so it goes
+ * through at once.
  */
 export function useMarkBill() {
-  const save = useWrite(({ id, paid }: { id: number; paid: boolean }) =>
-    api<BillDetail>(`/bills/${id}/mark-${paid ? "paid" : "unpaid"}`, { method: "POST" }),
-  );
   const asked = useRef(new Set<number>());
-  const lastMarked = useRef(new Map<number, number>());
+  // The marks that are saved and still having everything read again, and when the last one ended.
+  const settling = useRef(new Set<Asking>());
+  const settled = useRef(0);
+  const save = useWrite(async (asking: Asking) => {
+    const bill = await api<BillDetail>(`/bills/${asking.id}/mark-${asking.paid ? "paid" : "unpaid"}`, {
+      method: "POST",
+    });
+    settling.current.add(asking);
+    return bill;
+  });
   const notify = useNotify();
 
   function isSecondPress(id: number) {
-    return asked.current.has(id) || Date.now() - (lastMarked.current.get(id) ?? 0) < DOUBLE_CLICK_MS;
+    const justMarked = settling.current.size > 0 || Date.now() - settled.current < DOUBLE_CLICK_MS;
+    return asked.current.has(id) || justMarked;
   }
 
   async function mark(id: number, paid: boolean, { meant = false } = {}) {
     if (!meant && isSecondPress(id)) return;
+    const asking = { id, paid };
     asked.current.add(id);
     try {
-      await save.mutateAsync({ id, paid });
-      lastMarked.current.set(id, Date.now());
+      await save.mutateAsync(asking);
       if (paid)
         notify.success("Bill marked paid.", {
           duration: MARKED_PAID_MESSAGE_MS,
@@ -126,6 +137,7 @@ export function useMarkBill() {
       notify.error(error instanceof Error ? error.message : "Something went wrong.");
     } finally {
       asked.current.delete(id);
+      if (settling.current.delete(asking)) settled.current = Date.now();
     }
   }
 

@@ -137,7 +137,30 @@ describe("marking a bill", () => {
     const calls = mockApi(routes);
     const { wrapper } = setup();
     const { result } = renderHook(() => useMarkBill(), { wrapper });
-    return { calls, mark: (id: number, paid: boolean) => result.current.mark(id, paid) };
+    return { calls, wrapper, mark: (id: number, paid: boolean) => result.current.mark(id, paid) };
+  }
+
+  /** Keeps every read unanswered until released, as holdSaves does for saves, and counts those waiting. */
+  function holdReads() {
+    let release = () => undefined as void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const answer = globalThis.fetch;
+    const waiting: string[] = [];
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit = {}) => {
+      if ((init.method ?? "GET") === "GET") {
+        waiting.push(url);
+        await held;
+      }
+      return answer(url, init);
+    });
+    return { release, waiting };
+  }
+
+  /** Lets whatever a press started reach the backend. */
+  function sentByNow() {
+    return act(() => new Promise<void>((resolve) => setTimeout(resolve)));
   }
 
   it("posts nothing to mark-paid, and says so with Mark unpaid on a message that stays 10 seconds", async () => {
@@ -177,31 +200,60 @@ describe("marking a bill", () => {
     expect(calls.map((call) => call.path)).toEqual(["/bills/5/mark-paid", "/bills/6/mark-paid"]);
   });
 
-  it("ignores a double click's second press that lands once the first is saved, when the button has turned over", async () => {
+  it("ignores a double click's second press that lands once the first is saved, whichever bill's button is under it", async () => {
     vi.useFakeTimers({ toFake: ["Date"], now: BEFORE_MIDNIGHT });
     const success = vi.spyOn(toast, "success");
     const { calls, mark } = marking({
       "POST /bills/5/mark-paid": BILL,
       "POST /bills/5/mark-unpaid": BILL,
-      "POST /bills/6/mark-unpaid": BILL,
+      "POST /bills/6/mark-paid": BILL,
     });
 
     await act(() => mark(5, true));
-    // The row's button now reads Mark unpaid, under a pointer that is still double clicking.
     vi.setSystemTime(BEFORE_MIDNIGHT.getTime() + 300);
+    // On the bill's page, the button now reads Mark unpaid under a pointer that is still double clicking.
     await act(() => mark(5, false));
+    // In the table, the paid bill has sorted away, and the next bill's Mark paid is under that pointer.
+    await act(() => mark(6, true));
     expect(calls.map((call) => call.path)).toEqual(["/bills/5/mark-paid"]);
 
-    // Another bill isn't held up, and nor is this one once the double click is over.
-    await act(() => mark(6, false));
+    // Once the double click is over, each press marks its bill, with half a second after it too.
     vi.setSystemTime(BEFORE_MIDNIGHT.getTime() + 600);
+    await act(() => mark(6, true));
+    vi.setSystemTime(BEFORE_MIDNIGHT.getTime() + 1200);
     await act(() => mark(5, false));
     expect(calls.map((call) => call.path)).toEqual([
       "/bills/5/mark-paid",
-      "/bills/6/mark-unpaid",
+      "/bills/6/mark-paid",
       "/bills/5/mark-unpaid",
     ]);
     expect(success).toHaveBeenCalledTimes(3);
+  });
+
+  it("ignores a press on another bill while everything is still being read again after a mark", async () => {
+    const { calls, wrapper, mark } = marking({
+      "POST /bills/5/mark-paid": BILL,
+      "POST /bills/6/mark-paid": BILL,
+      "GET /bills/summary": summaryFor("2026-10-31"),
+    });
+    // A read that ends after the table has its bills back, and has moved the next one under the pointer.
+    const money = renderHook(() => useMoney(), { wrapper });
+    await waitFor(() => expect(money.result.current.data).toBeDefined());
+    const reads = holdReads();
+
+    let marks: Promise<void>[] = [];
+    act(() => {
+      marks = [mark(5, true)];
+    });
+    await waitFor(() => expect(reads.waiting).toEqual(["/api/bills/summary"]));
+    act(() => {
+      marks.push(mark(6, true));
+    });
+    await sentByNow();
+    expect(calls.filter((call) => call.method === "POST").map((call) => call.path)).toEqual(["/bills/5/mark-paid"]);
+
+    reads.release();
+    await act(() => Promise.all(marks));
   });
 
   it("lets the message's Mark unpaid through at once, because that press is meant", async () => {

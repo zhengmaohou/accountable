@@ -145,6 +145,43 @@ test("a bill can be added, edited, marked paid, put back from the message and de
   await expect(page.getByText("No bills yet. Add the first one.")).toBeVisible();
 });
 
+test("a double click on a row's Mark paid marks that bill alone, though the table moves the next bill under the pointer", async ({
+  page,
+  request,
+}) => {
+  const supplier = await addOrganization(request, "Lumen Stack");
+  await addBill(request, supplier.id, "FIRST", { due_date: isoDay(5) });
+  await addBill(request, supplier.id, "SECOND", { due_date: isoDay(10) });
+  // The half second after a mark goes by the page's clock, so the test holds it still, then moves it on.
+  const opened = new Date();
+  await page.clock.setFixedTime(opened);
+  await page.goto("/bills");
+  await expect(numbers(page)).toHaveText(["FIRST", "SECOND"]);
+
+  const markPaid = (number: string) => row(page, number).getByRole("button", { name: /^Mark .+ paid$/ });
+  const spot = (await markPaid("FIRST").boundingBox())!;
+  const [x, y] = [spot.x + spot.width / 2, spot.y + spot.height / 2];
+  await marked(page, "paid", () => page.mouse.click(x, y));
+  // The paid bill sorts below the unpaid one, whose Mark paid is now on that spot, and the message ends the mark.
+  await expect(numbers(page)).toHaveText(["SECOND", "FIRST"]);
+  expect(await markPaid("SECOND").boundingBox()).toEqual(spot);
+  await expect(page.getByText("Bill marked paid.")).toBeVisible();
+
+  // The double click's second press sends nothing. A mark would be sent as it's pressed.
+  const sent = page.waitForRequest((asked) => asked.method() === "POST" && /\/mark-(paid|unpaid)$/.test(asked.url()), {
+    timeout: 500,
+  });
+  await page.mouse.click(x, y);
+  await expect(sent).rejects.toThrow();
+  await expect(numbers(page)).toHaveText(["SECOND", "FIRST"]);
+
+  // A press of its own, once the half second is over, marks the bill under it.
+  await page.clock.setFixedTime(new Date(opened.getTime() + 1000));
+  await marked(page, "paid", () => page.mouse.click(x, y));
+  await expect(row(page, "SECOND").getByText("Paid", { exact: true })).toBeVisible();
+  await expect(row(page, "FIRST").getByText("Paid", { exact: true })).toBeVisible();
+});
+
 test("a bill number can't be used twice for one supplier, through the page or the API, and can for another", async ({
   page,
   request,

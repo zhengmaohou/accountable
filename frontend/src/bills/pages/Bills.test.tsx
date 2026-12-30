@@ -377,6 +377,20 @@ describe("marking a bill from its row", () => {
     expect(filter().map(([words]) => words)).toEqual(["All5", "Unpaid3", "Overdue1", "Paid2"]);
   });
 
+  it("marks one bill when the table moves the next one under a double click's second press", async () => {
+    const calls = await showBills();
+    await shown();
+    press("Mark TC/0147 from Tern & Co Design paid");
+    // Saved and read again, the paid bill sorts below the unpaid ones, and the next bill takes its row.
+    await waitFor(() => expect(numbers()[0]).toBe("LS-20418"));
+    press(MARK_PAID);
+
+    // Whatever that press started has reached the backend by now.
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve)));
+    expect(writes(calls).map((call) => call.path)).toEqual(["/bills/5/mark-paid"]);
+    expect(button(MARK_PAID)).toBeTruthy();
+  });
+
   it("keeps its message up for 10 seconds, with a Mark unpaid button that puts it back", async () => {
     const said = vi.spyOn(toast, "success");
     const calls = await showBills();
