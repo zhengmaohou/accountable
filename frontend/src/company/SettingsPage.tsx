@@ -26,6 +26,7 @@ import {
   toRequest,
   useCompanySettings,
   useLogo,
+  useNewestSettings,
   useSaveSettings,
   type CompanySettings,
   type Design,
@@ -67,6 +68,7 @@ export function SettingsPage({ preview }: { preview?: LookPreview }) {
 
 function SettingsForm({ settings, preview }: { settings: CompanySettings; preview?: LookPreview }) {
   const save = useSaveSettings();
+  const newest = useNewestSettings();
   const notify = useNotify();
   const form = useForm<SettingsValues>({ resolver: zodResolver(settingsSchema), defaultValues: toForm(settings) });
   const { isDirty } = form.formState;
@@ -75,9 +77,13 @@ function SettingsForm({ settings, preview }: { settings: CompanySettings; previe
   const saving = useRef(false);
 
   // A teammate's newer save fills the form only if nothing has been typed since it was filled (B10).
+  // It's filled from the newest settings there are, not from the ones handed to it here. When the
+  // form's own save comes back, it's filled from the reply and so has nothing typed, a moment before
+  // the page is told of that reply. Until then `settings` is still what it was before the save, and
+  // would go back in the boxes (B8).
   useEffect(() => {
-    if (!isDirty) reset(toForm(settings));
-  }, [settings, isDirty, reset]);
+    if (!isDirty) reset(toForm(newest() ?? settings));
+  }, [settings, isDirty, reset, newest]);
 
   async function submit(values: SettingsValues) {
     // The boxes as they're sent, to tell what's typed while the save is on its way.

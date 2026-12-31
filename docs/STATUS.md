@@ -1059,6 +1059,27 @@ For the owner to decide, since the merge chose them:
 - **Money's heading at the size of a page title,** as `main` had it, where this branch's was a section heading's.
 - **Two icons that look alike:** Bills has lucide's receipt and Invoices its receipt-text. They show only from 1536px wide.
 
+## Company settings: the old values put back after a save
+
+After the merge with `main`, a full check failed one frontend test, with the computer busy: "saves once, however quickly Save settings is pressed, says so and shows who saved" in `SettingsPage.test.tsx`, with "expected '8.875' to be '8.5'". Alone, it passed 15 times of 15. The fault was in the page, and is fixed.
+
+**The cause.** When a save came back, `SettingsForm` filled its boxes from the reply, and then put the settings from before the save back in them for a moment. `submit` resets the form from the reply, so the form has nothing typed. That redraws the form with the `settings` it was last handed, which are still the old ones: TanStack Query puts a reply where the pages read from at once, and tells React a moment later, with `setTimeout(0)`, while React's own redraw comes by `setImmediate`, which is sooner. The form's effect, which fills an untouched form from `settings` for a teammate's newer save (B10), then filled it from the old ones. Once React was told, the effect ran again with the reply.
+
+**What showed it.** Each of these was a temporary file, deleted after:
+
+- **A record of every reset, redraw and reply after the save.** The rate box went 8.50, 8.5, 8.875, 8.5, in every run recorded: 81 on a quiet computer, 750 with 26 to 30 busy processes, and 3 beside the whole frontend layer, the backend's tests and ESLint. Four of those were the test file itself, untouched, read through an extra setup file, and the rest a copy of its steps. The old rate was in the box for about 2.5ms on a quiet computer and about 14ms under that last load.
+- **The same failure, made to happen.** The test as this branch had it before the merge, which read the page straight after "Settings saved.", failed with those words 1 time in 150 with 30 busy processes and 2 in 200 under the check's kind of load, and 0 in 150 on a quiet computer. The test as it stands, which waits up to a second for the page, as `main` changed it, passed all 500 of the same rounds.
+
+**Not shown.** The test as it stands was never made to fail: not in those rounds, not in 300 with a random delay on every timer and reply, and not in 56 with its own thread stalled for 1.1 seconds at one of seven moments after the save. And made to fail on purpose, it reports line 265, where the report had line 272, which no version of the file in this repo has for that assertion. So the run that failed may have had the test as it was before the merge. Either way the old values came from this fault.
+
+**The fix.** The effect fills the form from the newest settings the query holds, through `useNewestSettings` in `company/settings.ts`, in place of the ones handed to the form. `frontend.md` says so. In a record of the fixed page, the box goes 8.50, 8.5 and stays.
+
+**The test.** "keeps the saved values in the form when the save is back before the page is told of it" in `SettingsPage.test.tsx`. `holdNews`, new in `src/test-utils.tsx`, holds back TanStack Query's telling the pages, so the save is back first every time, and the save runs inside `act`, so the form has done all it's going to do before the test looks. On the page as it was, it failed 6 runs of 6, with "expected '8.875' to be '8.5'" while the page still said "Last changed by Dana Whitfield". It takes about 0.15 seconds alone.
+
+**The same shape elsewhere, not looked into and not changed:** the quote form's effect in `quotes/QuoteForm.tsx` and the invoice form's in `invoices/InvoiceForm.tsx` each fill an untouched form from what the page hands them.
+
+`npm run check` passes with the fix: 7,281 tests in 10m 02s, with nothing else running on the computer, of which 5,017 backend, 1,913 frontend, 333 end-to-end and 18 speed. The new test wasn't among the seven unit tests that took a second or more: five of the four known kinds in `testing.md`, and two older tests in `crm/forms/` that this change doesn't touch, "the organization form stays open with what was typed if the save fails, and says so" at 1.2s and "adding a deal saves what's shown" at 1.0s. This section was written after that check, and nothing else has changed since it.
+
 ## Running Accountable
 
 Accountable runs two ways:

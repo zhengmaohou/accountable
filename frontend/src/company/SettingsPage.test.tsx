@@ -2,7 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { toast } from "sonner";
 import { describe, expect, it, vi } from "vitest";
 
-import { holdSaves, mockApi, renderApp, user, type Call } from "../test-utils";
+import { holdNews, holdSaves, mockApi, renderApp, user, type Call } from "../test-utils";
 import type { CompanySettings } from "./settings";
 import { SettingsPage, type LookPreview } from "./SettingsPage";
 
@@ -263,6 +263,31 @@ describe("saving", () => {
     );
     // The form shows the rate as saved, without its trailing zero (B7).
     await waitFor(() => expect(box("Tax rate").value).toBe("8.5"));
+  });
+
+  it("keeps the saved values in the form when the save is back before the page is told of it", async () => {
+    const saved = vi.spyOn(toast, "success");
+    await open(
+      savingBackend(SAMPLE, { ...SAMPLE, tax_rate: "8.5", updated_by: ALEX, updated_at: "2026-11-06T12:00:00Z" }),
+    );
+    await retype("Tax rate", "8.50");
+    // The stand-in backend answers at once, so the save is back before the page hears of the reply.
+    // That takes a few milliseconds by itself. Held, it lasts until the test lets go.
+    const tellThePage = holdNews();
+    // Inside act, React draws nothing until the save is back, and has then done everything that
+    // leads the form to do, effects included, before the test goes on. So this can't look too soon.
+    await act(async () => {
+      fireEvent.click(saveButton());
+      await vi.waitFor(() => expect(saved).toHaveBeenCalledWith("Settings saved."));
+    });
+
+    // The page still has the settings from before the save, and the form has the reply's (B8).
+    expect(screen.getByText(/^Last changed by/).textContent).toBe("Last changed by Dana Whitfield on Nov 5, 2026");
+    expect(box("Tax rate").value).toBe("8.5");
+
+    await act(async () => tellThePage());
+    expect(screen.getByText(/^Last changed by/).textContent).toBe("Last changed by Alex Rivera on Nov 6, 2026");
+    expect(box("Tax rate").value).toBe("8.5");
   });
 
   it("saves when Enter is pressed in a one-line box", async () => {

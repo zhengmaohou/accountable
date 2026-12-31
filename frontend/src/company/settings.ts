@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback } from "react";
 import { z } from "zod";
 
 import { api, picture } from "../lib/api";
@@ -45,6 +46,16 @@ const SETTINGS_KEY = ["settings"];
 
 export function useCompanySettings() {
   return useQuery({ queryKey: SETTINGS_KEY, queryFn: () => api<CompanySettings>("/settings") });
+}
+
+/**
+ * Reads the settings as the newest reply left them. A reply goes where the pages read from at
+ * once, and a page is told a moment later, so the settings a page was last handed can be older
+ * than a save of its own that has just come back.
+ */
+export function useNewestSettings() {
+  const client = useQueryClient();
+  return useCallback(() => client.getQueryData<CompanySettings>(SETTINGS_KEY), [client]);
 }
 
 /** Saves the whole form. The reply shows at once, before everything is read again. */
