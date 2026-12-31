@@ -1,36 +1,16 @@
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  LabelList,
-  Rectangle,
-  Tooltip,
-  XAxis,
-  YAxis,
-  type BarShapeProps,
-} from "recharts";
+import { Bar, LabelList, Rectangle, type BarShapeProps } from "recharts";
 
-import { AXIS_TEXT as CHART_AXIS_TEXT, niceTop } from "../../components/charts/axes";
 import { ChartTooltip } from "../../components/charts/ChartTooltip";
-import { useSize } from "../../components/charts/useSize";
-import { price, shortMoney } from "../../lib/money";
+import { BAR_WIDTH, MonthlyBars, soFarOn } from "../../components/charts/MonthlyBars";
+import { price } from "../../lib/money";
 import { CategoryMark } from "../BillMarks";
 import { CATEGORIES } from "../bills";
 import type { MonthSpending } from "../queries";
 
-const AXIS_TEXT = { ...CHART_AXIS_TEXT, fill: "var(--color-ink)" };
-const MARGIN = { top: 28, bottom: 24 };
-// Room for the longest figure the axis shows, such as $37.5k.
-const MONEY_AXIS_WIDTH = 58;
-const AXIS_SHARES = [0.25, 0.5, 0.75, 1];
+/** The space over the bars for the so far label. */
+const TOP = 22;
 /** The panel's color shows between a bar's segments. */
 const SEGMENT_GAP = 2;
-
-/** The top of the money axis, in cents: a round figure in dollars at or above the best month. */
-function axisTop(months: MonthSpending[]): number {
-  const best = Math.max(...months.map((month) => month.total_cents), 100);
-  return niceTop(best / 100) * 100;
-}
 
 /** The categories a month has spending in, in the list's order, which is bottom to top on its bar. */
 function spentIn(month: MonthSpending) {
@@ -106,92 +86,43 @@ function SpendingTable({ months }: { months: MonthSpending[] }) {
   );
 }
 
-type LabelProps = { index?: number };
-
 /**
  * Spending for each of the last 12 months, each bar stacked by category in the list's
  * order, with Software at the bottom (BL23). Its legend names the colors, which can't carry the meaning alone.
  */
 export function SpendingChart({ months }: { months: MonthSpending[] }) {
-  const { ref, size } = useSize();
   const last = months.length - 1;
-  const top = axisTop(months);
-  const ticks = AXIS_SHARES.map((share) => top * share);
-
-  // The current month isn't finished, so it alone is labeled, above the bars where nothing can cross it.
-  function soFar({ index }: LabelProps) {
-    if (index !== last) return null;
-    return (
-      <text
-        x={size.width - MONEY_AXIS_WIDTH}
-        y={MARGIN.top - 12}
-        textAnchor="end"
-        style={{ ...AXIS_TEXT, fontWeight: 500 }}
-      >
-        {price(months[last].total_cents)} so far
-      </text>
-    );
-  }
-
   return (
     <>
       <ul aria-label="Categories" className="mt-1 flex flex-wrap gap-x-4 gap-y-0.5 text-[13px] leading-[18px]">
         {CATEGORIES.map((category) => (
-          <li key={category.key}>
+          <li key={category.key} className="flex">
             <CategoryMark category={category.key} />
           </li>
         ))}
       </ul>
-      <div
-        ref={ref}
-        role="img"
-        aria-label={`Spending by category for the last 12 months, with ${price(months[last].total_cents)} so far this month`}
-        className="min-h-0 flex-1"
+      <MonthlyBars
+        months={months}
+        best={Math.max(...months.map((month) => month.total_cents))}
+        description={`Spending by category for the last 12 months, with ${price(months[last].total_cents)} so far this month`}
+        top={TOP}
+        tip={<Tip current={months[last].month} />}
       >
-        {size.width > 0 && size.height > 0 && (
-          <BarChart
-            width={size.width}
-            height={size.height}
-            data={months}
-            margin={{ top: MARGIN.top, right: 0, bottom: 0, left: 0 }}
-            barCategoryGap="20%"
+        {CATEGORIES.map((category, place) => (
+          <Bar
+            key={category.key}
+            dataKey={category.key}
+            stackId="spending"
+            barSize={BAR_WIDTH}
+            fill={category.color}
+            isAnimationActive={false}
+            shape={(drawn: BarShapeProps) => <Segment {...drawn} categoryKey={category.key} />}
           >
-            <CartesianGrid vertical={false} stroke="var(--color-grid)" horizontalValues={ticks} />
-            <XAxis
-              dataKey="label"
-              interval={0}
-              axisLine={false}
-              tickLine={false}
-              tick={AXIS_TEXT}
-              height={MARGIN.bottom}
-            />
-            <YAxis
-              orientation="right"
-              width={MONEY_AXIS_WIDTH}
-              domain={[0, top]}
-              ticks={ticks}
-              tickFormatter={(cents: number) => shortMoney(cents / 100)}
-              axisLine={false}
-              tickLine={false}
-              tick={AXIS_TEXT}
-            />
-            <Tooltip content={<Tip current={months[last].month} />} cursor={{ fill: "var(--color-page)" }} />
-            {CATEGORIES.map((category, place) => (
-              <Bar
-                key={category.key}
-                dataKey={category.key}
-                stackId="spending"
-                barSize={13}
-                fill={category.color}
-                isAnimationActive={false}
-                shape={(drawn: BarShapeProps) => <Segment {...drawn} categoryKey={category.key} />}
-              >
-                {place === CATEGORIES.length - 1 && <LabelList dataKey="total_cents" content={soFar} />}
-              </Bar>
-            ))}
-          </BarChart>
-        )}
-      </div>
+            {/* The last category's label sits at the top of the whole bar. */}
+            {place === CATEGORIES.length - 1 && <LabelList dataKey="total_cents" content={soFarOn(last)} />}
+          </Bar>
+        ))}
+      </MonthlyBars>
       <SpendingTable months={months} />
     </>
   );

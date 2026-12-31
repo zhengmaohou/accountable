@@ -258,7 +258,7 @@ Saving the company settings reads the row, applies what was sent, checks the res
 
 Adding or editing a bill reads the bill as it would be after the save, checks it against BL3 to BL7, including that its supplier exists and has no other bill with that number, and writes it, all in one transaction under the write lock. An edit writes only what it alters, and sets `updated_by` and `updated_at` only if something did, as U10 says. Marking a bill paid sets `paid_on` to today, the backend's today, and marking it unpaid clears it. Marking a paid bill paid again, or an unpaid one unpaid, alters nothing, so it isn't a change. The routes take today as an argument, as the stage rules do, so tests can fix it. The messages for a bill's fields live in `bills/schemas.py`.
 
-The figures for the bills' part of the Money section come from `GET /bills/summary`, worked out in the bills area's router from the bills alone, with today's date: what we owe, what's overdue and what's due in the next 30 days, each as a total and a count, the bills due in those 30 days, and each of the last 12 months' spending by category, with the months from `months.py` (BL20 to BL23). The bills area gives `main.py` one hold, a bill's `organization_id`, with the noun `bill` (BL17).
+The figures for the suppliers' side of the Money section come from `GET /bills/summary`, worked out in the bills area's router from the bills alone, with today's date: what we owe, what's overdue and what's due in the next 30 days, each as a total and a count, the bills due in those 30 days, and each of the last 12 months' spending by category, with the months from `months.py` (BL20 to BL23). The bills area gives `main.py` one hold, a bill's `organization_id`, with the noun `bill` (BL17).
 
 A deal's and an organization's delete check what holds the record first, inside the delete's own transaction, under the write lock, so nothing can come to hold it between the check and the delete. Each area gives `main.py` its holds in `holds.py`'s terms: the column that points at the held record, and the word for one of its records, such as `invoice`. `main.py` puts every area's on the app, and the CRM's routes read them from there, so they never name another area. Those routes' delete-impact replies list what holds the record, kind by kind, and a delete of a held record gets a 409 in the dialog's words (D4). Three areas give one hold each: `bills.organization_id`, with the word `bill`, `quotes.deal_id`, with `quote`, and `invoices.deal_id`, with `invoice`.
 
@@ -284,7 +284,7 @@ The PDF is made by `quotes/pdf.py` from the same reply `GET /quotes/{id}` gives,
 
 Each step records the person as who last changed the invoice (U10). A step the invoice's status doesn't allow changes nothing and gets a 409 ([API](#api)).
 
-What an invoice shows as (IN2) is one function of its status, its due date, what's been paid and today, in `invoices/rules.py`. The list works it out for every row from one grouped query of the payments and one of the drafts' lines, never a query for each invoice, as last activity is worked out. The figures for the invoices' part of the Money section come from grouped queries too: the balances by how late they are, and the payments by month, over the 12 months `months.py` gives (IN29 to IN31).
+What an invoice shows as (IN2) is one function of its status, its due date, what's been paid and today, in `invoices/rules.py`. The list works it out for every row from one grouped query of the payments and one of the drafts' lines, never a query for each invoice, as last activity is worked out. The figures for the customers' side of the Money section come from grouped queries too: the balances by how late they are, and the payments by month, over the 12 months `months.py` gives (IN29 to IN31).
 
 The cash flow (CF1 to CF17) comes from `GET /cash-flow` and is never kept. `cash_flow/queries.py` reads what it needs in a fixed number of grouped queries, however many records there are: the money in and out by month, the money in and out since the balance date, each paid invoice's due date and last payment, the open invoices' balances, the drafts' lines, the unpaid bills, the open deals, and the settings. `cash_flow/forecast.py` then works everything out from those with no database and no clock, so tests can give it any today:
 
@@ -330,7 +330,7 @@ All routes are under `/api` and use JSON. Every route needs a valid token in the
 | `PATCH /products/{id}` | Edit the fields sent. `active` set to false archives the product, and set to true restores it. |
 | `GET /bills` | Every bill, each with its supplier's name and its `total_cents`, by due date, earliest first. `?organization_id=7` gives that supplier's bills alone (BL19). |
 | `POST /bills` | Add, unpaid. A `due_date` left out is 30 days after the bill date (BL4), or a 422 beside `due_date` where the end of the year 9999 leaves no such day. A `tax_cents` left out is 0. |
-| `GET /bills/summary` | Everything in the bills' part of the dashboard's Money section, in one reply (BL20) |
+| `GET /bills/summary` | Everything in the suppliers' side of the dashboard's Money section, in one reply (BL20) |
 | `GET /bills/{id}` | One bill |
 | `PATCH /bills/{id}` | Edit the fields sent. The checks apply to the bill as it would be after the save (BL15). A `paid_on` that isn't in the future sets the date paid, which is how the Edit form changes it. |
 | `DELETE /bills/{id}` | Delete |
@@ -359,7 +359,7 @@ All routes are under `/api` and use JSON. Every route needs a valid token in the
 | `POST /invoices/preview` | The paper of a draft as typed, from `bill_to` and `lines`, with its sums. It saves nothing |
 | `POST /invoices/sample-preview` | The paper of the sample invoice (IN33), in the `design` and `accent_color` sent, with a logo's box if `logo` is true. It saves nothing |
 | `GET /invoices/{id}/pdf` | The PDF of an issued, paid or void invoice (IN23) |
-| `GET /invoices/money` | The invoices' part of the Money section in one reply: what's owed, what's overdue, the five blocks and the payments by month (IN29 to IN31) |
+| `GET /invoices/money` | The customers' side of the Money section in one reply: what's owed, what's overdue, how late it is in five parts, and the payments by month (IN29 to IN31) |
 | `GET /cash-flow` | The Cash flow panel in one reply (CF2): today's balance, and 15 months, each with its money in and out, what's expected in and out, the likely money, the balance at its end and the balance with the likely money. The current month and the three after it each list the invoices, bills, deals and drafts behind them, with their expected dates. The balances are null where there's none |
 | `GET /search?q=` | Up to 5 organizations, contacts, deals and active products whose names hold `q`, with a count for each kind (K1 to K5). `q` is 1 to 100 characters once the spaces at its ends are gone. |
 | `GET /settings` | The company settings, with who last changed them and when (B9). `logo` is null, or the logo's type and a fingerprint of its bytes, never the bytes themselves |

@@ -23,7 +23,7 @@ Part of the [spec](../spec.md), which has the summary, the terms, the quality ru
 |---|---|---|
 | Bills | Supplier, Bill number, Category, Bill date, Due date, Total, Status | Status: Overdue, Unpaid, Paid |
 
-- **BL12.** A status filter beside the search box offers All, Unpaid, Overdue and Paid, each with its count, and works together with search, as the Contacts filter does (T6). Unpaid shows every bill not yet paid, overdue ones included, so it lists what the dashboard's What we owe adds up (BL21), and Overdue shows the overdue ones alone. So All is Unpaid plus Paid. The choice stays in the address (T4). Marking a bill paid under Unpaid or Overdue, or unpaid under Paid, takes its row out of the table, and focus moves to the table's search box, so it isn't left on nothing (Q3).
+- **BL12.** A status filter beside the search box offers All, Unpaid, Overdue and Paid, each with its count, and works together with search, as the Contacts filter does (T6). Unpaid shows every bill not yet paid, overdue ones included, so it lists what the dashboard's We owe suppliers adds up (BL21), and Overdue shows the overdue ones alone. So All is Unpaid plus Paid. The choice stays in the address (T4). Marking a bill paid under Unpaid or Overdue, or unpaid under Paid, takes its row out of the table, and focus moves to the table's search box, so it isn't left on nothing (Q3).
 - **BL13.** An organization's Bills panel can open the table showing that supplier's bills only (BL19). The view says whose bills it shows, such as "Bills from Lumen Stack", with a button to show every supplier, and it stays in the address. The filter's counts are then that supplier's, and Add bill fills that supplier in. If the supplier has no bills left, the view says "Bills from one supplier", since only a bill carries its supplier's name here. The table has no supplier filter of its own, as Deals has no stage filter (T10). With no bills at all, the table invites the first one (T7). A search or filter with no matches says so and offers to clear the search, which clears the status filter and the supplier view too.
 
 ## Adding and editing
@@ -59,20 +59,20 @@ Part of the [spec](../spec.md), which has the summary, the terms, the quality ru
 
 ## The dashboard's Money section
 
-- **BL20.** Bills adds a part to the dashboard's Money section ([H10](dashboard.md#dashboard)), below the dashboard's own screen. The dashboard draws the section and its heading. The bills' part comes under [Cash flow](cash-flow.md), and the invoices' under the bills'. The bills' part shows what we owe, how much of that is overdue and how much falls due in the next 30 days, a timeline of the bills due in those 30 days, and spending by category for each of the last 12 months. Its figures come in one reply from the bills area's own route, worked out with the backend's today, and the section reads them again when the day changes, as the dashboard does. If they can't be read, the bills' part says so and offers Try again (N6), and the dashboard's own part and the other parts of Money are unaffected.
-- **BL21.** Three figures head the section, each with its money in dollars and cents and each linking to the Bills table.
+- **BL20.** Bills adds the suppliers' side of the dashboard's Money section ([H10](dashboard.md#dashboard)), at the right, beside the customers' side that invoices adds, and under [Cash flow](cash-flow.md). The dashboard draws the section and its heading. The side has two panels. We owe suppliers has what we owe, how much of that is overdue and how much falls due in the next 30 days, over a timeline of the bills due in those 30 days. Spending by category has the last 12 months. Its figures come in one reply from the bills area's own route, worked out with the backend's today, and the side reads them again when the day changes, as the dashboard does. If they can't be read, this side says so and offers Try again (N6), and the dashboard's own part and the other parts of Money are unaffected.
+- **BL21.** We owe suppliers has three figures, each with its money in dollars and cents and its number of bills, and each linking to the Bills table.
 
-| Figure | Beside it | Links to Bills showing |
+| Figure | How it reads | Links to Bills showing |
 |---|---|---|
-| What we owe: the totals of every unpaid bill, overdue ones included | The number of unpaid bills, such as "9 unpaid bills" | Unpaid |
-| Overdue: the totals of the overdue bills | Their number, such as "3 bills overdue" | Overdue |
-| Due in the next 30 days: the totals of the unpaid bills due today or in the 30 days after | Their number, such as "5 bills due" | Unpaid |
+| What we owe: the totals of every unpaid bill, overdue ones included | The panel's headline figure, with "9 unpaid bills" at the right | Unpaid |
+| Overdue: the totals of the overdue bills | "$2,310.00 overdue on 3 bills" | Overdue |
+| Due in the next 30 days: the totals of the unpaid bills due today or in the 30 days after | "$9,870.00 on 5 bills", beside the timeline's heading | Unpaid |
 
-An overdue bill counts in What we owe and in Overdue. A bill due more than 30 days from today counts in What we owe alone. So What we owe can be more than the other two together.
+An overdue bill counts in what we owe and in what's overdue. A bill due more than 30 days from today counts in what we owe alone. So what we owe can be more than the other two together.
 
-- **BL22.** **Bills due in the next 30 days** is a timeline with a column for each day, from today to 30 days on. Each unpaid bill due on one of those days is a block in that day's column, as tall as its total on the money axis, and bills due the same day stack. Each block is a link to its bill, reached by keyboard in due date order. Its tooltip, and its name for screen readers, give the supplier, the bill number, the total and the due date. A bill too small to show at its true height keeps a smallest one, so it can still be seen and clicked, as a small stage keeps a width on the pipeline band (H3). Overdue bills aren't on the timeline, because their days have passed, and the Overdue figure covers them.
-- **BL23.** **Spending by category** is a bar chart with a bar for each of the last 12 months, the current one included and marked "so far", as in H4. Each bar is stacked by category, in the categories' colors and in the order of the list (BL6), with Software at the bottom. A bill counts in the month of its bill date, at its total with tax, whether it's paid or not, so marking a bill paid or unpaid doesn't move it. A month with no bills shows as zero, and a bill dated before the 12 months, or in a month after this one, isn't on the chart. There's no date filter. A legend names the six categories beside their colors, and a bar's tooltip gives the month's total and each category's part of it.
-- **BL24.** The section follows H8: each figure, the timeline and the chart has a designed empty state, and nothing divides by zero. With no unpaid bills, the figures read $0.00 beside "No unpaid bills", "None overdue" and "None due". With nothing due in the 30 days, the timeline says "No bills due in the next 30 days." With no bills in the 12 months, the chart says "Spending will show here once you've added a bill."
+- **BL22.** **Due in the next 30 days** is a timeline of bills with a column for each day, from today to 30 days on. Each unpaid bill due on one of those days is a block in that day's column, as tall as its total on the money axis, and bills due the same day stack. Each block is a link to its bill, reached by keyboard in due date order. Its tooltip, and its name for screen readers, give the supplier, the bill number, the total and the due date. A bill too small to show at its true height keeps a smallest one, so it can still be seen and clicked, as a small stage keeps a width on the pipeline band (H3). Overdue bills aren't on the timeline, because their days have passed, and the overdue figure covers them.
+- **BL23.** **Spending by category** is a bar chart with a bar for each of the last 12 months, the current one included and marked "so far", as in H4. Each bar is stacked by category, in the categories' colors and in the order of the list (BL6), with Software at the bottom. A bill counts in the month of its bill date, at its total with tax, whether it's paid or not, so marking a bill paid or unpaid doesn't move it. A month with no bills shows as zero, and a bill dated before the 12 months, or in a month after this one, isn't on the chart. There's no date filter. Above the bars sits this month's spending, with last month's beside it rather than a percentage change (H2). A legend names the six categories beside their colors, and a bar's tooltip gives the month's total and each category's part of it.
+- **BL24.** The side follows H8: each figure, the timeline and the chart has a designed empty state, and nothing divides by zero. With no unpaid bills, what we owe reads $0.00 with "No unpaid bills" at the right, and no overdue line. With unpaid bills and none late, the overdue line reads "None overdue". With nothing due in the 30 days, "No bills due in the next 30 days." takes the place of the timeline, its heading and its figure. With no bills in the 12 months, the chart says "Spending will show here once you've added a bill."
 
 The sample bills, and the supplier organizations added for them, are in [M3](running.md#sample-data).
 
@@ -104,26 +104,7 @@ A side panel like the page's own Contacts and Deals panels, headed Bills, with A
 
 ### Money section
 
-The section starts below the dashboard's own screen ([Dashboard](dashboard.md#dashboard-1)), so the page scrolls to it, and keeps the dashboard's 20px at each side and its 12px gaps. The bills' part comes under Cash flow, and at 1440 by 900 it fits in the window with the invoices' part under it once scrolled to.
-
-```
-+-------------------------------------------------------------------------------------------------------------+
-| What we owe             Overdue                 Due in the next 30 days                                     |
-| $18,420.55              $2,310.00               $9,870.00                                                   |
-| 9 unpaid bills          3 bills overdue         5 bills due                                                 |
-+-------------------------------------------------------------------------------------------------------------+
-+-----------------------------------------------+ +-----------------------------------------------------------+
-| Bills due in the next 30 days                 | | Spending by category                                      |
-|                                           $4k | | Software  Contractors  Travel  Office  Marketing  Other   |
-|           []                                  | |                                                      $30k |
-|   []      []              []         []       | |  12 bars, each stacked by category                 so far |
-| Today    Nov 7    Nov 14    Nov 21    Nov 28  | |  Nov  Dec  Jan  Feb  Mar  Apr  May  Jun  Jul  Aug  Sep Oct|
-+-----------------------------------------------+ +-----------------------------------------------------------+
-```
-
-The heading, Money, is the dashboard's, set as a page title. Cash flow comes between it and the bills' part, and the invoices' panels come below ([Money section](dashboard.md#money-section)). First, one panel holds the three figures in a row, each laid out like the dashboard's Open pipeline figure: its label, its money in JetBrains Mono at the headline figure size, and its count in muted ink. Each is a link (BL21).
-
-Below, two panels sit side by side, each 320px tall, the timeline taking about 45% of the width and the spending chart about 55%. Each has its name as a section heading. Both charts follow [Charts](visual-design.md#charts): one money axis, inside the panel at the right, faint horizontal grid lines, text in ink, and a tooltip on the raised surface.
+The suppliers' side of the dashboard's Money section: the two panels at the right of [its screen](dashboard.md#money-section), which sets the layout, the panels' size and the figures they lead with. Its two charts follow [Charts](visual-design.md#charts): one money axis, inside the panel at the right, faint horizontal grid lines, text in ink, and a tooltip on the raised surface.
 
 - **Timeline:** the blocks are in ink, as the deals-won bars are, 2px apart where they stack, with softly rounded corners. The money axis tops out at a round figure at or above the fullest day's total, and the 44px at the right are kept for its figures, so no block runs under one. Marks along the bottom name every seventh day, the first reading Today and the rest a date such as Nov 7. A block in focus has the usual focus ring.
-- **Spending:** thin bars with 2px between a bar's segments in the panel color and 4px rounded tops. The current month is labeled "so far" with its total, at the top right, above the bars, where no bar can cross it, and no other bar has a label. The legend sits under the panel's heading, each category as its dot and its name in ink. Like the charts by month above it, the chart has a table of the same figures for screen readers.
+- **Spending:** thin bars with 2px between a bar's segments in the panel color and 4px rounded tops. The current month's bar is labeled "so far", just above it, and no other bar has a label. The legend sits under this month's total, each category as its dot and its name in ink. Like the charts by month above it, the chart has a table of the same figures for screen readers.

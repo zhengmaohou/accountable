@@ -131,10 +131,10 @@ describe("the spending chart", () => {
     expect(office.height / (bar(0)[0].height + 2)).toBeCloseTo(385000 / 136094, 1);
   });
 
-  it("labels every month along the bottom, and this month as so far with its total", () => {
+  it("labels every month along the bottom, and this month's bar as so far", () => {
     render(<SpendingChart months={MONTHS} />);
     for (const label of LABELS) expect(within(chart()).getByText(label)).toBeTruthy();
-    expect(within(chart()).getByText("$3,995.78 so far")).toBeTruthy();
+    expect(within(chart()).getByText("so far")).toBeTruthy();
     expect(within(chart()).getAllByText(/so far$/)).toHaveLength(1);
   });
 

@@ -1080,6 +1080,24 @@ After the merge with `main`, a full check failed one frontend test, with the com
 
 `npm run check` passes with the fix: 7,281 tests in 10m 02s, with nothing else running on the computer, of which 5,017 backend, 1,913 frontend, 333 end-to-end and 18 speed. The new test wasn't among the seven unit tests that took a second or more: five of the four known kinds in `testing.md`, and two older tests in `crm/forms/` that this change doesn't touch, "the organization form stays open with what was typed if the save fails, and says so" at 1.2s and "adding a deal saves what's shown" at 1.0s. This section was written after that check, and nothing else has changed since it.
 
+## Money: one section
+
+Bills and Invoices had each added its own part of the dashboard's Money section, one above the other, with three different splits of the width, two kinds of heading for the same kind of figure, and two charts by month with different axes. On the branch `money` it's one section: what customers owe us on the left, what we owe suppliers on the right, in four panels of one size. The request came without an intent or a plan, so there's no folder for it in `docs/changes/`.
+
+- **Two sides built alike.** The top panels say what's owed, how much is overdue, how many are unpaid, and when: how late customers' money is, and the bills due in the next 30 days. The bottom ones say what has moved: this month's total with last month's beside it, over 12 bars. The screen is in one place now, [dashboard.md](specs/dashboard.md#money-section), and `bills.md` and `invoices.md` keep what each side counts and its own charts.
+- **No figure is lost,** and two are new on screen, both from replies the backend already sent: the number of unpaid invoices and last month's spending. The backend's code didn't change.
+- **The band is now five columns.** The band of how late the money is was 76px tall in a panel that now matches its neighbor's 340px. As columns, the amounts compare by height, their words are in ink under them and no longer white on Cerulean and Raspberry, and a long amount can't wrap the row.
+- **Shared code:** `components/MoneyPanels.tsx` holds the panels and `components/charts/MonthlyBars.tsx` the months and the money axis, because the two areas can't import each other. The dashboard puts parts of one section side by side in the order `App.tsx` lists them, so swapping the sides is that one line and its tests. `LoadFailed` can sit in a column that keeps the page's margins.
+
+Seen in Chrome on a temporary database, with a throwaway script, in light and dark at 1440 by 900 and 1280 by 720: the section is 766px tall at each, where the window has 832px under the top bar at 1440 by 900, with nothing scrolling sideways and no console errors. Also seen, in light at 1440 by 900 with the replies changed on the way: nothing owed and nothing spent, the suppliers' figures failing to load, and failing to refresh. The app was stopped by its own process ID after. The ui-check agent wasn't run.
+
+For the owner to know:
+
+- **The two bottom charts each set their own money axis.** With the sample data both top out at $50k. With other figures they can differ, and then equal heights aren't equal money. One axis for both would need one reply for both areas.
+- **The cash flow change** in the `cash-flow` worktree plans a chart at the top of this section, across both sides. The section's grid has a place for two columns, so that change will need to give a part the full width.
+
+`npm run check` passes: 7,287 tests in 47m 01s, of which 5,017 backend, 1,916 frontend, 336 end-to-end and 18 speed. Most of that was waiting for other worktrees' runs. At the limits, the Money section's data arrives in 21ms from bills and 10ms from invoices. Nine unit tests took a second or more with another run sharing the computer, and none is in a file this change touches. This paragraph and one correction to the count of new figures above were written after that check, and nothing else has changed since it.
+
 ## Cash flow: design
 
 On the `cash-flow` branch, `docs/spec.md` and the area files now describe Accountable with the cash flow chart in it, as it will be once the branch merges. The intent and its agreed decisions are in `docs/changes/cash-flow/intent.md`. One area file is new: `docs/specs/cash-flow.md`, with CF1 to CF18. The opening balance is B22 in `settings.md`. The build's plan is `docs/changes/cash-flow/plan.md`. No code has changed yet. Of what's below, only the sample data has been tried, with a throwaway script.
@@ -1105,6 +1123,24 @@ For the build:
 - **Tests that will need to follow:** `e2e/dashboard.spec.ts` checks that all of Money fits in one window, which it no longer will, `test_layout.py` holds the import rules, and `test_sample_data.py` lists the sample company.
 - **The Company settings page:** the Cash panel should fit beside the right column at 1280 by 720. Measure it.
 - **This file:** the SQL under Clear the sample data needs the two new columns set back to their defaults.
+
+## Cash flow: merged with main
+
+`main`, with the Money section redrawn as one section, was merged into `cash-flow` on 2026-12-31. Git stopped on 11 files, all of them docs or the ui-check guide. This branch had changed no code, so the code is `main`'s, unaltered: `git diff MERGE_HEAD` over `frontend`, `e2e`, `backend`, `shared` and `scripts` shows nothing. Cash flow still isn't built. What the merge settled:
+
+- **The Money section's order:** this branch had Cash flow, then the bills' part, then the invoices', one above the other. `main` has the invoices' and the bills' side by side. The spec now has Cash flow first, across the full width, and `main`'s two sides under it, customers at the left and suppliers at the right. H10 and the screen in `dashboard.md` say so, and BL20, IN29, CF1, `architecture.md`, `frontend.md`, `testing.md` and `docs/spec.md` agree.
+- **What fits in a window:** `main` said all of Money fits at 1440 by 900. With Cash flow above, it doesn't, so the spec says the heading and Cash flow fit together, and the four panels under them fit together. By adding up the spec's sizes, those four are 692px tall, where the window has 832px under the top bar. Nobody has measured them with Cash flow in place.
+- **The bills' and invoices' panels** are as `main` describes them, with its names, five columns in place of the band, and words. This branch had only moved the old ones.
+- **One line git didn't stop on:** `cash-flow.md` had its two figures laid out like the bills' three, which `main` no longer has in a row. It names the dashboard's Open pipeline figure instead, which is what those three followed.
+
+For the build, on top of what `docs/changes/cash-flow/plan.md` lists, which the merge left as it was:
+
+- **A part at full width:** the dashboard puts every part of a section in one row of equal columns, so with Cash flow added as it is, Money would have three narrow columns, as the plan's second risk expected. `crm/pages/Dashboard.tsx` needs a way for a part to take a row of its own, with a test in `Dashboard.test.tsx`. Neither file is on the plan's list.
+- **`sample-story`,** which the plan also wants merged before Phase 4, isn't in `main` yet.
+
+`npm run check` passes on the merged files: 7,287 tests in 19m 29s, with another worktree's run sharing the computer, of which 5,017 backend, 1,916 frontend, 336 end-to-end and 18 speed. Those are the counts `main` had, because this branch adds no tests yet. This paragraph and the next were written after that check, and nothing else has changed since it.
+
+**A harness test that failed once, cause not found.** The `npm run check:quick` after that check failed one test of 6,933: `scripts/test-runs.test.mjs`, "gives the turns in the order the runs started waiting, whatever their slots". The merge changes nothing in `scripts/`. The output that was kept had the test's name but not its error. The file then passed 39 times of 39 on its own, 24 of them six at a time and 12 with all 22 cores kept busy, and the next `npm run check:quick` passed all 6,933 in 5m 41s. Nothing was changed for it. If it fails again, keep the whole output, because the error is what's missing.
 
 ## Running Accountable
 

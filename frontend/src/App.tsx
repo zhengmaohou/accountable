@@ -81,15 +81,15 @@ function OrganizationBillsPanel({ record }: { record: OrganizationDetail }) {
 // What later areas add to the CRM's pages, such as a deal's quotes, an organization's bills
 // or a section of the dashboard. Quotes add a panel to each record page (QT32, QT33), and so do
 // invoices, after them (IN27, IN28). Bills add one to an organization's, straight after the page's
-// own (BL19). Bills and invoices each add a part of the dashboard's Money section (BL20, IN29): the
-// dashboard puts parts that share a name under its one heading, in this order (H10).
+// own (BL19). Invoices and bills each add a side of the dashboard's Money section (IN29, BL20): the
+// dashboard puts parts that share a name side by side under its one heading, in this order (H10).
 const DEAL_PANELS: RecordPanel<DealDetail>[] = [{ name: "quotes", Panel: DealQuotes }, dealInvoices];
 const ORGANIZATION_PANELS: RecordPanel<OrganizationDetail>[] = [
   { name: "Bills", Panel: OrganizationBillsPanel },
   { name: "quotes", Panel: OrganizationQuotes },
   organizationInvoices,
 ];
-const DASHBOARD_SECTIONS: DashboardSection[] = [{ name: "Money", Section: MoneySection }, invoicesMoney];
+const DASHBOARD_SECTIONS: DashboardSection[] = [invoicesMoney, { name: "Money", Section: MoneySection }];
 
 function AppShell() {
   useMeta(); // Fetched early, because it never changes and forms need it straight away.
