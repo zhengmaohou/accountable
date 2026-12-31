@@ -157,7 +157,9 @@ test("npm run seed with the app running brings back the sample data and keeps th
   await expect(money.getByRole("link", { name: /^Due in the next 30 days/ })).toContainText(/\d+ bills due$/);
   const due = await money.getByRole("region", { name: "Bills due in the next 30 days" }).getByRole("link").count();
   expect(due).toBeGreaterThanOrEqual(5);
-  const spent = await money.getByRole("table").locator("tbody tr td:last-child").allTextContents();
+  // The spending chart's own figures: the invoices' part of Money has a table of payments too.
+  const spending = money.getByRole("region", { name: "Spending by category" });
+  const spent = await spending.getByRole("table").locator("tbody tr td:last-child").allTextContents();
   expect(spent).toHaveLength(12);
   expect(spent).not.toContain("$0.00");
 

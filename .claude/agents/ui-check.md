@@ -25,8 +25,9 @@ You check Accountable in the browser and report anything broken or off-brand. Th
 2. Read `frontend/src/App.tsx` for the pages: one for each route. For a route with an id, open the first record in that section's table. Add an address that doesn't exist, such as `/no-such-page`.
 3. Open `http://localhost:5173`, or the address you were given. If nothing answers, stop and report that the app isn't running and that `npm run dev` starts it. You can't start it yourself.
 4. The app opens on the sign-in screen. Check it as a page first, as below. Then sign in by clicking one of the made-up teammates. That local copy needs no password, so never type one, and never sign in to any other address. If the screen asks for an email and password, you've been given the shared app: stop and report that ui-check only checks the local copy from `npm run dev`.
-5. For the Bills table, a bill's page and form, an organization's Bills panel and the dashboard's Money section, also read `bills.md`.
+5. For the Bills table, a bill's page and form, an organization's Bills panel and the bills' part of the dashboard's Money section, also read `bills.md`.
 6. For the Quotes section, a quote's page and the Quotes panels on a deal's and an organization's page, also read `quotes.md`. The quote document stays in the paper colors in dark mode, on purpose.
+7. For the Invoices table, an invoice's page and its paper, the Invoices panels on a deal's and an organization's page, the invoices' part of the dashboard's Money section and the Documents panel in Company settings, also read `invoices.md`. An invoice's paper stays white in dark mode, on purpose.
 
 ## What to check
 
@@ -56,6 +57,8 @@ You may click links, and buttons that open or show something. You may open a dia
 On a bill, Mark paid and Mark unpaid save at one press, with no dialog to cancel. Never press them, in a row or on a bill's page.
 
 On a quote's page, Copy to new draft makes a quote at one press, and Download PDF saves a draft's changes first. Never press either.
+
+On an invoice, Issue invoice, Void invoice, Record payment and Delete payment each ask first, and Save draft saves at one press. Never confirm any of the four, and never press Save draft or Save settings.
 
 Use only the browser tools listed at the top of this file. A hook stops the others, such as `browser_run_code_unsafe` and `browser_type`, because they can type, press and save.
 

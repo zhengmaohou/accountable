@@ -1,12 +1,23 @@
-"""The company settings' request and reply models, their checks, and the messages for their fields (B4 to B7)."""
+"""The company settings' request and reply models, their checks, the accent color's contrast
+against white (B19), and the messages for their fields (B4 to B7, B18 to B20)."""
 
 import re
 from decimal import Decimal
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
-from pydantic import MISSING, AfterValidator, BaseModel, BeforeValidator, Field, StrictInt, WithJsonSchema
+from pydantic import (
+    MISSING,
+    AfterValidator,
+    BaseModel,
+    BeforeValidator,
+    Field,
+    PlainValidator,
+    StrictInt,
+    WithJsonSchema,
+)
 
 from accountable import api
+from accountable.company import logo
 from accountable.users import Person
 
 COMPANY_NAME_MESSAGE = "Enter the company name"
@@ -17,6 +28,9 @@ QUOTE_PREFIX_BLANK_MESSAGE = "Enter a prefix, such as QT-"
 INVOICE_PREFIX_BLANK_MESSAGE = "Enter a prefix, such as INV-"
 PREFIX_CHARACTERS_MESSAGE = "Use up to 10 letters, digits and hyphens"
 CLASH_MESSAGE = "Clashes with the quote prefix. Neither can start with the other, ignoring capitals"
+DESIGN_MESSAGE = "Choose a design"
+ACCENT_COLOR_MESSAGE = "Enter a color such as #3B4CCA"
+TOO_LIGHT_MESSAGE = "Choose a darker color. This one would be hard to read on white"
 
 # For a value of the wrong kind, such as a prefix sent as null or the payment terms as text.
 FIELD_MESSAGES = {
@@ -25,6 +39,9 @@ FIELD_MESSAGES = {
     "payment_terms_days": PAYMENT_TERMS_MESSAGE,
     "quote_prefix": QUOTE_PREFIX_BLANK_MESSAGE,
     "invoice_prefix": INVOICE_PREFIX_BLANK_MESSAGE,
+    "design": DESIGN_MESSAGE,
+    "accent_color": ACCENT_COLOR_MESSAGE,
+    "logo": logo.NOT_A_PICTURE,
 }
 
 MAX_RATE = 100
@@ -34,6 +51,10 @@ PER_PERCENT = 10**DECIMAL_PLACES
 # digits, as the page allows, though Python's \d and Decimal take any script's.
 RATE_DIGITS = re.compile(r"(?=\.?[0-9])([0-9]*)(?:\.([0-9]*))?")
 PREFIX = re.compile(r"[A-Za-z0-9-]{1,10}")
+# Nothing but # and six hex digits, so nothing else can ride in on it to a page's styles or a PDF (B19).
+ACCENT_COLOR = re.compile(r"#[0-9A-Fa-f]{6}")
+# The usual minimum for small text. The designs set text in the accent color on white, and white text on it.
+MIN_CONTRAST = 4.5
 
 
 def _company_name(value: str) -> str:
@@ -116,6 +137,31 @@ def prefixes_clash(quote: str, invoice: str) -> bool:
     return quote.startswith(invoice) or invoice.startswith(quote)
 
 
+def _light(channel: int) -> float:
+    """How much light one of a color's three channels gives, as the Web Content Accessibility Guidelines work it out."""
+    share = channel / 255
+    return share / 12.92 if share <= 0.03928 else ((share + 0.055) / 1.055) ** 2.4
+
+
+def contrast_on_white(color: str) -> float:
+    """A color's contrast against white, from 1 for white itself to 21 for black. The color is # and six hex digits.
+
+    The frontend's company/settings.ts does the same sum, and both run the cases in shared/settings-cases.json.
+    """
+    red, green, blue = (int(color[start : start + 2], 16) for start in (1, 3, 5))
+    luminance = 0.2126 * _light(red) + 0.7152 * _light(green) + 0.0722 * _light(blue)
+    return 1.05 / (luminance + 0.05)
+
+
+def _accent_color(value: str) -> str:
+    value = value.strip()
+    if not ACCENT_COLOR.fullmatch(value):
+        raise ValueError(ACCENT_COLOR_MESSAGE)
+    if contrast_on_white(value) < MIN_CONTRAST:
+        raise ValueError(TOO_LIGHT_MESSAGE)
+    return value.upper()
+
+
 CompanyName = Annotated[str, AfterValidator(_company_name)]
 TaxRate = Annotated[
     int,
@@ -125,6 +171,23 @@ TaxRate = Annotated[
 PaymentTerms = Annotated[StrictInt, Field(ge=0, le=365)]
 QuotePrefix = Annotated[str, AfterValidator(_prefix(QUOTE_PREFIX_BLANK_MESSAGE))]
 InvoicePrefix = Annotated[str, AfterValidator(_prefix(INVOICE_PREFIX_BLANK_MESSAGE))]
+Design = Literal["classic", "modern", "minimal"]
+
+
+def _uploaded_logo(value: Any) -> logo.Logo:
+    """The file from its base64 text, checked as it's read, before anything is written (B20)."""
+    # Anything that isn't text holds no picture, so it gets the same message as blank text.
+    return logo.read(value if isinstance(value, str) else "")
+
+
+AccentColor = Annotated[str, AfterValidator(_accent_color)]
+UploadedLogo = Annotated[logo.Logo, PlainValidator(_uploaded_logo), WithJsonSchema({"type": "string"})]
+
+
+class LogoUpload(api.Request):
+    """A logo to save, as the page sends it inside the settings' JSON."""
+
+    data: UploadedLogo
 
 
 class SettingsUpdate(api.Request):
@@ -139,6 +202,17 @@ class SettingsUpdate(api.Request):
     payment_terms_days: PaymentTerms | MISSING = MISSING
     quote_prefix: QuotePrefix | MISSING = MISSING
     invoice_prefix: InvoicePrefix | MISSING = MISSING
+    design: Design | MISSING = MISSING
+    accent_color: AccentColor | MISSING = MISSING
+    # A logo to set, or null to remove the one there is.
+    logo: LogoUpload | None | MISSING = MISSING
+
+
+class LogoInfo(BaseModel):
+    """Which logo is saved, never its bytes: what kind of picture it is, and a fingerprint that changes when it does."""
+
+    type: str
+    fingerprint: str
 
 
 class CompanySettings(BaseModel):
@@ -153,5 +227,8 @@ class CompanySettings(BaseModel):
     payment_terms_days: int
     quote_prefix: str
     invoice_prefix: str
+    design: str
+    accent_color: str
+    logo: LogoInfo | None
     updated_at: api.UtcTime
     updated_by: Person | None

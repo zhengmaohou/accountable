@@ -13,7 +13,8 @@ type Props = {
 
 /**
  * Asks first, before something that can't be undone but isn't a delete, such as marking a
- * quote as sent. ConfirmDelete is worded and colored for deletes.
+ * quote as sent or issuing an invoice. ConfirmDelete is worded and colored for deletes. This
+ * one's button is a main button.
  */
 export function Confirm({ title, message, confirmLabel, pending, onConfirm, onClose }: Props) {
   const working = useRef(false);

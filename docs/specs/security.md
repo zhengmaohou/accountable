@@ -38,7 +38,18 @@ Part of the [spec](../spec.md), which has the summary, the terms, the quality ru
 
 ### Requests
 
-- The API accepts only JSON request bodies. A POST or PATCH that doesn't say it's JSON gets a 415, even one with no body, so the frontend says so on every one ([Frontend](frontend.md)).
+- The API accepts only JSON request bodies. A POST or PATCH that doesn't say it's JSON gets a 415, even one with no body, so the frontend says so on every one ([Frontend](frontend.md)). The logo is no exception: it travels as base64 text inside the settings' JSON, so the app takes no file uploads of any other kind.
 - Website links must be `http` or `https`, so a saved value can't run a script when clicked.
 - A quote's PDF draws everything typed as plain text, never as markup or formatting (QT28), so a description or a name can't change what the PDF shows or does. The PDF is made by the backend from the saved quote, at the request of a signed-in person, and its route needs a token like every other.
 - The backend works out every amount on a quote from its lines and the tax rate, and never takes a subtotal, tax or total from the request (QT11).
+
+### Files and documents
+
+- The company's name, address, email, phone and tax label have no longest length, and every invoice's preview and PDF lays them out. So laying one out costs about what a short one costs, however long it is and whatever it's made of: no more of it is looked at than the lines it may take up on paper could hold, each word and letter is measured once, and nothing is laid out past the last line shown. A teammate can't slow every preview and PDF by saving one very long word.
+- The company's logo is the one file the app takes from a person ([B20](settings.md#documents)). The backend refuses its text past the length 1 MB encodes to before decoding it, then reads the bytes as a picture and keeps them only if they're a PNG or a JPEG of up to 2,000 pixels a side. The file's name and the type the browser gives it decide nothing. So a script, a page or an SVG renamed to end in `.png` is refused, and a small file that would unpack into a huge picture is refused by its size in pixels before it's unpacked.
+- A logo that's saved again upright (B20) keeps none of its EXIF data, such as where a photo was taken.
+- The logo is sent back only as what the check found it to be, `image/png` or `image/jpeg`, with `X-Content-Type-Options: nosniff`, to a signed-in person, so a browser never reads it as a page. The preview shows it as a picture, never as markup.
+- The accent color is checked as `#` and six hex digits before it's saved, so nothing else can ride in on it to a page's styles or a PDF (B19).
+- Anything typed into an invoice or the settings reaches the paper as plain text ([IN24](invoices.md#the-paper)). The PDF is drawn with calls that take plain text and never read markup, and the preview puts text on the page as text, never as HTML. So markup typed into a description shows as typed, and can't change the document or run in the browser.
+- An invoice's PDF is sent as a file to save, `Content-Disposition: attachment`, named by the invoice's number, which holds only the prefix's letters, digits and hyphens and the count's digits (B4), so the name can't carry a path.
+- The backend works out every amount, total and balance from the lines and the payments it keeps, and ignores any a request sends ([IN9](invoices.md#a-draft)). What can be done to an invoice is decided by its status as the database has it, inside the save, so a request can't change an issued invoice, pay more than is owed or take a number twice, whatever the page allows.

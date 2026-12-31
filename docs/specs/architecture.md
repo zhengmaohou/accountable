@@ -50,8 +50,10 @@ lefthook.yml                      the git pre-commit hook
 .claude/agents/                   reviewer.md and ui-check.md, the coding agent's two subagents
 .claude/skills/brand/SKILL.md     the brand skill: fonts, colors and tone
 .mcp.json                         the Playwright MCP server, which ui-check uses
-shared/                           expected-revenue-cases.json, website-cases.json, settings-cases.json and
-                                  totals-cases.json, read by both unit test suites
+shared/                           expected-revenue-cases.json, website-cases.json, settings-cases.json, which holds
+                                  the accent colors' cases too, and totals-cases.json, read by both unit test suites,
+                                  and paper-cases.json, a page with one item of each kind, which the PDF's tests and
+                                  the preview's both draw
 scripts/
   setup.mjs                       shared setup, used by the scripts below that start things, Node built-ins only. It also
                                   gives the local commands an environment without the Supabase settings (C9)
@@ -101,8 +103,9 @@ backend/accountable/
   cli.py                          seed and empty commands, for the local copy only, across every area: each area's
                                   sample data in order, its records counted, and every table but the people's and
                                   the settings' wiped, in the order their foreign keys allow
-  migrations/                     Alembic, with batch mode on. 0006 adds number_counters, 0007 bills, and 0008 quotes
-                                  and quote_lines
+  migrations/                     Alembic, with batch mode on. 0006 adds number_counters, 0007 bills, 0008 quotes
+                                  and quote_lines, and 0009 the invoices' three tables and the settings' design,
+                                  accent color and logo
   crm/
     tables.py                     SQLAlchemy Core tables, and RECORDS, the ones seed and empty count
     schemas.py                    the CRM's Pydantic request and reply models, and the messages for its fields
@@ -119,12 +122,16 @@ backend/accountable/
     sample_data.py                the sample products, dated from a given day
   company/                        the company settings (B1), the one area every other can import
     tables.py                     the company_settings and number_counters tables
-    schemas.py                    the settings' request and reply models, their checks, and the messages for their fields
-    router.py                     GET and PATCH /settings, and their queries
-    documents.py                  for quotes and invoices: the settings as saved, and the next number (B15)
+    schemas.py                    the settings' request and reply models, their checks, the accent color's contrast
+                                  against white (B19), and the messages for their fields
+    router.py                     GET and PATCH /settings and GET /settings/logo, and their queries
+    logo.py                       the checks on an uploaded logo: its size, and that it really is a PNG or a JPEG (B20)
+    documents.py                  for quotes and invoices: the settings as saved without the logo's bytes, the logo,
+                                  and the next number (B15)
     tax.py                        for quotes and invoices: a line's amount, the subtotal, the tax and the total, and
                                   the quantity's type and limits (B16, B17)
-    sample_data.py                the sample company (B12)
+    sample_data.py                the sample company, with its design and accent color (B12)
+    sample_logo.png               the sample company's made-up logo
   bills/                          the bills the business receives (BL1 to BL24), the first area built on the CRM. Of
                                   another area's, it imports only crm/tables.py
     tables.py                     the bills table, the key that keeps one supplier's bill numbers apart, the six
@@ -143,6 +150,24 @@ backend/accountable/
     fonts/                        Instrument Sans and JetBrains Mono as static TTF files, with their OFL licences, for
                                   the PDF
     sample_data.py                the sample quotes, built from the sample products and deals, dated from a given day
+  invoices/                       invoices and payments (IN1 to IN37), which build on the CRM's deals, the price
+                                  list and the company settings
+    tables.py                     the invoices, invoice_lines and invoice_payments tables, RECORDS, and the hold on a deal
+    schemas.py                    its request and reply models, and the messages for its fields
+    rules.py                      what can happen to an invoice: saving a draft, issuing, payments and voiding, and
+                                  what it shows as (IN2)
+    router.py                     the invoice routes
+    queries.py                    what the routes read: an invoice with its lines and payments, the list, the Money
+                                  section's figures, and what goes on an invoice's paper. The one place that chooses
+                                  between the settings as they are, for a draft, and what an issued invoice kept (IN13)
+    layout.py                     the paper: an invoice laid out in each of the three designs, as pages of text, fills,
+                                  rules, the logo's box and the status mark (IN19 to IN22, IN24)
+    pdf.py                        draws a layout as a PDF, and nothing else (IN23)
+    fonts.py                      registers the font files once, and measures a piece of text in one of them
+    fonts/                        Instrument Sans, Instrument Serif and JetBrains Mono as TrueType files, with their
+                                  licenses, for measuring text and for the PDF to carry
+    sample_data.py                the sample invoices and payments (IN35 to IN37), and the made-up invoice the
+                                  Company settings page previews (IN33)
 backend/tests/
 frontend/index.html               the page, with a short script that applies the saved theme before anything draws
 frontend/src/
@@ -154,7 +179,9 @@ frontend/src/
                                   changed a record and the hooks that save and delete one, saveErrors.ts, which shows a
                                   save's errors beside its fields, useCloseIfUnreadable.ts, and notify.ts, which
                                   shows messages and keeps each to its session
-  components/                     Shell, SignIn, UserMenu, DataTable, RecordPicker, ConfirmDelete, Confirm, LoadFailed, Chip and
+  components/                     Shell, SignIn, UserMenu, DataTable, RecordPicker, ConfirmDelete, Confirm, which asks
+                                  before a step that isn't a delete, such as sending a quote or issuing an invoice,
+                                  LoadFailed, Chip and
                                   others, RecordLayout: a record page's header, panels, the panels other areas add and
                                   who added and changed it, MoneyInput: a box for dollars and cents with its $, and
                                   Search: the top bar's search box, which knows nothing about any area's records
@@ -170,8 +197,10 @@ frontend/src/
     queries.ts, ProductForm.tsx, searchGroups.tsx
     pages/                        Products and Product
   company/
-    SettingsPage.tsx              the Company settings page and its form
-    settings.ts                   the settings' type, reading and saving them, and the form's checks
+    SettingsPage.tsx              the Company settings page and its form, with the Documents panel and the preview
+                                  App.tsx hands it
+    settings.ts                   the settings' type, reading and saving them and the logo, the form's checks, and
+                                  the accent color's contrast against white
     tax.ts                        the sums on quotes and invoices, as tax.py does them, and reading a quantity
   bills/                          the bills area, which imports only crm/queries.ts of another area's files
     queries.ts                    a bill's type, reading, saving and marking bills, and the Money section's reply
@@ -180,7 +209,7 @@ frontend/src/
     BillForm.tsx, DeleteBill.tsx  the form and the delete dialog
     BillMarks.tsx                 the status chip, a category's dot and name, and Mark paid and Mark unpaid
     OrganizationBills.tsx         the Bills panel on an organization's page (BL19)
-    MoneySection.tsx              the dashboard's Money section (BL20)
+    MoneySection.tsx              the bills' part of the dashboard's Money section (BL20)
     charts/                       DueTimeline and SpendingChart
     pages/                        Bills and Bill
   quotes/                         quotes, which imports only crm/queries.ts, crm/deals.ts, products/queries.ts and
@@ -192,6 +221,20 @@ frontend/src/
     QuoteForm.tsx                 a draft's form and its lines
     panels.tsx                    the Quotes panels on a deal's and an organization's page
     pages/                        Quotes and Quote
+  invoices/                       invoices and payments, which import crm/ and products/ only for their types and reads
+    queries.ts                    the invoices' types, reads and saves
+    StatusChip.tsx                the chip for what an invoice shows as
+    InvoiceForm.tsx               a draft's form: the deal, Bill to, the lines and their sums
+    draft.ts                      the form's values and checks, its sums as typed, and what a save and a preview send
+    AddLine.tsx                   Add line: a searchable list of the active products with their prices
+    Paper.tsx                     draws the pages the backend lays out, for every preview
+    usePreview.ts                 asks for a preview once the typing pauses, and keeps the last pages meanwhile (IN20)
+    PaymentDialog.tsx             the Record payment dialog
+    panels.tsx                    the Invoices panels on a deal's and an organization's page
+    MoneySection.tsx              the invoices' part of the dashboard's Money section, with its band and its bars
+    SamplePreview.tsx             the sample invoice on the Company settings page
+    pages/                        Invoices and Invoice, the second showing a draft's form or an issued invoice
+    test-utils.tsx                what the invoices' unit tests share: made-up settings, deals, products and invoices
 frontend/dist/                    the built frontend, from npm start and Render, git-ignored
 e2e/
 data/                             the local copy's database and what it needs to sign its own tokens, created on first
@@ -202,11 +245,12 @@ data/                             the local copy's database and what it needs to
 
 Accountable will grow from a sales CRM into a Business OS, including ERP, so the layout leaves room for the next business area and adds nothing else. `backend/tests/test_layout.py` and `frontend/src/layout.test.ts` enforce the rules a test can check.
 
-- **Each business area has a folder of its own, on both sides.** `crm/` holds everything specific to the sales CRM, and `products/` the price list. A later area gets a folder beside them with its own tables, routes and pages. Bills and quotes are the first two, in `bills/` and `quotes/` on both sides, and invoices will follow. What areas share comes from the top level.
+- **Each business area has a folder of its own, on both sides.** `crm/` holds everything specific to the sales CRM, and `products/` the price list. A later area gets a folder beside them with its own tables, routes and pages. Bills, quotes and invoices are the three there are, in `bills/`, `quotes/` and `invoices/` on both sides. What areas share comes from the top level.
 - **Imports between areas go one way.** `crm/`, `products/` and `company/` are the first areas, and import no other area but `company/`, so `crm/` never imports `products/`, and neither ever imports a later area. A later area builds on them, and may import only these of theirs: on the backend, `crm/tables.py` and `products/tables.py`, for foreign keys and reads, and `crm/rules.py`, so a deal changes stage the one way however it's asked for, such as when a quote is accepted; on the frontend, `crm/queries.ts` and `products/queries.ts`, for their types and reads, and `crm/deals.ts`, such as which stages are open. Any area may import `company/`. Later areas never import each other. `bills/` imports `crm/tables.py`, for a bill's supplier, and `crm/queries.ts`, for the list of organizations and an organization's type, and nothing else of another area's, `company/` included. Its sample data adds the supplier organizations its sample bills need to the CRM's `organizations` table, the one place a later area writes to a first area's table, so the CRM's own sample data never names a supplier.
-- **A later area shows its records on the CRM's pages through `App.tsx`,** never by changing the CRM's queries or replies. A deal's quotes come from the quotes area's own route, such as `/api/quotes?deal_id=7`, in a panel the quotes area gives `App.tsx`, which hands it to the deal's page (R7). The dashboard takes sections the same way (H10). So an organization's bills come from `/api/bills?organization_id=7` in the Bills panel, and the Money section from `/api/bills/summary`. What a later area needs of the CRM's that it may not import reaches it through `App.tsx` too: the bill form's supplier picker offers to add an organization (F3) with the CRM's own organization form, which `App.tsx` hands to the Bills pages and panel. Every area's routes start with words of their own after `/api`, which `backend/tests/test_layout.py` checks, so `main.py` can give a field error the right area's messages.
-- **A later area's record can hold a deal or an organization** (D4). The area says which of its columns hold one, as a `Hold`, and `main.py` hands every area's holds to the CRM's delete routes through the app, so the CRM never names the area. A bill's supplier and a quote's deal are the first two holds.
-- **`company/` holds the company settings, on both sides.** It's an area beside `crm/` and `products/`, called `company/` because the backend's `settings.py` already decides which copy runs. It imports only the top level, and never another area. It isn't at the top level because not every area needs it: the CRM and products don't. It's the one area every other can import: later areas that need the company's details, such as quotes and invoices, can import it. `company/documents.py` gives them the settings as saved and each document's next number, and `company/tax.py` and `company/tax.ts` the sums on their lines. The sample company is in `company/sample_data.py`, and the function that fills a new database fills it too.
+- **A later area shows its records on the CRM's pages through `App.tsx`,** never by changing the CRM's queries or replies. A deal's quotes come from the quotes area's own route, such as `/api/quotes?deal_id=7`, in a panel the quotes area gives `App.tsx`, which hands it to the deal's page (R7). The dashboard takes what areas add the same way (H10): each gives the name of a section and its own part of it, and the dashboard puts parts with one name under one heading, so two areas can share a section and still never import each other. So an organization's bills come from `/api/bills?organization_id=7` in the Bills panel, and the Money section's two parts from `/api/bills/summary` and `/api/invoices/money`. The Company settings page takes its sample invoice the same way, because `company/` imports no other area (B21). Invoices uses all three: its panels on a deal's and an organization's page, its part of the Money section, and its preview in the Documents panel. What a later area needs of the CRM's that it may not import reaches it through `App.tsx` too: the bill form's supplier picker offers to add an organization (F3) with the CRM's own organization form, which `App.tsx` hands to the Bills pages and panel. Every area's routes start with words of their own after `/api`, which `backend/tests/test_layout.py` checks, so `main.py` can give a field error the right area's messages.
+- **A later area's record can hold a deal or an organization** (D4). The area says which of its columns hold one, as a `Hold`, and `main.py` hands every area's holds to the CRM's delete routes through the app, so the CRM never names the area. There are three holds: a bill's supplier, a quote's deal and an invoice's deal.
+- **`company/` holds the company settings, on both sides.** It's an area beside `crm/` and `products/`, called `company/` because the backend's `settings.py` already decides which copy runs. It imports only the top level, and never another area. It isn't at the top level because not every area needs it: the CRM and products don't. It's the one area every other can import: later areas that need the company's details, such as quotes and invoices, can import it. `company/documents.py` gives them the settings as saved and each document's next number, and `company/tax.py` and `company/tax.ts` the sums on their lines. The look of the company's documents is a company setting too, so the design, the accent color and the logo are kept, checked and saved in `company/`, where any later area can read them, though only invoices draws with them so far. The sample company is in `company/sample_data.py`, and the function that fills a new database fills it too.
+- **The paper is laid out once, in the backend.** `invoices/layout.py` decides where everything on an invoice goes, and `invoices/pdf.py` and the frontend's `invoices/Paper.tsx` each only draw what it decided. Neither has a design of its own, so there's one copy of each design to keep, and the preview can't differ from the PDF ([IN20](invoices.md#the-paper)).
 - **The top level holds only what every area needs.** Signing in and people are needed by every area, so `auth.py` and `users.py` sit there, and `users.py` holds the made-up teammates that any area's sample records are put down to. `sample.py` gives every area's sample data the same times of day and the same rule for which teammate added and last changed each record. `who.py` gives every area's record tables the same four columns, `created_at`, `updated_at`, `created_by` and `updated_by`, and what saves and replies do with them. `api.py` has the base request model and its checks, the field types such as names, emails, websites, ids, dollars and cents, the longest a line and notes can be, and the errors shown beside a field. Each area keeps the messages for its own fields, and `main.py` hands the error handler the messages of the area whose route a request reached, from the words the route starts with. Two areas can each have a field of one name with different rules: the CRM's activities need a description, and a product's is optional. The top bar's search spans every area, so `search.py` sits at the top level too: it runs the one query and puts the results in order, and each area's own `search.py` says what to look for in its tables. `holds.py` lets any area's records hold a deal or an organization (D4), and `months.py` gives every area's charts by month the same 12 months. An area can import any of these, but they never import an area, so `main.py` passes `db.py` the function that fills a new database, passes `search.py` each area's kinds and puts each area's holds on the app. `main.py` keeps one list of areas, each with its routers, its fields' messages, its search kinds and its holds, so a later area joins with one entry. Only `main.py`, `cli.py` and the migrations name an area's folder.
 - **One database setup.** All tables share one `metadata` and one migration history, and anything specific to SQLite or Postgres stays in `db.py` and the migrations. There's no raw SQL, check constraints included, apart from turning on row-level security in the migrations, which SQLAlchemy can't say.
 - **A router file holds its routes and their queries.** The dashboard's figures and funnel live in its router. `products/`, `company/` and `quotes/` each have one router, so it's `router.py` in their folder, with no folder around it. In `crm/`, a module outside `routers/` exists only because several files use it, as `quotes/document.py` does, which the router and the PDF both use, and each area's `search.py` exists because the top-level `search.py` needs it.
@@ -240,7 +284,8 @@ Versions were checked on 2026-10-31. All of them accept React 19.3, and Tailwind
 | Backend | FastAPI, Uvicorn, SQLAlchemy Core, Alembic, Pydantic |
 | Postgres | psycopg 3, SQLAlchemy's driver for it |
 | Checking tokens | PyJWT, with `cryptography` for Supabase's signing keys |
-| PDFs | fpdf2, which brings fontTools and Pillow |
+| A quote's PDF | fpdf2, which brings fontTools and Pillow |
+| An invoice's PDF, and checking an uploaded logo | ReportLab 5, with Pillow, which it needs for pictures |
 | Frontend tools | `typescript`, `@vitejs/plugin-react`, `@tailwindcss/vite` |
 | Test tools | Vitest, `@vitest/coverage-v8`, `@testing-library/react`, `@testing-library/dom`, `@testing-library/user-event`, `jsdom`, `pytest`, `pytest-cov`, `httpx`, `pypdf`, `@playwright/test` |
 | Code checks | Prettier, ESLint 9 with `typescript-eslint`, `eslint-plugin-react-hooks` and `eslint-plugin-jsx-a11y`, ruff, ty, gitleaks, lefthook for the git hook, GitHub Actions for CI |
@@ -252,4 +297,6 @@ Versions were checked on 2026-10-31. All of them accept React 19.3, and Tailwind
 - **Migrations:** Alembic is here because people have real data in the database, and later features will change the tables. Without migrations, the only way to pick up a new column would be a reset that wipes that data. Migrations run by themselves when the backend starts, on both databases.
 - **Sign-in and Postgres:** these three came with sign-in. `@supabase/supabase-js` is Supabase's own client, and handles signing in, keeping the session and renewing the token, which would otherwise be hand-written against Supabase Auth's API. psycopg is what SQLAlchemy needs to reach Postgres at all. PyJWT checks token signatures against Supabase's public keys, which isn't something to hand-roll.
 - **Fonts in the shared app:** the same Fontsource files are built into `frontend/dist`, so the shared app loads nothing from outside its own address but Supabase.
-- **PDFs:** fpdf2 makes the quotes' PDFs in the backend. It and everything it needs install from wheels with uv, with no system packages, so it runs on Render's native Python runtime, unlike WeasyPrint, which needs Pango from the system. It draws text as plain text unless asked for its HTML or markdown, which the quotes area never uses, so nothing typed is read as markup (QT28). It embeds TrueType fonts, and Fontsource ships the brand fonts as WOFF2 for the browser, so the backend keeps its own static TTF copies in `quotes/fonts/`, from the same Google Fonts families under the same OFL licence. Those copies have no layout tables (GDEF, GPOS and GSUB): fpdf2 places each character by its own glyph and never reads them, yet writing a PDF out went through them while they were there, which was about a third of the time a short quote's PDF took. A test holds that they stay out. Its licence is the LGPL, which asks nothing of an app that's run as a service rather than handed out. `pypdf` is for the tests alone: it reads a PDF's text back, so the backend tests can check what's on it.
+- **A quote's PDF:** fpdf2 makes the quotes' PDFs in the backend. It and everything it needs install from wheels with uv, with no system packages, so it runs on Render's native Python runtime, unlike WeasyPrint, which needs Pango from the system. It draws text as plain text unless asked for its HTML or markdown, which the quotes area never uses, so nothing typed is read as markup (QT28). It embeds TrueType fonts, and Fontsource ships the brand fonts as WOFF2 for the browser, so the backend keeps its own static TTF copies in `quotes/fonts/`, from the same Google Fonts families under the same OFL licence. Those copies have no layout tables (GDEF, GPOS and GSUB): fpdf2 places each character by its own glyph and never reads them, yet writing a PDF out went through them while they were there, which was about a third of the time a short quote's PDF took. A test holds that they stay out. Its licence is the LGPL, which asks nothing of an app that's run as a service rather than handed out. `pypdf` is for the tests alone: it reads a PDF's text back, so the backend tests can check what's on it.
+- **An invoice's PDF:** ReportLab draws an invoice's PDF. Its canvas puts text, fills and pictures at exact places and measures text with the fonts' own figures, which is what drawing the preview and the PDF from one layout needs (IN20). Its drawing calls take plain text and read no markup (IN24). It's long established, BSD-licensed and pure Python, and the one compiled package it needs, Pillow, comes as a ready-made wheel for Render's Linux, so both install with uv and need no system packages: on 2026-12-30 uv resolved `reportlab` 5.2.0 for Linux with `pillow` 13.0.0 and `charset-normalizer`, and nothing else. Pillow also reads an uploaded logo, to check that it really is a PNG or a JPEG (B20), so that check adds no library of its own. These are the invoices change's only new dependencies, and its plan makes the case for them. Turning the preview's HTML into a PDF wasn't an option: the libraries that do that well need system packages or a browser, which Render's native runtime doesn't have. Quotes and invoices were built at the same time, each with the library its plan chose, so the backend has two that draw PDFs, and one Pillow that both use.
+- **Fonts for an invoice's PDF:** the Fontsource packages hold web fonts, which the PDF library can't read, so the same three typefaces are also in `backend/accountable/invoices/fonts/` as TrueType files: Instrument Sans in regular and semibold, Instrument Serif in regular, and JetBrains Mono in regular and medium. Their license, the SIL Open Font License, allows that, and sits beside them. They're files in the repo, not a dependency.

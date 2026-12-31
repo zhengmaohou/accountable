@@ -91,7 +91,7 @@ export type HiddenRows<T> = {
 /**
  * A table gives each row Edit, and Delete or another button, never both, and before them a
  * button of the area's own if it has one. Or no buttons at all, where a row is only opened,
- * as a quote is (QT29).
+ * as a quote is (QT29) and an invoice, whose page has the buttons its status allows (IN25).
  */
 type RowButtons<T> =
   | { onEdit: (row: T) => void; onDelete: (row: T) => void; rowAction?: never; rowExtra?: (row: T) => RowExtra }

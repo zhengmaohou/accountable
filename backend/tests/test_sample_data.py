@@ -1,36 +1,55 @@
+import base64
 import re
+import shutil
 import statistics
 from collections import Counter
 from datetime import date, datetime, timedelta
 from itertools import pairwise
+from pathlib import Path
 from typing import Any
 
 import pytest
-from accountable import cli, db, sample
+from accountable import cli, db, months, sample
 from accountable.bills import sample_data as bill_samples
 from accountable.bills.tables import CATEGORIES, bills, number_key
-from accountable.company import documents
+from accountable.company import documents, logo, schemas, tax
 from accountable.company import sample_data as company_samples
-from accountable.company.tables import company_settings
+from accountable.company.tables import company_settings, number_counters
 from accountable.crm import rules, sample_data
 from accountable.crm.tables import activities, contacts, deals, organizations, stage_changes
+from accountable.invoices import rules as invoice_rules
+from accountable.invoices import sample_data as invoice_samples
+from accountable.invoices.tables import METHODS, invoice_lines, invoice_payments, invoices
 from accountable.products import sample_data as product_samples
 from accountable.products.tables import name_key as product_name_key
 from accountable.products.tables import products
 from accountable.quotes import sample_data as quote_samples
 from accountable.quotes.tables import quote_lines, quotes
 from accountable.users import TEAMMATES, users
+from conftest import using_database
 from sqlalchemy import select
 
-DAYS = [date(2027, 1, 1), date(2027, 3, 1), date(2028, 2, 29), date(2027, 1, 31), date(2026, 10, 31), date(2026, 7, 14)]
+# The 1st, the 15th and the last day of months of each length, where the sample invoices' dates are tightest (IN36).
+DAYS = [
+    date(2027, 1, 1),
+    date(2027, 3, 1),
+    date(2028, 2, 29),
+    date(2027, 1, 31),
+    date(2026, 10, 31),
+    date(2026, 7, 14),
+    date(2027, 2, 28),
+    date(2027, 4, 15),
+    date(2026, 11, 30),
+    date(2026, 12, 25),
+]
 
 
 def rows_of(conn, table):
     return conn.execute(select(table)).all()
 
 
-def fill_every_area(conn, today: date) -> None:
-    """In cli.fill_sample's order: the quotes last, because they read the CRM, the price list and the company."""
+def fill_all_but_the_invoices(conn, today: date) -> None:
+    """In cli.fill_sample's order: the quotes after the CRM, the price list and the company, which they read."""
     sample_data.fill(conn, today)
     product_samples.fill(conn, today)
     company_samples.fill(conn, datetime.combine(today, datetime.min.time()))
@@ -38,33 +57,70 @@ def fill_every_area(conn, today: date) -> None:
     quote_samples.fill(conn, today)
 
 
+class SeededDays:
+    """Each seeding day's database, kept while this file's tests run, with the rows read from it so far."""
+
+    def __init__(self, folder: Path, migrated_file: Path):
+        self.folder = folder
+        self.migrated_file = migrated_file
+        self.rows: dict[date, dict] = {}
+        self.billing: dict[date, dict] = {}
+
+    def database(self, today: date) -> Path:
+        return self.folder / f"{today}.db"
+
+    def seeded(self, today: date) -> dict:
+        """Every area's sample data for the day but the invoices', filled the first time it's asked for."""
+        if today not in self.rows:
+            shutil.copyfile(self.migrated_file, self.database(today))
+            with using_database(self.database(today)):
+                with db.writing() as conn:
+                    fill_all_but_the_invoices(conn, today)
+                with db.reading() as conn:
+                    self.rows[today] = {
+                        "today": today,
+                        "organizations": rows_of(conn, organizations),
+                        "contacts": rows_of(conn, contacts),
+                        "deals": rows_of(conn, deals),
+                        "activities": rows_of(conn, activities),
+                        "stage_changes": rows_of(conn, stage_changes),
+                        "products": rows_of(conn, products),
+                        "bills": rows_of(conn, bills),
+                        "quotes": rows_of(conn, quotes),
+                        "quote_lines": rows_of(conn, quote_lines),
+                        "users": rows_of(conn, users),
+                    }
+        return self.rows[today]
+
+    def billed(self, today: date) -> dict:
+        """The day's sample invoices, added to its database the first time they're asked for.
+
+        They go in last, as cli.fill_sample has them, and apart from the rest, so that no one test waits for both.
+        """
+        if today not in self.billing:
+            self.seeded(today)
+            with using_database(self.database(today)):
+                with db.writing() as conn:
+                    invoice_samples.fill(conn, today)
+                with db.reading() as conn:
+                    self.billing[today] = {
+                        "invoices": rows_of(conn, invoices),
+                        "invoice_lines": rows_of(conn, invoice_lines),
+                        "invoice_payments": rows_of(conn, invoice_payments),
+                        "counters": rows_of(conn, number_counters),
+                    }
+        return self.billing[today]
+
+
 @pytest.fixture(scope="module")
-def rows_by_day() -> dict:
-    return {}
+def seeded_days(tmp_path_factory, migrated_file) -> SeededDays:
+    return SeededDays(tmp_path_factory.mktemp("seeded"), migrated_file)
 
 
 @pytest.fixture(params=DAYS, ids=str)
-def seeded(request, rows_by_day, database):
+def seeded(request, seeded_days) -> dict:
     """The rows for one seeding day. The tests only read them, so each day is seeded once."""
-    today = request.param
-    if today not in rows_by_day:
-        with db.writing() as conn:
-            fill_every_area(conn, today)
-        with db.reading() as conn:
-            rows_by_day[today] = {
-                "today": today,
-                "organizations": rows_of(conn, organizations),
-                "contacts": rows_of(conn, contacts),
-                "deals": rows_of(conn, deals),
-                "activities": rows_of(conn, activities),
-                "stage_changes": rows_of(conn, stage_changes),
-                "products": rows_of(conn, products),
-                "bills": rows_of(conn, bills),
-                "quotes": rows_of(conn, quotes),
-                "quote_lines": rows_of(conn, quote_lines),
-                "users": rows_of(conn, users),
-            }
-    return rows_by_day[today]
+    return seeded_days.seeded(request.param)
 
 
 def months_back(today: date, count: int) -> list[tuple[int, int]]:
@@ -285,11 +341,11 @@ def test_the_same_content_each_time(database):
 
     day = date(2026, 10, 31)
     with db.writing() as conn:
-        fill_every_area(conn, day)
+        fill_all_but_the_invoices(conn, day)
         first = snapshot(conn)
         assert len(first[-3]) == 70  # The bills, ahead of the quotes and their lines.
         cli._wipe(conn)
-        fill_every_area(conn, day)
+        fill_all_but_the_invoices(conn, day)
         assert snapshot(conn) == first
     assert first[-2] and first[-1]
 
@@ -623,7 +679,7 @@ def test_quote_numbers_run_from_1_in_the_order_the_quotes_were_made(seeded):
 
 def test_the_next_quote_carries_on_after_the_sample_ones(database):
     with db.writing() as conn:
-        fill_every_area(conn, date(2027, 3, 1))
+        fill_all_but_the_invoices(conn, date(2027, 3, 1))
         assert documents.take_number(conn, "quote") == "QT-0041"
 
 
@@ -676,12 +732,15 @@ def test_a_sent_quote_keeps_the_sample_company_the_tax_and_who_it_was_for(seeded
         )
 
 
-def test_the_sample_data_is_filled_with_the_quotes_last(database, monkeypatch):
+def test_the_sample_data_is_filled_with_the_quotes_and_the_invoices_after_the_company(database, monkeypatch):
+    """Each keeps the company's name once it's sent or issued, so one filled before the company would have none."""
     monkeypatch.setattr(db, "local_today", lambda: date(2027, 3, 1))
     with db.writing() as conn:
         cli.fill_sample(conn)
         assert len(rows_of(conn, quotes)) == 40
         assert {quote.company_name for quote in rows_of(conn, quotes)} == {None, "Plainsong Systems"}
+        assert len(rows_of(conn, invoices)) == 33
+        assert {invoice.company_name for invoice in rows_of(conn, invoices)} == {None, "Plainsong Systems"}
 
 
 # B12, as the spec lists it.
@@ -695,6 +754,8 @@ SAMPLE_COMPANY: dict[str, Any] = {
     "payment_terms_days": 30,
     "quote_prefix": "QT-",
     "invoice_prefix": "INV-",
+    "design": "modern",
+    "accent_color": "#3B4CCA",
 }
 
 
@@ -709,6 +770,22 @@ def test_a_new_database_gets_the_sample_company_from_dana_whitfield_on_the_seedi
     assert {name: settings[name] for name in SAMPLE_COMPANY} == SAMPLE_COMPANY
     assert settings["updated_by"] == "teammate-dana-whitfield"
     assert settings["updated_at"] == seeded_at
+
+
+def test_the_sample_company_has_a_logo_that_passes_the_logos_own_checks(database):
+    # The company's own fill, which the test above shows a new database gets, so this one needn't fill the rest.
+    with db.writing() as conn:
+        company_samples.fill(conn, datetime(2027, 3, 1, 14, 3))
+    with db.reading() as conn:
+        settings = conn.execute(select(company_settings)).one()
+    file = Path(company_samples.__file__).with_name("sample_logo.png").read_bytes()
+    checked = logo.read(base64.b64encode(file).decode())
+    assert (settings.logo, settings.logo_type, settings.logo_fingerprint) == (file, "image/png", checked.fingerprint)
+    assert len(file) < 100_000
+
+
+def test_the_sample_accent_color_is_dark_enough_to_read_on_white():
+    assert f"{schemas.contrast_on_white(SAMPLE_COMPANY['accent_color']):.2f}" == "6.83"
 
 
 def test_the_sample_company_points_at_nothing_real():
@@ -729,3 +806,187 @@ def test_the_sample_company_points_at_nothing_real():
 )
 def test_any_areas_sample_data_can_count_in_months(day, months, day_of_month, expected):
     assert sample.add_months(day, months, day_of_month) == expected
+
+
+# Sample invoices and payments (IN35 to IN37)
+
+
+class Billed:
+    """One seeding day's invoices, with what each one's lines add up to, what's been paid and what it shows as."""
+
+    def __init__(self, seeded: dict, billing: dict):
+        self.today: date = seeded["today"]
+        self.invoices = billing["invoices"]
+        self.payments = billing["invoice_payments"]
+        self.counters = billing["counters"]
+        self.deals = {deal.id: deal for deal in seeded["deals"]}
+        self.lines: dict[int, list] = {invoice.id: [] for invoice in self.invoices}
+        for line in billing["invoice_lines"]:
+            self.lines[line.invoice_id].append(line)
+        self.paid = Counter()
+        for payment in self.payments:
+            self.paid[payment.invoice_id] += payment.amount_cents
+        first = months.last_months(self.today)[0].key
+        self.won = [
+            deal for deal in seeded["deals"] if deal.stage == "won" and months.month_key(deal.close_date) >= first
+        ]
+
+    def shown(self, invoice) -> str:
+        return invoice_rules.shows_as(invoice.status, invoice.due_on, self.paid[invoice.id], self.today)
+
+    def showing(self, status: str) -> list:
+        return [invoice for invoice in self.invoices if self.shown(invoice) == status]
+
+    def balance(self, invoice) -> int:
+        return invoice.total_cents - self.paid[invoice.id]
+
+    def days_late(self, invoice) -> int:
+        return (self.today - invoice.due_on).days
+
+    def replacement(self):
+        """The second invoice for the deal whose first one was voided."""
+        [void] = self.showing("void")
+        [other] = [invoice for invoice in self.invoices if invoice.deal_id == void.deal_id and invoice.id != void.id]
+        return void, other
+
+
+@pytest.fixture
+def billed(seeded, seeded_days) -> Billed:
+    return Billed(seeded, seeded_days.billed(seeded["today"]))
+
+
+def test_every_won_deal_of_the_last_12_months_has_an_invoice(billed):
+    assert len(billed.won) == 32
+    per_deal = Counter(invoice.deal_id for invoice in billed.invoices)
+    assert set(per_deal) == {deal.id for deal in billed.won}
+    assert len(billed.invoices) == 33
+    assert sorted(per_deal.values()) == [1] * 31 + [2]
+
+
+def test_one_invoice_is_void_and_replaced_by_a_second_for_the_same_deal(billed):
+    void, other = billed.replacement()
+    assert billed.shown(other) != "void"
+    assert void.issued_on < other.issued_on <= billed.today
+    assert (billed.today - other.issued_on).days <= 30
+    assert billed.paid[void.id] == 0
+    assert [(line.description, line.quantity, line.unit_price_cents) for line in billed.lines[other.id]] == [
+        (line.description, line.quantity, line.unit_price_cents) for line in billed.lines[void.id]
+    ]
+
+
+def test_each_invoice_has_two_to_four_lines_that_add_up_to_exactly_its_deals_value(billed, seeded):
+    on_the_list = {product.id: product for product in seeded["products"]}
+    for invoice in billed.invoices:
+        lines = sorted(billed.lines[invoice.id], key=lambda line: line.position)
+        assert 2 <= len(lines) <= 4, invoice.id
+        assert [line.position for line in lines] == list(range(len(lines)))
+        assert sum(line.quantity * line.unit_price_cents for line in lines) == billed.deals[invoice.deal_id].value * 100
+        for line in lines:
+            assert line.description == on_the_list[line.product_id].name
+            assert line.quantity >= 1 and line.unit_price_cents > 0
+        assert len({line.product_id for line in lines}) == len(lines)
+
+
+def test_most_lines_are_at_the_price_list_and_one_on_each_invoice_is_adjusted(billed, seeded):
+    list_price = {product.id: product.unit_price_cents for product in seeded["products"]}
+    for invoice in billed.invoices:
+        adjusted = [line for line in billed.lines[invoice.id] if line.unit_price_cents != list_price[line.product_id]]
+        assert len(adjusted) <= 1, invoice.id
+
+
+def test_issued_sample_invoices_keep_the_sample_companys_details_and_its_tax(billed, seeded):
+    customers = {organization.name for organization in seeded["organizations"]}
+    issued = [invoice for invoice in billed.invoices if invoice.status != "draft"]
+    assert len(issued) == 30
+    for invoice in issued:
+        subtotal = billed.deals[invoice.deal_id].value * 100
+        assert (invoice.company_name, invoice.tax_label, invoice.tax_rate) == ("Plainsong Systems", "Sales tax", 8875)
+        assert invoice.subtotal_cents == subtotal
+        assert invoice.tax_cents == tax.tax_on(subtotal, 8875)
+        assert invoice.total_cents == subtotal + invoice.tax_cents
+        assert invoice.due_on == invoice.issued_on + timedelta(days=30)
+        assert invoice.bill_to.split("\n")[0] in customers
+
+
+def test_each_is_issued_on_its_deals_close_date_or_within_a_few_days_and_never_after_today(billed):
+    _void, replacement = billed.replacement()
+    for invoice in billed.invoices:
+        if invoice.status == "draft" or invoice.id == replacement.id:
+            continue
+        after = (invoice.issued_on - billed.deals[invoice.deal_id].close_date).days
+        assert 0 <= after <= 4, invoice.number
+        assert invoice.issued_on <= billed.today
+
+
+def test_sample_invoices_are_numbered_in_the_order_issued_with_no_gaps(billed):
+    issued = sorted((invoice for invoice in billed.invoices if invoice.number), key=lambda invoice: invoice.number)
+    assert [invoice.number for invoice in issued] == [f"INV-{number:04d}" for number in range(1, 31)]
+    assert [invoice.issued_on for invoice in issued] == sorted(invoice.issued_on for invoice in issued)
+    # The sample quotes took their own numbers first, and the invoices' count is apart from theirs (B15).
+    assert {counter.kind: counter.last_number for counter in billed.counters} == {"quote": 40, "invoice": 30}
+    assert all(invoice.number is None and invoice.issued_on is None for invoice in billed.showing("draft"))
+
+
+def test_every_status_is_there_with_most_of_them_paid(billed):
+    counts = Counter(billed.shown(invoice) for invoice in billed.invoices)
+    assert set(counts) == {"draft", "issued", "part_paid", "overdue", "paid", "void"}
+    assert counts["paid"] > len(billed.invoices) / 2
+    assert counts["draft"] >= 3
+    assert counts["issued"] >= 2
+    assert counts["part_paid"] >= 3
+    assert counts["overdue"] >= 5
+    assert counts["void"] == 1
+
+
+def test_the_drafts_are_on_the_newest_wins(billed):
+    drafts = {invoice.deal_id for invoice in billed.showing("draft")}
+    oldest_draft = min(billed.deals[deal].close_date for deal in drafts)
+    assert all(deal.close_date <= oldest_draft for deal in billed.won if deal.id not in drafts)
+
+
+def test_the_overdue_invoices_owe_different_amounts_with_one_in_each_late_block(billed):
+    overdue = billed.showing("overdue")
+    balances = [billed.balance(invoice) for invoice in overdue]
+    assert len(set(balances)) == len(balances)
+    late = [billed.days_late(invoice) for invoice in overdue]
+    assert [day for day in late if 1 <= day <= 30]
+    assert [day for day in late if 31 <= day <= 60]
+    assert [day for day in late if 61 <= day <= 90]
+    assert [day for day in late if day > 90]
+    assert any(billed.paid[invoice.id] for invoice in overdue) and not all(
+        billed.paid[invoice.id] for invoice in overdue
+    )
+
+
+def test_what_is_owed_is_never_more_than_was_billed_and_a_paid_invoice_owes_nothing(billed):
+    for invoice in billed.invoices:
+        if invoice.status == "draft":
+            assert billed.paid[invoice.id] == 0
+        elif invoice.status == "paid":
+            assert billed.balance(invoice) == 0
+        else:
+            assert 0 < billed.balance(invoice) <= invoice.total_cents, invoice.number
+
+
+def test_about_thirty_payments_by_every_method_with_some_invoices_paid_in_two(billed):
+    assert 25 <= len(billed.payments) <= 45
+    assert {payment.method for payment in billed.payments} == set(METHODS)
+    assert all(payment.amount_cents > 0 and payment.paid_on <= billed.today for payment in billed.payments)
+    per_invoice = Counter(payment.invoice_id for payment in billed.payments)
+    in_two = [invoice for invoice in billed.showing("paid") if per_invoice[invoice.id] == 2]
+    assert len(in_two) >= 3
+    assert any(payment.reference for payment in billed.payments)
+
+
+def test_a_payment_in_each_of_the_last_12_months_this_month_included(billed):
+    paid_in = {months.month_key(payment.paid_on) for payment in billed.payments}
+    assert {month.key for month in months.last_months(billed.today)} <= paid_in
+
+
+def test_sample_invoices_and_payments_are_put_down_to_the_teammates(billed):
+    limit = datetime.combine(billed.today + timedelta(days=1), datetime.min.time()) + timedelta(hours=14)
+    for rows in (billed.invoices, billed.payments):
+        for row in rows:
+            assert row.created_by in TEAMMATE_IDS and row.updated_by in TEAMMATE_IDS
+            assert row.created_at <= row.updated_at < limit
+        assert {row.created_by for row in rows} == TEAMMATE_IDS

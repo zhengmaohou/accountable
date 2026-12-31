@@ -1,4 +1,4 @@
-import { FileText, Package, Receipt } from "lucide-react";
+import { FileText, Package, Receipt, ReceiptText } from "lucide-react";
 import { useEffect } from "react";
 import { createBrowserRouter } from "react-router";
 import { RouterProvider } from "react-router/dom";
@@ -25,6 +25,11 @@ import { Organizations } from "./crm/pages/Organizations";
 import { Pipeline } from "./crm/pages/Pipeline";
 import { useMeta, type DealDetail, type OrganizationDetail } from "./crm/queries";
 import { crmSearchGroups } from "./crm/searchGroups";
+import { moneySection as invoicesMoney } from "./invoices/MoneySection";
+import { Invoice } from "./invoices/pages/Invoice";
+import { Invoices } from "./invoices/pages/Invoices";
+import { dealInvoices, organizationInvoices } from "./invoices/panels";
+import { SamplePreview } from "./invoices/SamplePreview";
 import { applyTheme, savedTheme } from "./lib/theme";
 import { Product } from "./products/pages/Product";
 import { Products } from "./products/pages/Products";
@@ -36,7 +41,8 @@ import { DealQuotes, OrganizationQuotes } from "./quotes/panels";
 const ICON_SIZE = 17;
 
 // The top bar's sections, area by area. The design reference has icons for the CRM's.
-// Products, Bills and Quotes take lucide's, drawn as Icon draws its own. A later area adds its own
+// Products, Bills, Quotes and Invoices take lucide's, drawn as Icon draws its own. A later area adds
+// its own to the end, and the tests count the sections from here.
 export const SECTIONS: Section[] = [
   { to: "/", label: "Dashboard", icon: <Icon name="dashboard" size={ICON_SIZE} /> },
   { to: "/organizations", label: "Organizations", icon: <Icon name="organizations" size={ICON_SIZE} /> },
@@ -58,6 +64,11 @@ export const SECTIONS: Section[] = [
     label: "Quotes",
     icon: <FileText size={ICON_SIZE} strokeWidth={1.75} className="flex-none" aria-hidden="true" />,
   },
+  {
+    to: "/invoices",
+    label: "Invoices",
+    icon: <ReceiptText size={ICON_SIZE} strokeWidth={1.75} className="flex-none" aria-hidden="true" />,
+  },
 ];
 
 const SEARCH_GROUPS = [...crmSearchGroups, ...productsSearchGroups];
@@ -68,14 +79,17 @@ function OrganizationBillsPanel({ record }: { record: OrganizationDetail }) {
 }
 
 // What later areas add to the CRM's pages, such as a deal's quotes, an organization's bills
-// or a section of the dashboard. Quotes add a panel to each record page (QT32, QT33). Bills add one
-// to an organization's, straight after the page's own (BL19), and the dashboard's Money section (BL20).
-const DEAL_PANELS: RecordPanel<DealDetail>[] = [{ name: "quotes", Panel: DealQuotes }];
+// or a section of the dashboard. Quotes add a panel to each record page (QT32, QT33), and so do
+// invoices, after them (IN27, IN28). Bills add one to an organization's, straight after the page's
+// own (BL19). Bills and invoices each add a part of the dashboard's Money section (BL20, IN29): the
+// dashboard puts parts that share a name under its one heading, in this order (H10).
+const DEAL_PANELS: RecordPanel<DealDetail>[] = [{ name: "quotes", Panel: DealQuotes }, dealInvoices];
 const ORGANIZATION_PANELS: RecordPanel<OrganizationDetail>[] = [
   { name: "Bills", Panel: OrganizationBillsPanel },
   { name: "quotes", Panel: OrganizationQuotes },
+  organizationInvoices,
 ];
-const DASHBOARD_SECTIONS: DashboardSection[] = [{ name: "Money", Section: MoneySection }];
+const DASHBOARD_SECTIONS: DashboardSection[] = [{ name: "Money", Section: MoneySection }, invoicesMoney];
 
 function AppShell() {
   useMeta(); // Fetched early, because it never changes and forms need it straight away.
@@ -103,7 +117,11 @@ const router = createBrowserRouter([
       { path: "/quotes", element: <Quotes /> },
       { path: "/quotes/new", element: <NewQuote /> },
       { path: "/quotes/:id", element: <Quote /> },
-      { path: "/settings", element: <SettingsPage /> },
+      { path: "/invoices", element: <Invoices /> },
+      { path: "/invoices/new", element: <Invoice /> },
+      { path: "/invoices/:id", element: <Invoice /> },
+      // company/ imports no other area, so the sample invoice beside its Documents panel is handed over here (B21).
+      { path: "/settings", element: <SettingsPage preview={SamplePreview} /> },
       { path: "*", element: <MissingRecord word="page" to="/" section="Dashboard" /> },
     ],
   },

@@ -1,4 +1,15 @@
-from sqlalchemy import CheckConstraint, Column, DateTime, ForeignKey, Index, Integer, Table, Text, column
+from sqlalchemy import (
+    CheckConstraint,
+    Column,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    LargeBinary,
+    Table,
+    Text,
+    column,
+)
 
 from accountable.db import TABLE_OPTIONS, metadata, utc_now
 from accountable.users import users
@@ -19,6 +30,14 @@ company_settings = Table(
     Column("payment_terms_days", Integer, nullable=False, server_default="30"),
     Column("quote_prefix", Text, nullable=False, server_default="QT-"),
     Column("invoice_prefix", Text, nullable=False, server_default="INV-"),
+    # How the company's invoices look (B18): one of three designs, an accent color and a logo.
+    Column("design", Text, nullable=False, server_default="classic"),
+    Column("accent_color", Text, nullable=False, server_default="#073B4C"),
+    # The PNG or JPEG as it was uploaded (B20). No ordinary read of the settings selects it.
+    Column("logo", LargeBinary),
+    Column("logo_type", Text),
+    # Kept when the logo is saved, so the settings' reply can say which logo it is without reading the bytes.
+    Column("logo_fingerprint", Text),
     Column("created_at", DateTime, nullable=False, default=utc_now),
     Column("updated_at", DateTime, nullable=False, default=utc_now),
     # Blank until someone saves them, and again after the clearing steps (B9).

@@ -46,6 +46,8 @@ Its summary names any unit test that took a second or more. A test can be on tha
 
 Pytest and Playwright refuse to start on their own, because `npm test` is what sets up those databases. To run chosen end-to-end tests as you go, use `npm run e2e -- e2e/settings.spec.ts`, which takes Playwright's own arguments, such as `-g` or `--repeat-each`, rather than a runner of your own.
 
+`npm run e2e` runs the end-to-end tests and leaves out the speed tests, so `npm run e2e -- e2e/stress.spec.ts` finds no tests. Name their project too: `npm run e2e -- --project=speed e2e/stress.spec.ts`. That shows whether they work. Their timings only count in `npm run check`, which runs them last and alone.
+
 In an end-to-end test, wait for the exact thing the next step needs, such as the row it scrolls to or the reply to the save it checks. A wait for the page to load or the network to go quiet returns at once on a page that has already loaded, so the test passes on its own and fails under the load of a full run.
 
 A test that something doesn't happen, such as a typed form not being filled again, can pass by looking before it would have happened. Take the guard out of your own copy and see the test fail before you count on it. Where the fault needs a reply to be late, hold the reply back in an end-to-end test, because the unit tests' stand-in backend answers at once. A test that something has happened waits for the page to show it, not for the message that says so: "Settings saved." is asked for before the page has drawn what was saved.

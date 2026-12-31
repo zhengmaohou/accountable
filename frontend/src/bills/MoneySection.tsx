@@ -69,16 +69,16 @@ function ChartEmpty({ children }: { children: ReactNode }) {
 }
 
 /**
- * The dashboard's Money section, which App.tsx hands to the dashboard (H10). It reads its
- * own figures, so if they can't be read the dashboard's own part is unaffected (BL20).
+ * The bills' part of the dashboard's Money section, which App.tsx hands to the dashboard. The
+ * dashboard draws the section and its heading, which the invoices' part shares (H10). It reads
+ * its own figures, so if they can't be read the dashboard's own part is unaffected (BL20).
  */
 export function MoneySection() {
   const money = useMoney();
   const data = money.data;
 
   return (
-    <section aria-label="Money" className="pb-4">
-      <h2 className="px-6 pt-3 pb-2.5 text-[28px] leading-9 font-semibold">Money</h2>
+    <div>
       <LoadFailed onPage keeping={data !== undefined} error={money.error} onRetry={() => money.refetch()} />
       {data && (
         <div className="flex flex-col gap-3 px-5">
@@ -101,6 +101,6 @@ export function MoneySection() {
           </div>
         </div>
       )}
-    </section>
+    </div>
   );
 }

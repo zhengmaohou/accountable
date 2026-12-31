@@ -1,9 +1,9 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, defaultScheduler, notifyManager } from "@tanstack/react-query";
 import { fireEvent, render } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { MemoryRouter } from "react-router";
-import { vi } from "vitest";
+import { onTestFinished, vi } from "vitest";
 
 import { queryDefaults } from "./lib/queryDefaults";
 import { STAGES } from "./crm/deals";
@@ -25,7 +25,15 @@ export const META = {
 
 export type Call = { method: string; path: string; body: unknown };
 
-type Handler = (body: unknown) => { status?: number; body: unknown };
+/** What a route answers: JSON, or a picture, given as the address a page would show it at. */
+type Answer = { status?: number; body: unknown } | { picture: string };
+type Handler = (body: unknown) => Answer;
+
+function pictureReply(address: string) {
+  const [start, data] = address.split(",");
+  const bytes = Uint8Array.from(atob(data), (letter) => letter.charCodeAt(0));
+  return new Response(bytes, { headers: { "content-type": start.slice("data:".length, start.indexOf(";")) } });
+}
 
 /** Stands in for the backend. Keys are "METHOD /path". Returns the calls made. */
 export function mockApi(routes: Record<string, unknown | Handler>): Call[] {
@@ -43,6 +51,7 @@ export function mockApi(routes: Record<string, unknown | Handler>): Call[] {
       });
     }
     const answer = typeof route === "function" ? (route as Handler)(body) : { body: route };
+    if ("picture" in answer) return pictureReply(answer.picture);
     if (answer.status === 204) return new Response(null, { status: 204 });
     return new Response(JSON.stringify(answer.body), {
       status: answer.status ?? 200,
@@ -66,6 +75,24 @@ export function holdSaves() {
     if (init.method && init.method !== "GET") await held;
     return answer(url, init);
   });
+  return release;
+}
+
+/**
+ * Keeps the pages from being told of new data until released. TanStack Query puts a reply
+ * where the pages read from at once, and tells them a moment later, by a timer. Whether that
+ * comes before or after a page's own next drawing is a matter of milliseconds, so a test of
+ * "the reply is in and the page hasn't been told yet" holds the telling back to make it last.
+ */
+export function holdNews() {
+  const waiting: (() => void)[] = [];
+  notifyManager.setScheduler((tell) => waiting.push(tell));
+  const release = () => {
+    notifyManager.setScheduler(defaultScheduler);
+    for (const tell of waiting.splice(0)) tell();
+  };
+  // A test that fails part way would otherwise leave every later test's pages untold.
+  onTestFinished(release);
   return release;
 }
 

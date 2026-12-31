@@ -614,7 +614,7 @@ describe("a row that leaves the table", () => {
   });
 });
 
-describe("a table whose rows are only opened, as quotes are", () => {
+describe("a table whose rows are only opened, as quotes and invoices are", () => {
   function showPlain(rows: Row[] | undefined, address = "/", extra = {}) {
     const onAdd = vi.fn();
     render(
@@ -683,5 +683,19 @@ describe("a table whose rows are only opened, as quotes are", () => {
   it("reads a filter with none as a search with none unless told what to say", () => {
     showPlain([], "/?status=expired", { filtered: true, clearParams: ["status"] });
     expect(screen.getByText("No things match.")).toBeTruthy();
+  });
+});
+
+describe("a table that gives its rows Edit and Delete", () => {
+  it("still has both on every row, under a heading of their own", () => {
+    show(ROWS);
+    expect(document.querySelectorAll("thead th").length).toBe(COLUMNS.length + 1);
+    expect(document.querySelectorAll("tbody tr")[0].querySelectorAll("button").length).toBe(2);
+  });
+
+  it("invites the first record by the table's noun when nothing says otherwise", () => {
+    show([]);
+    expect(screen.getByText("No things yet. Add the first one.")).toBeTruthy();
+    expect(button("Add thing")).toBeTruthy();
   });
 });

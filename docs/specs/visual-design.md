@@ -8,13 +8,13 @@ The brand skill is the source for all of this, and it takes priority over any ge
 
 ### Color tokens
 
-Every color is a token with a light and a dark value, and every screen uses the tokens. Where the spec says a panel, card or backing is in the panel color, it's white in light mode and dark Midnight in dark mode. Ink is Midnight in light mode and Sea Mist in dark mode.
+Every color is a token with a light and a dark value, and every screen uses the tokens. The one thing on screen that isn't made of tokens is an invoice's paper, which is the customer's document and looks the same in both modes ([Invoice paper](#invoice-paper)). Where the spec says a panel, card or backing is in the panel color, it's white in light mode and dark Midnight in dark mode. Ink is Midnight in light mode and Sea Mist in dark mode.
 
 Dark mode keeps the brand skill's page and Sea Mist ink, but not its black panels, because clarity and contrast come first. On black, shadows vanish and a dialog barely shows against a dimmed page. So dark mode is built in three layers that each get a step lighter: the page, then panels and cards, then dialogs, picker lists, chart tooltips and messages. Each layer stands out from the one beneath it, as white panels do on the light page.
 
 | Token | Light | Dark | Use |
 |---|---|---|---|
-| Page | `#F0F4F5` | `#04232E` | Page background, row hover, inputs including the search box, secondary buttons, percentage pills, the highlighted menu item and search result |
+| Page | `#F0F4F5` | `#04232E` | Page background, row hover, inputs including the search box, secondary buttons, percentage pills, the highlighted menu item and search result, a line's card in the invoice form, and the unpaid part of an invoice's balance bar |
 | Panel | `#FFFFFF` | `#0B3240` | Panels, cards, the top bar, the sign-in panel, the revenue figure's backing |
 | Raised | `#FFFFFF` | `#12404F` | Dialogs, the menu, search results, picker lists, chart tooltips and messages, which float over the rest |
 | Ink | `#073B4C` Midnight | `#CDD8DB` Sea Mist | Body text and headings, the revenue line, the deals-won bars, the Won fill |
@@ -25,11 +25,11 @@ Dark mode keeps the brand skill's page and Sea Mist ink, but not its black panel
 | Grid | `#E4ECEE` | `#1E4350` | Chart grid lines |
 | Soft bar | `#839DA5` | `#6C858E` | The current month's bar, halfway between ink and the panel, and the Other category of bills |
 | Focus ring | `#118AB2` Cerulean | `#4CB3D6` | Focus rings, a lighter Cerulean in dark mode so it shows on every layer |
-| Primary | `#06D6A0` Sea Green, Midnight text | Same | Main buttons, including Sign in, current section |
+| Primary | `#06D6A0` Sea Green, Midnight text | Same | Main buttons, including Sign in, current section, and the paid part of an invoice's balance bar, whose figures sit beside it in ink |
 | Secondary | `#FFC145` Marigold, Midnight text | Same | The initials circle, on the menu button and the local copy's sign-in screen |
 | Sea Green text | `#047A5B` | `#51E2BC` | If Sea Green is ever needed as text |
 | Marigold text | `#866522` | `#FFD47D` | If Marigold is ever needed as text |
-| Raspberry text | `#D23E62` | `#F591A9` | Error messages beside a field. Light mode uses the Alert chip's shade |
+| Raspberry text | `#D23E62` | `#F591A9` | Error messages beside a field, and how late an overdue invoice is, on its page. Light mode uses the Alert chip's shade |
 | Information | `#118AB2` Cerulean, white text | Same | Stage-change entries, charts, and the icon before the Company settings page's ask for a company name |
 | Alert | `#EF476F` Raspberry, white text | Same | Delete buttons, charts |
 | Small chip, Information | `#107FA4`, white text | Same | Negotiation chips, and a bill's Unpaid chip |
@@ -41,7 +41,7 @@ Dark mode keeps the brand skill's page and Sea Mist ink, but not its black panel
 | Paper muted ink | `#4A6B76` | `#4A6B76` | Secondary text on the quote document |
 | Paper band | `#F0F4F5` | `#F0F4F5` | The band behind the lines' column headings, and the Draft chip, on the quote document |
 | Veil | Midnight at 40% | Black at 50% | Behind dialogs |
-| Shadow | Midnight, 18% to 24% | Black, 40% to 50% | Dialogs, the menu, search results, picker lists, chart tooltips, messages, the dragged card |
+| Shadow | Midnight, 18% to 24% | Black, 40% to 50% | Dialogs, the menu, search results, picker lists, chart tooltips, messages, the dragged card, an invoice's paper |
 
 Small text meets 4.5:1 in both modes, and anything that isn't text, such as the focus ring, meets 3:1:
 
@@ -61,7 +61,7 @@ Small text meets 4.5:1 in both modes, and anything that isn't text, such as the 
 
 In dark mode, each layer is 1.2:1 against the one beneath it, a little more than white panels on the light page at 1.11:1. Inputs keep the page color, so in a dialog they sit 1.46:1 darker than the dialog around them. The late tint is about as light as a panel and stands out by its color. The paper tokens are the light mode's page, panel, ink and muted ink under their own names, with the same value in both modes, because the quote document shows the paper the customer gets, and the PDF uses the same values ([Quote document](quotes.md#quote-document)). It's the one thing on screen that dark mode leaves light (L3). Its total sits on Sea Green with Midnight text, as main buttons do. The archived chip is a quiet grey in both modes, so it never reads as a stage or a warning. In dark mode it stands 1.79:1 against a panel and 2.15:1 against a row's hover, because the Line token's dark value would put ink on it at only 4.37:1.
 
-The small chip shades are an agreed exception to the brand, for small chips only. White text on the brand's Cerulean and Raspberry is 3.96:1 and 3.62:1, below the usual 4.5:1 minimum for small text, and these slightly darker shades reach it at 4.57:1 and 4.56:1 and look almost the same. The pipeline band, the funnel, the pipeline's column headers and the delete buttons keep the exact brand colors, so small white text on their Cerulean and Raspberry fills stays at 3.96:1 and 3.62:1. These fills and their text are the same in both modes, so the same figures, and the same exception, hold in dark mode.
+The small chip shades are an agreed exception to the brand, for small chips only. White text on the brand's Cerulean and Raspberry is 3.96:1 and 3.62:1, below the usual 4.5:1 minimum for small text, and these slightly darker shades reach it at 4.57:1 and 4.56:1 and look almost the same. The pipeline band, the funnel, the pipeline's column headers, the Money section's band and the delete buttons keep the exact brand colors, so small white text on their Cerulean and Raspberry fills stays at 3.96:1 and 3.62:1. These fills and their text are the same in both modes, so the same figures, and the same exception, hold in dark mode.
 
 ### Stage, chip and chart colors
 
@@ -87,7 +87,7 @@ Within a mode, a stage keeps its color everywhere. Negotiation and Lost chips us
 
 Stage-change entries use Cerulean, which marks them as information.
 
-Quotes, invoices and bills show their status in chips, in these tones, agreed ahead of them so the three areas match. Each tone is already in `Chip.tsx`, so none is new. Bills use Unpaid, Paid and Overdue ([BL8](bills.md#bills)), quotes use Draft, Sent, Accepted, Expired and Declined, and invoices will use the rest:
+Quotes, invoices and bills show their status in chips, in these tones, agreed ahead of them so the three areas match. Each tone is already in `Chip.tsx`, so none is new. Bills use Unpaid, Paid and Overdue ([BL8](bills.md#bills)), quotes use Draft, Sent, Accepted, Expired and Declined, and invoices use Draft, Issued, Part paid, Overdue, Paid and Void, for what an invoice shows as ([IN2](invoices.md#invoices)):
 
 | Status | Chip | Used by |
 |---|---|---|
@@ -128,14 +128,14 @@ The fonts are bundled through Fontsource, so nothing loads from outside the app'
 | Dashboard summary line | Instrument Serif | 22/30 | 400 |
 | Revenue won figure | JetBrains Mono | 52/60 | 500 |
 | Quote number as a page title | JetBrains Mono | 28/36 | 500 |
-| Other headline figures, column totals, a product's price and a bill's total on their pages, the Money section's three figures, the figures above the Quotes table | JetBrains Mono | 24/30 | 500 |
+| Other headline figures, column totals, a product's price and a bill's total on their pages, an invoice's balance on its page, the Money section's figures, the figures above the Quotes table | JetBrains Mono | 24/30 | 500 |
 | Board totals | JetBrains Mono | 20/26 | 500 |
 | Card value | JetBrains Mono | 19/26 | 500 |
 | Money, counts, dates in tables | JetBrains Mono | 13/20 | 400 |
 | Probability and date on cards | JetBrains Mono | 12/18 | 400 |
 | Chart axis | JetBrains Mono | 12/16 | 400 |
 
-Numbers are always in JetBrains Mono, so columns of figures line up. The quote document sets its own sizes, in points, in [its screen](quotes.md#quote-document). Instrument Serif appears in one place only: the dashboard's summary line.
+Numbers are always in JetBrains Mono, so columns of figures line up. The quote document sets its own sizes, in points, in [its screen](quotes.md#quote-document), and an invoice's paper has type of its own ([Invoice paper](#invoice-paper)). On the app's own screens, Instrument Serif appears in one place only: the dashboard's summary line.
 
 ### Shapes
 
@@ -144,7 +144,8 @@ Numbers are always in JetBrains Mono, so columns of figures line up. The quote d
 - There are no gradient fills, and no borders on one edge of a panel. There's no line across the top of the page.
 - Late cards are marked by the chip and tint, never a colored edge.
 - Pipeline columns are headed by a solid block in the stage color, never a colored bar or edge.
-- Labels are in sentence case, not capitals. No text runs joined with middle dots, and no arrows added to link text.
+- Labels are in sentence case, not capitals. No text runs joined with middle dots, and no arrows added to link text. The marks on an invoice's paper, PAID, OVERDUE and VOID, are the one exception, because they're stamps on a document, not labels on a screen (IN22).
+- An invoice's paper isn't a panel. It has square corners and a soft shadow, so it reads as a sheet lying on the page background.
 
 ### Charts
 
@@ -156,8 +157,40 @@ Numbers are always in JetBrains Mono, so columns of figures line up. The quote d
 - **Pipeline band:** compact blocks, 76px tall, sized by value with 2px gaps. A small stage keeps a minimum width so its label still fits.
 - **Bills due timeline:** 31 columns, one for each day from today, with a block in ink for each bill in its due date's column, as tall as its total on the money axis, which tops out at a round figure at or above the fullest day. Blocks that stack have 2px between them, and each has softly rounded corners and is never shorter than 6px. The marks along the bottom name every seventh day, the first as Today. The blocks are one color because the chart is about when and how much, and each block's tooltip names its supplier.
 - **Spending chart:** thin bars, one for each month, stacked by category in the category colors above, Software at the bottom and Other on top, with 2px in the panel color between segments and 4px rounded tops. Its legend sits under the panel's heading, each category as its dot and its name in ink. The current month is labeled "so far" with its total, at the top right above the bars.
+- **Money section's band:** how late the money owed is ([IN30](invoices.md#on-other-pages)), built like the pipeline band: five blocks, 76px tall, sized by amount with 2px gaps, each with its name, its amount and its count of invoices. The five take the brand's five colors in the brand's order: Not yet due in Sea Green, 1 to 30 days in Marigold, 31 to 60 days in Coral, 61 to 90 days in Cerulean and Over 90 days in Raspberry, with Midnight text on the first three and white on the last two. Each block names its days, so the color never carries the meaning alone. An empty block keeps the minimum width and shows $0.00. A block is never narrower than what it says, with its 10px of padding each side, nor than 104px, so an amount is never cut short however small its share. If the five can't fit side by side, the band wraps onto another row.
+- **Payments received:** bars like the deals-won chart's: thin bars in ink with 4px rounded tops, the current month in the soft bar color and labeled "so far", on a money axis.
 - **All charts:** one axis per chart, so revenue and deal count are never on the same one. Faint horizontal grid lines only, in the grid color. Direct labels on the current month only, which is usually the highest in the sample data. Text is in ink, never the series color, apart from Midnight text on the bright fills. Each chart has a hover tooltip, on the raised surface.
 - **Money on axes:** shortened with the currency, such as `$40k` and `$1.2M`.
+
+### Invoice paper
+
+An invoice's paper is the business's own document, not one of Accountable's screens ([The paper](invoices.md#the-paper)). It keeps the brand's fonts, so the preview and the PDF can carry the same ones, and takes its one color from the business.
+
+- **Always light.** The paper is white, with Midnight `#073B4C` for its text, `#4A6B76` for secondary text and Sea Mist `#CDD8DB` for its rules: the brand's light values, in both modes, because white paper is what the customer gets. In dark mode it's the one white thing on the page, on purpose.
+- **Its colors come with the layout.** The backend sets every color on the paper when it lays the invoice out, so the preview and the PDF use the same ones. They aren't tokens, and `styles.css` doesn't hold them: only the paper's backing and its shadow follow the theme.
+- **The accent color** is the business's, from Settings, and stands at least 4.5:1 against white (B19). Each design uses it for text on white or as a fill under white text, never for anything smaller than the paper's labels.
+- **The marks** have fixed colors, so a mark never depends on the accent color. All three stand above 4.5:1 on white:
+
+| Mark | Color | On white |
+|---|---|---|
+| PAID | `#047A5B`, Sea Green text | 5.33:1 |
+| OVERDUE | `#D23E62`, Raspberry text | 4.56:1 |
+| VOID | `#4A6B76`, muted ink | 5.74:1 |
+
+- **Type**, in points, because the paper is 8.5 by 11 inches whatever the screen:
+
+| Use | Font | Size |
+|---|---|---|
+| "Invoice" | Instrument Serif in Classic, Instrument Sans semibold in Modern and Minimal | 28, and 36 in Minimal |
+| Company name | Instrument Sans, semibold | 12 |
+| Labels and column headings | Instrument Sans, semibold | 8 |
+| Addresses, Bill to and descriptions | Instrument Sans | 9.5 |
+| Number, dates, quantities and money | JetBrains Mono | 9.5 |
+| Balance due | JetBrains Mono, medium | 13 |
+| Marks | Instrument Sans, semibold, in spaced capitals | 16 |
+| Page foot | Instrument Sans | 8 |
+
+- **On screen,** the paper lies on the page background, never on a panel, where white would vanish on white. It's scaled to fit its place, with its shape kept, and its text stays sharp at any size.
 
 ### Motion
 
@@ -169,7 +202,7 @@ Plain business English, short labels, no exclamation marks.
 
 | Where | Text |
 |---|---|
-| Buttons | Add deal, Save deal, Delete deal, Log activity, Add product, Save product, Archive, Restore, Add bill, Save bill, Delete bill, Mark paid, Mark unpaid, New quote, Save quote, Mark as sent, Accept, Decline, Copy to new draft, Download PDF |
+| Buttons | Add deal, Save deal, Delete deal, Log activity, Add product, Save product, Archive, Restore, Add bill, Save bill, Delete bill, Mark paid, Mark unpaid, New quote, Save quote, Mark as sent, Accept, Decline, Copy to new draft, Download PDF, New invoice, Add line, Save draft, Issue invoice, Delete draft, Record payment, Void invoice, Choose file, Remove logo |
 | Menu button, for screen readers | Menu for Alex Rivera |
 | Menu | Theme. Light. Dark. System. Company settings. Sign out. |
 | Sign-in | Sign in. Email. Password. |
@@ -179,28 +212,38 @@ Plain business English, short labels, no exclamation marks.
 | Session ended | Your session has ended. Sign in again. |
 | Local copy's sign-in | This is a local copy with made-up data. Choose who to sign in as. |
 | Who added and changed | Added by Alex Rivera on Oct 12, 2026. Last changed by Dana Whitfield on Oct 30, 2026. |
-| Company settings page | Company settings. Company. Tax. Quotes and invoices. Save settings. |
+| Company settings page | Company settings. Company. Tax. Quotes and invoices. Documents. Design. Accent color. Logo. Save settings. |
+| Designs | Classic. Modern. Minimal. |
+| Logo hint, and no logo | PNG or JPEG, up to 1 MB. No logo. |
 | No company name saved | No company name yet. Enter one below. |
 | Prefix hint | Up to 10 letters, digits and hyphens. |
 | Search, for screen readers | Search organizations, contacts, deals and products |
 | No search matches | No organizations, contacts, deals or products match "harbour". |
 | Search failed | Couldn't search. Try again. |
 | More search results | See all 12 contacts |
-| Messages | Deal saved. Deal deleted. Product archived. Product restored. Settings saved. Bill saved. Bill deleted. Bill marked paid. Bill marked unpaid. Quote saved. Quote sent. Quote declined. Copied to QT-0012. |
+| Messages | Deal saved. Deal deleted. Product archived. Product restored. Settings saved. Bill saved. Bill deleted. Bill marked paid. Bill marked unpaid. Quote saved. Quote sent. Quote declined. Copied to QT-0012. Draft saved. Draft deleted. Invoice INV-0042 issued. Invoice voided. Payment recorded. Payment deleted. |
 | Quote accepted | Quote accepted. Renewal and upgrade is now Won at $23,988. Close date set to today. Sam Carter is now a customer. |
 | Quote dialogs | Mark QT-0004 as sent? It can't be changed after this. To change it later, copy it to a new draft. Accept QT-0004? Decline QT-0004? This can't be undone. |
 | Quote refused | QT-0004 has been sent, so it can't be changed. Copy it to make a new draft. This deal is closed, so its quotes can't be sent. This deal already has an accepted quote, QT-0004. Give the deal an organization before sending its quote. Add a line before sending the quote. Add the company's name in Company settings first. |
 | Quotes, empty | No quotes yet. Add the first one from an open deal. No expired quotes. Quotes can be added while the deal is open. |
-| Errors | Enter a name. Choose an organization. Enter your email. Enter a price in dollars and cents, such as 49.50. Enter a rate from 0 to 100%. Clashes with the quote prefix. Neither can start with the other, ignoring capitals. Choose a supplier. Enter the bill number. The due date can't be before the bill date. Choose a category. The date paid can't be in the future. |
+| Errors | Enter a name. Choose an organization. Enter your email. Enter a price in dollars and cents, such as 49.50. Enter a rate from 0 to 100%. Clashes with the quote prefix. Neither can start with the other, ignoring capitals. Choose a supplier. Enter the bill number. The due date can't be before the bill date. Choose a category. The date paid can't be in the future. Choose a won deal. Add at least one line. That's more than the $1,200.00 still owed. Choose a darker color. This one would be hard to read on white. Choose a PNG or JPEG image. |
+| Invoice statuses | Draft. Issued. Part paid. Overdue. Paid. Void. |
+| An invoice's balance | $1,200.00 still owed. $800.00 paid of $2,000.00. 12 days overdue. Paid in full. |
+| Issue dialog | Issue this invoice? It gets the next invoice number and can't be changed after. To fix a mistake later, void it and create another. |
+| Void dialog | Void INV-0042? It keeps its number and owes nothing. This can't be undone. |
+| An issued invoice can't be changed | This invoice has been issued, so it can't be changed. To fix a mistake, void it and create another. |
+| Marks on an invoice's paper | PAID. OVERDUE. VOID. |
+| Empty Invoices panels | No invoices yet. Invoices can be created once this deal is won. |
 | Product name taken | A product with this name already exists. An archived product has this name. Restore it or choose another. |
 | Bill number taken | This supplier already has a bill with this number. |
 | Bills filter | All. Unpaid. Overdue. Paid. |
 | One supplier's bills | Bills from Lumen Stack. Show every supplier. |
 | An organization's bills | No bills yet. See all 14 bills. |
-| Money section | Money. What we owe. Overdue. Due in the next 30 days. Bills due in the next 30 days. Spending by category. |
+| Money section | Money. What we owe. Overdue. Due in the next 30 days. Bills due in the next 30 days. Spending by category. Customers owe. $6,480.00 overdue on 5 invoices. Not yet due. 1 to 30 days. 31 to 60 days. 61 to 90 days. Over 90 days. Payments received. |
 | Money section, beside its figures | 9 unpaid bills. 3 bills overdue. 5 bills due. No unpaid bills. None overdue. None due. |
 | Empty timeline | No bills due in the next 30 days. |
 | Empty spending chart | Spending will show here once you've added a bill. |
+| Nothing owed by customers, and no payments | Nothing is owed. Payments will show here once you record some. |
 | Empty table | No deals yet. Add the first one. |
 | Archived products | Show archived (2). Every product is archived. 2 archived products match. |
 | Empty funnel | Deals will show here once you've added some. |
@@ -213,7 +256,7 @@ Plain business English, short labels, no exclamation marks.
 | Delete dialog, for a bill | Delete bill LS-20418 from Lumen Stack? It will leave its supplier's page and the dashboard's figures. This can't be undone. |
 | An organization with bills | This organization has 3 bills, so it can't be deleted. |
 
-Money always carries its currency, as in `$48,000`. A product's price also carries its cents, as in `$49.50` and `$1,250.00`, and so does a bill's money, on its own pages and in the Money section, while deal values stay in whole dollars. Dates read `Oct 31, 2026`, and times read `Oct 31, 3:20 PM`.
+Money always carries its currency, as in `$48,000`. A product's price also carries its cents, as in `$49.50` and `$1,250.00`, and so do a bill's money and every amount on an invoice or a payment, on their own pages and in the Money section, while deal values stay in whole dollars. Dates read `Oct 31, 2026`, and times read `Oct 31, 3:20 PM`.
 
 ## Design reference
 
@@ -223,7 +266,7 @@ Money always carries its currency, as in `$48,000`. A product's price also carri
 - **Mockup 3, Deal wall:** the style of the pipeline board.
 - **A top-down sales funnel** in place of Mockup 2's funnel bars, in the style common in sales CRMs.
 
-Organizations, Contacts, Deals, Products, Bills, Quotes and the record pages aren't in the mockup, and follow the screens in [records.md](records.md#screens), [products.md](products.md#screens), [bills.md](bills.md#screens) and [quotes.md](quotes.md#screens) with the same shell, colors and type. Nor is the dashboard's Money section, which comes below the mockup's dashboard and follows [its own screen](bills.md#money-section). Nor is the quote document, the preview and the PDF, which [quotes.md](quotes.md#quote-document) sets out. Nor are the sign-in screen, the search results, the menu and the Company settings page, which follow their own screens in [sign-in.md](sign-in.md#sign-in-screen), [search.md](search.md#search-box-and-results), [shell.md](shell.md#shell) and [settings.md](settings.md#company-settings-page). The mockup's top bar has no Products, Bills or Quotes section, search box or menu, and ends with the date. Mockups 1 to 3 stay in `docs/mockups/` as a record of the options, and aren't a reference. The figures in the mockups come from `docs/mockups/shared.js` and are examples. The app's sample data follows M1 to M6.
+Organizations, Contacts, Deals, Products, Bills, Quotes, Invoices and the record pages aren't in the mockup, and follow the screens in [records.md](records.md#screens), [products.md](products.md#screens), [bills.md](bills.md#screens), [quotes.md](quotes.md#screens) and [invoices.md](invoices.md#screens) with the same shell, colors and type. Nor is the dashboard's Money section, which comes below the mockup's dashboard and follows [its own screen](dashboard.md#money-section). Nor is the quote document, the preview and the PDF, which [quotes.md](quotes.md#quote-document) sets out, or an invoice's paper, which follows [Invoice paper](#invoice-paper). Nor are the sign-in screen, the search results, the menu and the Company settings page, which follow their own screens in [sign-in.md](sign-in.md#sign-in-screen), [search.md](search.md#search-box-and-results), [shell.md](shell.md#shell) and [settings.md](settings.md#company-settings-page). The mockup's top bar has no Products, Bills, Quotes or Invoices section, search box or menu, and ends with the date. Mockups 1 to 3 stay in `docs/mockups/` as a record of the options, and aren't a reference. The figures in the mockups come from `docs/mockups/shared.js` and are examples. The app's sample data follows M1 to M6.
 
 The mockups show light mode only. Dark mode follows the dark values in [Color tokens](#color-tokens), and `docs/changes/dark-mode/` holds screenshots of the dashboard and the pipeline in both modes, at 1440 by 900 with the sample data.
 

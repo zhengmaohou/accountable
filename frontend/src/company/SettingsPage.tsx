@@ -1,7 +1,15 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Info } from "lucide-react";
-import { useEffect, useRef, type FormEvent, type HTMLAttributes } from "react";
-import { FormProvider, useForm, useFormContext } from "react-hook-form";
+import { Check, Info } from "lucide-react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type ComponentType,
+  type FormEvent,
+  type HTMLAttributes,
+} from "react";
+import { FormProvider, useForm, useFormContext, useWatch } from "react-hook-form";
 
 import { Field, messageId } from "../components/Field";
 import { LoadFailed } from "../components/LoadFailed";
@@ -10,19 +18,32 @@ import { SidePanel, WhoAndWhen } from "../components/RecordLayout";
 import { useNotify } from "../lib/notify";
 import { showSaveError } from "../lib/saveErrors";
 import {
+  DESIGNS,
+  accentColorProblem,
+  logoFileProblem,
   settingsSchema,
   toForm,
   toRequest,
   useCompanySettings,
+  useLogo,
+  useNewestSettings,
   useSaveSettings,
   type CompanySettings,
+  type Design,
   type SettingsValues,
 } from "./settings";
 
 const PREFIX_HINT = "Up to 10 letters, digits and hyphens.";
+const LOGO_HINT = "PNG or JPEG, up to 1 MB.";
+
+/**
+ * The sample invoice drawn beside the Documents panel's choices, in the look as chosen, before anything
+ * is saved (B21). App.tsx hands it over, because company/ imports no other area.
+ */
+export type LookPreview = ComponentType<{ design: Design; accentColor: string; logo: string | null }>;
 
 /** The Company settings page (B2). It shows the form only once the settings are read, so blanks can't be saved over them (B11). */
-export function SettingsPage() {
+export function SettingsPage({ preview }: { preview?: LookPreview }) {
   const settings = useCompanySettings();
   const shown = settings.data;
   return (
@@ -36,7 +57,7 @@ export function SettingsPage() {
       {shown ? (
         <>
           <LoadFailed onPage keeping error={settings.error} onRetry={() => settings.refetch()} />
-          <SettingsForm settings={shown} />
+          <SettingsForm settings={shown} preview={preview} />
         </>
       ) : (
         <LoadFailed onPage error={settings.error} onRetry={() => settings.refetch()} />
@@ -45,8 +66,9 @@ export function SettingsPage() {
   );
 }
 
-function SettingsForm({ settings }: { settings: CompanySettings }) {
+function SettingsForm({ settings, preview }: { settings: CompanySettings; preview?: LookPreview }) {
   const save = useSaveSettings();
+  const newest = useNewestSettings();
   const notify = useNotify();
   const form = useForm<SettingsValues>({ resolver: zodResolver(settingsSchema), defaultValues: toForm(settings) });
   const { isDirty } = form.formState;
@@ -55,9 +77,13 @@ function SettingsForm({ settings }: { settings: CompanySettings }) {
   const saving = useRef(false);
 
   // A teammate's newer save fills the form only if nothing has been typed since it was filled (B10).
+  // It's filled from the newest settings there are, not from the ones handed to it here. When the
+  // form's own save comes back, it's filled from the reply and so has nothing typed, a moment before
+  // the page is told of that reply. Until then `settings` is still what it was before the save, and
+  // would go back in the boxes (B8).
   useEffect(() => {
-    if (!isDirty) reset(toForm(settings));
-  }, [settings, isDirty, reset]);
+    if (!isDirty) reset(toForm(newest() ?? settings));
+  }, [settings, isDirty, reset, newest]);
 
   async function submit(values: SettingsValues) {
     // The boxes as they're sent, to tell what's typed while the save is on its way.
@@ -67,8 +93,13 @@ function SettingsForm({ settings }: { settings: CompanySettings }) {
       const typed = form.getValues();
       reset(toForm(saved));
       // What was typed meanwhile stays, still to be saved, so a teammate's save can't replace it either (B8, B10).
+      const keep = form.setValue as <Field extends keyof SettingsValues>(
+        field: Field,
+        value: SettingsValues[Field],
+        how: { shouldDirty: boolean },
+      ) => void;
       for (const field of Object.keys(typed) as (keyof SettingsValues)[]) {
-        if (typed[field] !== sent[field]) form.setValue(field, typed[field], { shouldDirty: true });
+        if (typed[field] !== sent[field]) keep(field, typed[field], { shouldDirty: true });
       }
       notify.success("Settings saved.");
     } catch (error) {
@@ -120,6 +151,9 @@ function SettingsForm({ settings }: { settings: CompanySettings }) {
               </div>
             </SidePanel>
           </div>
+        </div>
+        <div className="mt-3">
+          <DocumentsPanel saved={settings} preview={preview} />
         </div>
         <button type="submit" className="btn btn-primary mt-3" disabled={save.isPending}>
           Save settings
@@ -192,5 +226,183 @@ function AddressBox() {
         {...register("address")}
       />
     </Field>
+  );
+}
+
+/** The last accent color that passed its checks, so a refused one leaves the picker and the preview as they were (B21). */
+function useAccepted(typed: string, saved: string) {
+  const [accepted, setAccepted] = useState(saved);
+  const color = typed.trim().toUpperCase();
+  if (color !== accepted && accentColorProblem(color) === undefined) setAccepted(color);
+  return accepted;
+}
+
+/**
+ * How the company's invoices look: a design, an accent color and a logo, with a sample invoice
+ * beside them that follows each choice. Nothing changes until Save settings (B18).
+ */
+function DocumentsPanel({ saved, preview: Preview }: { saved: CompanySettings; preview?: LookPreview }) {
+  const { control } = useFormContext<SettingsValues>();
+  const [design, typedColor, logo] = useWatch({ control, name: ["design", "accent_color", "logo"] });
+  const accepted = useAccepted(typedColor, saved.accent_color);
+  const savedLogo = useLogo(saved.logo);
+  const shownLogo = logo === "keep" ? savedLogo : logo === "remove" ? null : logo.address;
+  const hasLogo = logo === "keep" ? saved.logo !== null : logo !== "remove";
+
+  return (
+    <SidePanel title="Documents">
+      <div className={Preview ? "grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] items-start gap-6" : "max-w-[440px]"}>
+        <div className="flex min-w-0 flex-col gap-4">
+          <DesignChoice chosen={design} />
+          <AccentColor accepted={accepted} />
+          <LogoChoice shown={shownLogo} hasLogo={hasLogo} />
+        </div>
+        {Preview && (
+          <div className="min-w-0 rounded-card bg-page p-5">
+            <Preview design={design} accentColor={accepted} logo={shownLogo} />
+          </div>
+        )}
+      </div>
+    </SidePanel>
+  );
+}
+
+/** Three designs to pick one of. The chosen one has a ring and a check mark in ink, which stand out in both modes. */
+function DesignChoice({ chosen }: { chosen: Design }) {
+  const { register } = useFormContext<SettingsValues>();
+  return (
+    <fieldset className="flex min-w-0 flex-col gap-1.5">
+      <legend className="mb-1 text-[13px] leading-[18px] font-semibold">Design</legend>
+      {DESIGNS.map(({ key, name, look }) => (
+        <label
+          key={key}
+          className={`flex cursor-pointer items-center gap-3 rounded-control bg-page px-3 py-2 has-focus-visible:outline-2 has-focus-visible:outline-focus ${chosen === key ? "ring-2 ring-ink ring-inset" : ""}`}
+        >
+          <input type="radio" value={key} className="sr-only" {...register("design")} />
+          <span className="min-w-0 flex-1">
+            <span className="block font-semibold">{name}</span>
+            <span className="block text-[13px] leading-[18px] text-muted">{look}</span>
+          </span>
+          {chosen === key && <Check size={18} aria-hidden="true" className="flex-none" />}
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
+/** The browser's own color box beside the hex code, so a color can be picked or typed. Either is checked at once (B19). */
+function AccentColor({ accepted }: { accepted: string }) {
+  const {
+    register,
+    setValue,
+    trigger,
+    formState: { errors },
+  } = useFormContext<SettingsValues>();
+  const id = boxId("accent_color");
+  const error = errors.accent_color?.message;
+  const check = () => void trigger("accent_color");
+
+  return (
+    <Field label="Accent color" htmlFor={id} error={error}>
+      <div className="flex items-center gap-2">
+        <input
+          type="color"
+          aria-label="Pick an accent color"
+          className="h-[38px] w-12 flex-none cursor-pointer rounded-control bg-page p-1"
+          value={accepted.toLowerCase()}
+          onChange={(event) => {
+            setValue("accent_color", event.target.value.toUpperCase(), { shouldDirty: true });
+            check();
+          }}
+        />
+        <input
+          id={id}
+          className="input num w-32"
+          spellCheck={false}
+          aria-invalid={!!error}
+          aria-describedby={error ? messageId(id) : undefined}
+          {...register("accent_color", { onChange: check })}
+        />
+      </div>
+    </Field>
+  );
+}
+
+/**
+ * The logo as it stands, on a white tile as it will sit on white paper, with Choose file and Remove logo.
+ * A chosen file is checked, read and kept with the form, and saved with the rest by Save settings (B20).
+ */
+function LogoChoice({ shown, hasLogo }: { shown: string | null; hasLogo: boolean }) {
+  const {
+    setValue,
+    setError,
+    clearErrors,
+    formState: { errors },
+  } = useFormContext<SettingsValues>();
+  const id = boxId("logo");
+  const error = errors.logo?.message;
+
+  function choose(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    // Emptied, so choosing the same file again still counts as a choice.
+    event.target.value = "";
+    if (!file) return;
+    const problem = logoFileProblem(file);
+    if (problem) {
+      setError("logo", { type: "file", message: problem });
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      clearErrors("logo");
+      setValue("logo", { name: file.name, address: String(reader.result) }, { shouldDirty: true });
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function remove() {
+    clearErrors("logo");
+    setValue("logo", "remove", { shouldDirty: true });
+  }
+
+  return (
+    <div className="flex min-w-0 flex-col gap-1">
+      <span className="text-[13px] leading-[18px] font-semibold">Logo</span>
+      <div className="flex items-center gap-3">
+        <div className="grid h-16 w-44 flex-none place-items-center rounded-control bg-white p-2">
+          {shown ? (
+            <img src={shown} alt="The logo" className="max-h-full max-w-full object-contain" />
+          ) : (
+            !hasLogo && <span className="text-[13px] leading-[18px] text-midnight">No logo</span>
+          )}
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <label className="btn btn-secondary cursor-pointer has-focus-visible:outline-2 has-focus-visible:outline-focus">
+            Choose file
+            <input
+              type="file"
+              accept="image/png,image/jpeg"
+              className="sr-only"
+              aria-describedby={messageId(id)}
+              onChange={choose}
+            />
+          </label>
+          {hasLogo && (
+            <button type="button" className="btn btn-secondary" onClick={remove}>
+              Remove logo
+            </button>
+          )}
+        </div>
+      </div>
+      {error ? (
+        <p id={messageId(id)} role="alert" className="text-[13px] leading-[18px] text-raspberry-text">
+          {error}
+        </p>
+      ) : (
+        <p id={messageId(id)} className="text-[13px] leading-[18px] text-muted">
+          {LOGO_HINT}
+        </p>
+      )}
+    </div>
   );
 }

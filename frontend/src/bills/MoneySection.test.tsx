@@ -83,9 +83,14 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** The bills' part, inside the section the dashboard draws for it, whose heading is the dashboard's to test (H10). */
 async function showMoney(summary: Summary | (() => unknown) = FIGURES) {
   const calls = mockApi({ [SUMMARY]: summary });
-  renderApp(<MoneySection />);
+  renderApp(
+    <section aria-label="Money">
+      <MoneySection />
+    </section>,
+  );
   const section = within(await screen.findByRole("region", { name: "Money" }));
   return { calls, section };
 }
@@ -97,10 +102,12 @@ async function figure(label: string) {
 }
 
 describe("the dashboard's Money section", () => {
-  it("is headed Money, set as a page title but a heading below the page's own", async () => {
+  it("leaves the section's heading to the dashboard, and names its own panels a level below it", async () => {
     const { section } = await showMoney();
-    const heading = section.getByRole("heading", { level: 2, name: "Money" });
-    expect(heading.className).toContain("text-[28px]");
+    expect((await section.findAllByRole("heading")).map((heading) => [heading.tagName, heading.textContent])).toEqual([
+      ["H3", "Bills due in the next 30 days"],
+      ["H3", "Spending by category"],
+    ]);
   });
 
   it("heads with three figures in dollars and cents, each with its count and its link to the Bills table", async () => {
@@ -173,11 +180,10 @@ describe("the Money section with nothing to show", () => {
 });
 
 describe("a Money section that can't be read", () => {
-  it("says so under its heading, and Try again reads it", async () => {
+  it("says so in its place, and Try again reads it", async () => {
     let broken = true;
     const { section } = await showMoney(() => (broken ? FAILED : { body: FIGURES }));
     expect((await section.findByRole("alert")).textContent).toContain("Couldn't load this.");
-    expect(section.getByRole("heading", { name: "Money" })).toBeTruthy();
     expect(section.queryByText("What we owe")).toBeNull();
 
     broken = false;

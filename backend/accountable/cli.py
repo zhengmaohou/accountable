@@ -28,13 +28,21 @@ from accountable.company import sample_data as company_sample_data
 from accountable.company import tables as company_tables
 from accountable.crm import sample_data as crm_sample_data
 from accountable.crm import tables as crm_tables
+from accountable.invoices import sample_data as invoices_sample_data
+from accountable.invoices import tables as invoices_tables
 from accountable.products import sample_data as products_sample_data
 from accountable.products import tables as products_tables
 from accountable.quotes import sample_data as quotes_sample_data
 from accountable.quotes import tables as quotes_tables
 
 # What seed and empty say they'll delete, area by area, in this order (C4).
-RECORDS = (*crm_tables.RECORDS, *products_tables.RECORDS, *bills_tables.RECORDS, *quotes_tables.RECORDS)
+RECORDS = (
+    *crm_tables.RECORDS,
+    *products_tables.RECORDS,
+    *bills_tables.RECORDS,
+    *quotes_tables.RECORDS,
+    *invoices_tables.RECORDS,
+)
 
 # What they leave: the people, so there's still someone to sign in as, and the company
 # settings, which seed writes the sample company over and empty leaves as they are (C4).
@@ -54,12 +62,18 @@ def fill_sample(conn: Connection) -> None:
     company_sample_data.fill(conn, db.utc_now())
     # Bills go in after the CRM's organizations: one of them is a supplier too, and the rest join them (M3).
     bills_sample_data.fill(conn, today)
-    # Last, because the sample quotes are built from the deals, the price list and the company's tax.
+    # After the company, because the sample quotes are built from the deals, the price list and the company's tax.
     quotes_sample_data.fill(conn, today)
+    # And so are the sample invoices, which take their numbers from the company's prefix too.
+    invoices_sample_data.fill(conn, today)
 
 
 def _counts(conn: Connection) -> dict[str, int]:
-    return {table.name: conn.execute(select(func.count()).select_from(table)).scalar_one() for table in RECORDS}
+    """How many of each record there are, by the table's name as it reads: invoice_payments are invoice payments."""
+    return {
+        table.name.replace("_", " "): conn.execute(select(func.count()).select_from(table)).scalar_one()
+        for table in RECORDS
+    }
 
 
 def _plural(count: int, name: str) -> str:

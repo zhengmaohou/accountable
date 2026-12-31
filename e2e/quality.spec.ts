@@ -5,6 +5,7 @@ import {
   SECTIONS as TOP_BAR,
   SIGNED_IN,
   addActivity,
+  addInvoice,
   addLinkedDeal,
   card,
   column,
@@ -21,8 +22,18 @@ const SIZES = [
   { width: 1440, height: 900 },
 ];
 
+/** A sample invoice that's still a draft, which has the form, and one that isn't, which has the paper alone. */
+async function sampleInvoices(request: APIRequestContext) {
+  const invoices: { id: number; status: string }[] = await (await request.get("/api/invoices")).json();
+  return {
+    draft: invoices.find((invoice) => invoice.status === "draft")!,
+    issued: invoices.find((invoice) => invoice.status === "issued")!,
+  };
+}
+
 async function recordPaths(request: APIRequestContext) {
   const get = async (route: string) => (await (await request.get(`/api${route}`)).json())[0].id;
+  const { draft, issued } = await sampleInvoices(request);
   return [
     `/organizations/${await get("/organizations")}`,
     `/contacts/${await get("/contacts")}`,
@@ -31,6 +42,9 @@ async function recordPaths(request: APIRequestContext) {
     `/bills/${await get("/bills")}`,
     // The newest sample quote, a draft, so its form and its preview are both on the page.
     `/quotes/${await get("/quotes")}`,
+    "/invoices/new",
+    `/invoices/${draft.id}`,
+    `/invoices/${issued.id}`,
   ];
 }
 
@@ -132,6 +146,26 @@ test("a walk through every screen and main action logs no console errors", async
   await page.goto("/quotes/new");
   await expect(page.getByRole("heading", { level: 1, name: "This deal no longer exists" })).toBeVisible();
 
+  // An invoice, from a draft to paid.
+  const { invoice } = await addInvoice(request, "Walked invoice");
+  await page.goto(`/invoices/${invoice.id}`);
+  await expect(page.getByLabel("Draft invoice, page 1 of 1")).toBeVisible();
+  await page.getByRole("button", { name: "Add line" }).click();
+  await page.getByPlaceholder("Search products").fill("Walked invoice work");
+  await page.getByRole("option", { name: "Walked invoice work" }).click();
+  await expect(page.getByRole("group", { name: "Line 2" })).toBeVisible();
+  await page.getByRole("button", { name: "Delete draft" }).click();
+  await expect(page.getByRole("alertdialog")).toContainText("This can't be undone.");
+  await page.getByRole("alertdialog").getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: "Issue invoice" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Issue invoice" }).click();
+  await expect(page.getByRole("button", { name: "Download PDF" })).toBeVisible();
+  await page.getByRole("button", { name: "Void invoice" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: "Record payment" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Record payment" }).click();
+  await expect(page.getByText("Paid in full")).toBeVisible();
+
   await page.goto("/pipeline");
   await expect(card(page, "Walked")).toBeVisible();
   await dropAtEnd(page, "Walked", "lost");
@@ -186,6 +220,7 @@ test("every control can be reached by Tab and shows a focus ring", async ({ page
     "A Deals",
     "A Products",
     "A Bills",
+    "A Invoices",
     "INPUT Search organizations, contacts, deals and products",
     `BUTTON Menu for ${SIGNED_IN.name}`,
     "BUTTON Add organization",
@@ -282,6 +317,52 @@ test("the Bills table's filter and a row's Mark paid, and the timeline's blocks,
   expect(due).toEqual([...due].sort((a, b) => a - b));
 });
 
+test("the invoice pages can be worked by Tab, each control with a focus ring", async ({ page, request }) => {
+  const menu = page.getByRole("banner").getByRole("button", { name: `Menu for ${SIGNED_IN.name}` });
+  const { draft, issued } = await sampleInvoices(request);
+
+  // The table: New invoice, the search, the seven filters, the eight headings, then the first row.
+  await page.goto("/invoices");
+  await expect(page.locator("tbody tr").first()).toBeVisible();
+  await menu.focus();
+  const table = [...(await tabThrough(page, 19))];
+  expect(table.slice(0, 2)).toEqual(["BUTTON New invoice", "INPUT Search invoices"]);
+  for (const filter of ["All", "Draft", "Issued", "Part paid", "Overdue", "Paid", "Void"]) {
+    expect(
+      table.some((name) => new RegExp(`^BUTTON ${filter}\\d+$`).test(name)),
+      filter,
+    ).toBe(true);
+  }
+  expect(table).toEqual(expect.arrayContaining(["BUTTON Number", "BUTTON Status", "BUTTON Balance"]));
+  expect(table.at(-1)).toMatch(/^A INV-\d{4}$/);
+
+  // A draft, from its buttons through Bill to and its first line.
+  await page.goto(`/invoices/${draft.id}`);
+  await expect(page.getByLabel(/^Draft invoice, page 1 of/)).toBeVisible();
+  await menu.focus();
+  const form = [...(await tabThrough(page, 10))];
+  expect(form.slice(0, 3)).toEqual(["BUTTON Delete draft", "BUTTON Save draft", "BUTTON Issue invoice"]);
+  expect(form[3]).toMatch(/^A /); // The deal, which is fixed once saved.
+  expect(form.slice(4, 9)).toEqual([
+    "TEXTAREA Bill to",
+    "BUTTON Add line",
+    "INPUT Description",
+    "INPUT Quantity",
+    "INPUT Unit price",
+  ]);
+  expect(form[9]).toMatch(/^BUTTON Remove /);
+
+  // An issued one, which has no form.
+  await page.goto(`/invoices/${issued.id}`);
+  await expect(page.getByLabel(/^Invoice INV-\d{4}, page 1 of/)).toBeVisible();
+  await menu.focus();
+  expect([...(await tabThrough(page, 3))]).toEqual([
+    "BUTTON Download PDF",
+    "BUTTON Void invoice",
+    "BUTTON Record payment",
+  ]);
+});
+
 /** How many lines each element's text takes up. */
 function linesOf(elements: Locator) {
   return elements.evaluateAll((found) =>
@@ -333,7 +414,7 @@ test("the Company settings form can be tabbed through in order, with a focus rin
     .getByRole("banner")
     .getByRole("button", { name: `Menu for ${SIGNED_IN.name}` })
     .focus();
-  const reached = [...(await tabThrough(page, 10))];
+  const reached = [...(await tabThrough(page, 15))];
   expect(reached).toEqual([
     "INPUT Company name",
     "TEXTAREA Address",
@@ -344,6 +425,12 @@ test("the Company settings form can be tabbed through in order, with a focus rin
     "INPUT Payment terms",
     "INPUT Quote prefix",
     "INPUT Invoice prefix",
+    // The three designs are one stop, on the one that's chosen. The arrow keys move between them.
+    "INPUT ModernA band of your color across the top.",
+    "INPUT Pick an accent color",
+    "INPUT Accent color",
+    "INPUT Choose file",
+    "BUTTON Remove logo",
     "BUTTON Save settings",
   ]);
 });
@@ -488,6 +575,21 @@ test.describe("a tab left open past midnight", () => {
     await page.clock.fastForward(PAST_MIDNIGHT);
 
     await reading;
+  });
+
+  test("the Money section and the Invoices table read their figures again", async ({ page }) => {
+    await openBeforeMidnight(page, "/");
+    await expect(page.getByRole("region", { name: "Customers owe" })).toBeVisible();
+    const money = page.waitForRequest((sent) => new URL(sent.url()).pathname === "/api/invoices/money");
+    await page.clock.fastForward(PAST_MIDNIGHT);
+    await money;
+
+    await page.clock.setSystemTime(new Date().setHours(23, 58, 0, 0));
+    await page.getByRole("navigation", { name: "Sections" }).getByRole("link", { name: "Invoices" }).click();
+    await expect(page.locator("tbody tr").first()).toBeVisible();
+    const invoices = page.waitForRequest((sent) => new URL(sent.url()).pathname === "/api/invoices");
+    await page.clock.fastForward(PAST_MIDNIGHT);
+    await invoices;
   });
 
   test("a laptop waking the next morning catches up when its window is used", async ({ page, request }) => {

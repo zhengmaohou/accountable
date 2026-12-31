@@ -1,11 +1,13 @@
 import io
+from datetime import date
 
 import pytest
 from accountable import cli, db, users
 from accountable.company import documents
-from accountable.company.sample_data import SAMPLE_COMPANY
+from accountable.company.sample_data import SAMPLE_COMPANY, sample_logo
 from accountable.company.tables import company_settings
 from accountable.crm.tables import organizations
+from accountable.invoices.tables import invoice_lines, invoice_payments, invoices
 from accountable.quotes.tables import quote_lines, quotes
 from conftest import TODAY, insert_row
 from sqlalchemy import func, select, update
@@ -49,6 +51,20 @@ def with_records(make):
         )
         line = {"position": 1, "product_id": product, "name": "Pro license", "quantity": 1, "unit_price_cents": 4950}
         insert_row(conn, quote_lines, quote_id=quote, **line)
+        invoice = insert_row(conn, invoices, deal_id=deal, status="issued", bill_to="Harbor & Pine", number="INV-0001")
+        insert_row(
+            conn,
+            invoice_lines,
+            invoice_id=invoice,
+            product_id=product,
+            position=0,
+            description="Pro license",
+            quantity=1,
+            unit_price_cents=4950,
+        )
+        insert_row(
+            conn, invoice_payments, invoice_id=invoice, paid_on=date(2026, 10, 31), amount_cents=100, method="cash"
+        )
 
 
 EMPTY = {table.name: 0 for table in WIPED}
@@ -57,6 +73,7 @@ EMPTY = {table.name: 0 for table in WIPED}
 def test_every_table_but_the_people_and_the_settings_is_wiped():
     # The check is looking in the right place.
     assert {"stage_changes", "products", "number_counters", "bills", "quotes", "quote_lines"} <= set(EMPTY)
+    assert {"invoices", "invoice_lines", "invoice_payments"} <= set(EMPTY)
     assert {"users", "company_settings"}.isdisjoint(EMPTY)
 
 
@@ -65,7 +82,7 @@ def test_the_wipe_sees_every_areas_tables():
     source = (db.ROOT / "backend" / "accountable" / "cli.py").read_text()
     areas = sorted(path.parent.name for path in (db.ROOT / "backend" / "accountable").glob("*/tables.py"))
     # The check is looking in the right place.
-    assert {"bills", "company", "crm", "products", "quotes"} <= set(areas)
+    assert {"bills", "company", "crm", "invoices", "products", "quotes"} <= set(areas)
     for area in areas:
         assert f"from accountable.{area} import tables" in source, area
 
@@ -75,7 +92,8 @@ def test_shows_what_will_be_lost_and_needs_yes(with_records, monkeypatch, capsys
     answer(monkeypatch, "yes\n")
     assert cli.main([command]) == 0
     output = capsys.readouterr().out
-    assert "1 organization, 1 contact, 1 deal, 1 activity, 1 product, 1 bill, 1 quote." in output
+    lost = "1 organization, 1 contact, 1 deal, 1 activity, 1 product, 1 bill, 1 quote, 1 invoice, 1 invoice payment."
+    assert lost in output
     assert "can't be undone" in output
 
 
@@ -84,8 +102,8 @@ def test_counts_read_naturally_when_there_are_several(make, monkeypatch, capsys)
     make.organization()
     answer(monkeypatch, "no\n")
     cli.main(["empty"])
-    counted = "2 organizations, 0 contacts, 0 deals, 0 activities, 0 products, 0 bills, 0 quotes."
-    assert counted in capsys.readouterr().out
+    lost = "2 organizations, 0 contacts, 0 deals, 0 activities, 0 products, 0 bills, 0 quotes, 0 invoices"
+    assert f"{lost}, 0 invoice payments." in capsys.readouterr().out
 
 
 def test_seed_replaces_everything_with_the_sample_data(with_records, monkeypatch):
@@ -105,17 +123,25 @@ def test_seed_replaces_everything_with_the_sample_data(with_records, monkeypatch
     }
     assert after["quotes"] == 40
     assert after["quote_lines"] >= 120
+    assert after["invoices"] == 33
+    assert 25 <= after["invoice_payments"] <= 45
+    assert after["invoice_lines"] >= 2 * 33
     # Each count starts again at 1, and the sample quotes take theirs from there, so the next carries on (M8).
     with db.reading() as conn:
         numbers = list(conn.scalars(select(quotes.c.number).order_by(quotes.c.id)))
     assert (numbers[0], numbers[-1]) == ("QT-0001", "QT-0040")
-    assert (take_number("quote"), take_number("invoice")) == ("QT-0041", "INV-0001")
+    # So do the 30 sample invoices that have a number, from INV-0001 (IN35).
+    assert (take_number("quote"), take_number("invoice")) == ("QT-0041", "INV-0031")
 
 
 def test_empty_removes_every_record(with_records, monkeypatch):
-    """Bills go before the organizations they hold, and quotes before their deals, or the database would refuse (D4)."""
+    """Bills go before the organizations they hold, and quotes and invoices before their deals (D4).
+
+    In any other order the database would refuse.
+    """
     before = counts()
     assert (before["bills"], before["quotes"], before["quote_lines"]) == (1, 1, 1)
+    assert (before["invoices"], before["invoice_lines"], before["invoice_payments"]) == (1, 1, 1)
     answer(monkeypatch, "yes\n")
     cli.main(["empty"])
     assert counts() == EMPTY
@@ -252,6 +278,38 @@ def test_empty_leaves_the_settings_as_they_were(changed_settings):
     assert cli.main(["empty", "--yes"]) == 0
     assert the_settings() == before
     assert {name: before[name] for name in OUR_OWN} == OUR_OWN
+
+
+OUR_LOGO = {"logo": b"our own logo", "logo_type": "image/png", "logo_fingerprint": "ours"}
+
+
+def the_logo() -> dict:
+    with db.reading() as conn:
+        row = conn.execute(select(company_settings)).one()._mapping
+    return {name: row[name] for name in OUR_LOGO}
+
+
+@pytest.fixture
+def our_logo(changed_settings):
+    with db.writing() as conn:
+        conn.execute(update(company_settings).values(**OUR_LOGO))
+
+
+def test_seed_puts_the_sample_logo_back(our_logo):
+    assert cli.main(["seed", "--yes"]) == 0
+    sample = sample_logo()
+    assert the_logo() == {"logo": sample.data, "logo_type": "image/png", "logo_fingerprint": sample.fingerprint}
+
+
+def test_seed_gives_a_company_with_no_logo_the_sample_one(changed_settings):
+    assert the_logo()["logo"] is None
+    assert cli.main(["seed", "--yes"]) == 0
+    assert the_logo()["logo"] == sample_logo().data
+
+
+def test_empty_leaves_the_logo_as_it_was(our_logo):
+    assert cli.main(["empty", "--yes"]) == 0
+    assert the_logo() == OUR_LOGO
 
 
 def test_seed_says_the_settings_will_be_replaced_and_empty_doesnt(with_records, monkeypatch, capsys):

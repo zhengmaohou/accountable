@@ -4,7 +4,7 @@ that reads numbers exactly."""
 
 import json
 import re
-from collections.abc import Callable, Coroutine, Iterable, Mapping
+from collections.abc import Callable, Coroutine, Iterable, Mapping, Sequence
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Annotated, Any
@@ -43,13 +43,35 @@ def field_messages(errors: Iterable[Mapping[str, Any]], messages: Mapping[str, s
     """Each bad field's message: its check's own, or else the one the areas give that field."""
     fields: dict[str, str] = {}
     for error in errors:
-        location = error["loc"]
-        field = str(location[1]) if len(location) > 1 else "body"
+        field, name = _field(error["loc"])
         if error["type"] == "value_error":
             fields.setdefault(field, str(error["ctx"]["error"]))
         else:
-            fields.setdefault(field, messages.get(field, "Check this field"))
+            fields.setdefault(field, messages.get(name, "Check this field"))
     return fields
+
+
+def _field(location: Sequence[str | int]) -> tuple[str, str]:
+    """What a bad field is called in the reply, and the name its area keeps its message under.
+
+    A field inside a list is called by its whole path, such as lines.2.quantity, so the page can
+    put the message beside the right line, and its message is kept under its own name, quantity.
+    Any other field is called by its name at the top of the request, as it always was. So is a
+    list whose item isn't the kind of thing it holds, such as a line that's a number: that item
+    has no field to put a message beside, so it's the list that's wrong, as lines.
+    """
+    path = list(location[1:])
+    if not path:
+        return "body", "body"
+    names = [part for part in path if isinstance(part, str)]
+    # A body that isn't JSON at all is reported at a place in its text, which is a number with no name.
+    if not names:
+        return str(path[0]), str(path[0])
+    while isinstance(path[-1], int):
+        path.pop()
+    if any(isinstance(part, int) for part in path):
+        return ".".join(str(part) for part in path), names[-1]
+    return str(path[0]), str(path[0])
 
 
 def _name(value: str) -> str:

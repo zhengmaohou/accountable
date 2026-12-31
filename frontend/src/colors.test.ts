@@ -23,6 +23,16 @@ const COLOR_VALUES = [
   { name: "a color function", pattern: /(?<![a-z])(rgba?|hsla?|hwb|lab|lch|oklab|oklch)\(/i },
 ];
 
+// The one place app code quotes a color as words, not to color anything with: the message that shows how
+// to type an accent color (B19). The project owner agreed this exception, by name, with the invoices plan.
+const QUOTED_AS_WORDS = /^export const ACCENT_COLOR_MESSAGE = "Enter a color such as #[0-9A-F]{6}";$/;
+
+function linesOf(file: string) {
+  return readFileSync(file, "utf8")
+    .split("\n")
+    .map((line, index) => ({ line, at: `${path.relative(SOURCE, file)}:${index + 1}` }));
+}
+
 /** What's between the braces that follow the first match of start, nested braces included. */
 function blockAfter(css: string, start: string) {
   const opening = css.indexOf("{", css.indexOf(start));
@@ -58,14 +68,28 @@ describe("colors", () => {
   it("are named only in styles.css, so each one is a token with a dark value", () => {
     expect(APP_FILES.length).toBeGreaterThan(50);
     const found = APP_FILES.flatMap((file) =>
-      readFileSync(file, "utf8")
-        .split("\n")
-        .flatMap((line, index) =>
+      linesOf(file)
+        .filter(({ line }) => !QUOTED_AS_WORDS.test(line))
+        .flatMap(({ line, at }) =>
           COLOR_VALUES.filter(({ pattern }) => pattern.test(line)).map(
-            ({ name }) => `${path.relative(SOURCE, file)}:${index + 1} names ${name}: ${line.trim()}`,
+            ({ name }) => `${at} names ${name}: ${line.trim()}`,
           ),
         ),
     );
     expect(found).toEqual([]);
+  });
+
+  it("are quoted as words in one message only, the one that shows how to type an accent color", () => {
+    const quoted = APP_FILES.flatMap((file) => linesOf(file).filter(({ line }) => QUOTED_AS_WORDS.test(line)));
+    expect(quoted.map(({ at }) => at.split(path.sep).join("/").replace(/:\d+$/, ""))).toEqual(["company/settings.ts"]);
+  });
+
+  it.each([
+    'export const ACCENT_COLOR_MESSAGE = "Enter a color such as #3B4CCA"; const fill = "#3B4CCA";',
+    'export const OTHER_MESSAGE = "Enter a color such as #3B4CCA";',
+    '  const ACCENT_COLOR_MESSAGE = "Enter a color such as #3B4CCA";',
+    'export const ACCENT_COLOR_MESSAGE = "#3B4CCA";',
+  ])("still catch a color anywhere else, such as in %j", (line) => {
+    expect(QUOTED_AS_WORDS.test(line)).toBe(false);
   });
 });

@@ -7,6 +7,7 @@ from accountable.bills.tables import bills, number_key
 from accountable.company import documents
 from accountable.company.tables import company_settings, number_counters
 from accountable.crm.tables import activities, contacts, deals, organizations, stage_changes
+from accountable.invoices.tables import invoice_lines, invoice_payments, invoices
 from accountable.products.tables import products
 from accountable.quotes.tables import quote_lines, quotes
 from accountable.users import users
@@ -92,6 +93,11 @@ def test_the_spec_indexes_exist(database):
     assert ("deal_id",) in indexes["quotes"]
     assert ("quote_id", "position") in indexes["quote_lines"]
     assert ("product_id",) in indexes["quote_lines"]
+    assert ("deal_id",) in indexes["invoices"]
+    assert ("invoice_id",) in indexes["invoice_lines"]
+    assert ("product_id",) in indexes["invoice_lines"]
+    assert ("invoice_id",) in indexes["invoice_payments"]
+    assert ("paid_on",) in indexes["invoice_payments"]
 
 
 def test_product_names_have_a_unique_index(database):
@@ -114,6 +120,22 @@ def test_one_suppliers_bill_numbers_have_a_unique_index(database):
     assert unique[("organization_id", "number_key")]
 
 
+def test_invoice_numbers_have_a_unique_index(database):
+    unique = {
+        tuple(index["column_names"]): index["unique"] for index in inspect(db.engine()).get_indexes(invoices.name)
+    }
+    assert unique[("number",)]
+
+
+def test_an_invoice_holds_its_deal_and_takes_its_lines_with_it(database):
+    """No delete rule on the deal, so the database refuses that delete too (D4), and a draft's lines go with it."""
+    keys = live()
+    assert (("deal_id",), "deals", None) in keys["invoices"]["foreign_keys"]
+    assert (("invoice_id",), "invoices", "CASCADE") in keys["invoice_lines"]["foreign_keys"]
+    assert (("product_id",), "products", None) in keys["invoice_lines"]["foreign_keys"]
+    assert (("invoice_id",), "invoices", None) in keys["invoice_payments"]["foreign_keys"]
+
+
 def test_every_foreign_key_has_an_index(database):
     """One that starts with the key's columns will do, as the unique index on a bill's supplier and number does."""
     for name, built in live().items():
@@ -127,7 +149,17 @@ def test_users_and_who_added_each_record_are_built(database):
     built = live()
     assert built["users"]["columns"]["id"] == ("TEXT", False)
     assert built["users"]["columns"]["email"] == ("TEXT", False)
-    for record in ("organizations", "contacts", "deals", "activities", "products", "bills", "quotes"):
+    for record in (
+        "organizations",
+        "contacts",
+        "deals",
+        "activities",
+        "products",
+        "bills",
+        "quotes",
+        "invoices",
+        "invoice_payments",
+    ):
         assert (("created_by",), "users", None) in built[record]["foreign_keys"], record
         assert (("updated_by",), "users", None) in built[record]["foreign_keys"], record
     assert (("created_by",), "users", None) in built["stage_changes"]["foreign_keys"]
@@ -499,6 +531,11 @@ BLANK_SETTINGS = {
     "payment_terms_days": 30,
     "quote_prefix": "QT-",
     "invoice_prefix": "INV-",
+    "design": "classic",
+    "accent_color": "#073B4C",
+    "logo": None,
+    "logo_type": None,
+    "logo_fingerprint": None,
     "updated_by": None,
 }
 
@@ -619,6 +656,45 @@ def test_upgrading_from_before_quotes_keeps_every_row_and_the_count_of_numbers(d
         assert conn.exec_driver_sql("PRAGMA foreign_key_check").all() == []
 
 
+SAVED_SETTINGS = {"company_name": "Northwind Traders", "tax_rate": 7250, "invoice_prefix": "NW-"}
+
+
+@pytest.fixture
+def database_from_before_invoices(tmp_path, monkeypatch):
+    """With records and settings someone has saved, and the bills' and quotes' tables, as the team's database has."""
+    path = tmp_path / "before-invoices.db"
+    monkeypatch.setenv("ACCOUNTABLE_DB", str(path))
+    db.dispose()
+    fill_at(path, "0008")
+    saved = table("company_settings", *(column(name) for name in SAVED_SETTINGS))
+    with db.writing() as conn:
+        conn.execute(update(saved).values(**SAVED_SETTINGS))
+    db.dispose()
+    yield path
+    db.dispose()
+
+
+def test_upgrading_from_before_invoices_keeps_every_row_and_gives_the_settings_the_default_look(
+    database_from_before_invoices,
+):
+    before = everything()
+    assert "invoices" not in inspect(db.engine()).get_table_names()
+    db.dispose()
+
+    assert db.prepare_database(nothing) is False
+
+    assert all(before.values())
+    assert everything() == before
+    [settings] = the_settings()
+    assert {name: settings[name] for name in SAVED_SETTINGS} == SAVED_SETTINGS
+    assert (settings["design"], settings["accent_color"]) == ("classic", "#073B4C")
+    assert (settings["logo"], settings["logo_type"], settings["logo_fingerprint"]) == (None, None, None)
+    with db.reading() as conn:
+        for added in (invoices, invoice_lines, invoice_payments):
+            assert conn.execute(select(func.count()).select_from(added)).scalar_one() == 0
+        assert conn.exec_driver_sql("PRAGMA foreign_key_check").all() == []
+
+
 def test_a_new_database_starts_with_the_blank_settings_before_the_sample_data(database):
     [settings] = the_settings()
     assert {name: settings[name] for name in BLANK_SETTINGS} == BLANK_SETTINGS
@@ -636,7 +712,7 @@ def test_the_migrations_see_every_areas_tables():
     env = (db.MIGRATIONS / "env.py").read_text()
     areas = sorted(path.parent.name for path in db.MIGRATIONS.parent.glob("*/tables.py"))
     # The check is looking in the right place.
-    assert {"bills", "company", "crm", "products", "quotes"} <= set(areas)
+    assert {"bills", "company", "crm", "invoices", "products", "quotes"} <= set(areas)
     for area in areas:
         assert f"from accountable.{area} import tables" in env, area
 
@@ -699,6 +775,24 @@ def test_on_postgres_a_quotes_status_is_checked(postgres_sql):
     created = postgres_sql[postgres_sql.index("CREATE TABLE quotes") :].split(";")[0]
     assert "CONSTRAINT ck_quotes_status CHECK (status IN ('draft', 'sent', 'accepted', 'declined'))" in created
     assert "FOREIGN KEY(deal_id) REFERENCES deals (id)," in created
+
+
+def created_table(sql: str, name: str) -> str:
+    return sql[sql.index(f"CREATE TABLE {name} ") :].split(";")[0]
+
+
+def test_on_postgres_every_invoice_amount_is_64_bit(postgres_sql):
+    invoice = created_table(postgres_sql, "invoices")
+    for cents in ("subtotal_cents", "tax_cents", "total_cents"):
+        assert f"{cents} BIGINT," in invoice, cents
+    assert "unit_price_cents BIGINT NOT NULL" in created_table(postgres_sql, "invoice_lines")
+    assert "amount_cents BIGINT NOT NULL" in created_table(postgres_sql, "invoice_payments")
+
+
+def test_on_postgres_the_logo_is_bytes_and_the_look_keeps_its_defaults(postgres_sql):
+    assert "ALTER TABLE company_settings ADD COLUMN logo BYTEA;" in postgres_sql
+    assert "ALTER TABLE company_settings ADD COLUMN design TEXT DEFAULT 'classic' NOT NULL;" in postgres_sql
+    assert "ALTER TABLE company_settings ADD COLUMN accent_color TEXT DEFAULT '#073B4C' NOT NULL;" in postgres_sql
 
 
 def test_on_postgres_every_table_gets_row_level_security(postgres_sql):

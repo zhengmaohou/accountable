@@ -72,6 +72,14 @@ function appCode() {
 }
 
 describe("the layout rules", () => {
+  it("hold invoices to building only on the first areas' queries and the CRM's deals", () => {
+    const builtOn = appCode()
+      .filter((file) => areaOf(file) === "invoices")
+      .flatMap(imported)
+      .filter((target) => FIRST_AREAS.includes(areaOf(target) ?? ""));
+    expect([...new Set(builtOn)].sort()).toEqual(["crm/queries.ts", "products/queries.ts"]);
+  });
+
   // The first areas, whatever later ones there are, so a later area adds itself to no list here.
   it("find every area", () => {
     expect(AREAS).toEqual(expect.arrayContaining(FIRST_AREAS));
@@ -117,8 +125,15 @@ describe("the layout rules", () => {
 
   it("never let a later area import another", () => {
     const later = appCode().filter(isLaterArea);
-    // Bills and quotes are both later areas, so the check is looking in the right place and has two to keep apart.
-    expect(later).toEqual(expect.arrayContaining(["bills/queries.ts", "quotes/queries.ts"]));
+    // Bills, quotes and invoices are all later areas, so the check is looking in the right place and has three to keep apart.
+    expect(later).toEqual(
+      expect.arrayContaining([
+        "bills/queries.ts",
+        "quotes/queries.ts",
+        "invoices/queries.ts",
+        "invoices/pages/Invoice.tsx",
+      ]),
+    );
     const wrong = later
       .flatMap((file) => imported(file).map((target) => ({ file, target })))
       .filter(({ file, target }) => isLaterArea(target) && areaOf(target) !== areaOf(file));

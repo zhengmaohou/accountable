@@ -5,6 +5,7 @@ from accountable import db, holds, main
 from accountable.bills.tables import bills
 from accountable.crm.tables import activities, contacts, deals, organizations, stage_changes
 from accountable.holds import Hold
+from accountable.invoices.tables import invoices
 from accountable.quotes.tables import quotes
 from conftest import NOW, TODAY
 from sqlalchemy import func, select
@@ -124,9 +125,9 @@ def test_a_won_deal_stays_counted_after_its_organization_and_contact_go(api, mak
     assert dashboard["deals_won_this_month"] == 1
 
 
-# Only bills hold an organization so far, and only quotes hold a deal, so these stand in for the
-# other areas' records, such as a deal's invoices: a deal's activities, and an organization's
-# contacts and deals.
+# Bills hold an organization, and quotes and invoices each hold a deal. These stand in for an
+# area's records all the same, so the tests here need no area: a deal's activities, and an
+# organization's contacts and deals.
 STAND_IN_HOLDS = [
     Hold(activities.c.deal_id, "activity"),
     Hold(contacts.c.organization_id, "contact"),
@@ -143,11 +144,17 @@ def where(hold: Hold) -> tuple[str, str, str]:
     return hold.link.table.name, hold.link.name, hold.noun
 
 
-def test_a_bills_supplier_and_a_quotes_deal_are_the_only_holds_the_areas_give():
-    both = [("bills", "organization_id", "bill"), ("quotes", "deal_id", "quote")]
-    assert [where(hold) for area in main.AREAS for hold in area.holds] == both
-    assert [where(hold) for hold in main.app.state.holds] == both
-    assert [hold.held for hold in main.app.state.holds] == [organizations, deals]
+def test_a_bills_supplier_a_quotes_deal_and_an_invoices_deal_are_the_only_holds_the_areas_give():
+    """In the order main.AREAS has the areas, which is the order a refusal names them in."""
+    every = [
+        ("bills", "organization_id", "bill"),
+        ("quotes", "deal_id", "quote"),
+        ("invoices", "deal_id", "invoice"),
+    ]
+    assert [where(hold) for area in main.AREAS for hold in area.holds] == every
+    assert [where(hold) for hold in main.app.state.holds] == every
+    assert [hold.held for hold in main.app.state.holds] == [organizations, deals, deals]
+    assert main.app.state.holds[-1].link is invoices.c.deal_id
 
 
 def test_an_organization_with_bills_cant_be_deleted_until_they_are_deleted_or_moved(api, make):

@@ -855,6 +855,231 @@ A second independent review, `docs/changes/quotes/independent-review-cp.md`, fou
 
 For the owner to decide, since the merge chose them: Quotes after Bills in the top bar and on an organization's page, where Products, Quotes, Bills and Deals, Quotes, Bills would keep selling together. Either is one line in `App.tsx` and `e2e/helpers.ts`, plus the bills' test of where its panel sits.
 
+## Invoices: design
+
+On the `invoices` branch, `docs/spec.md` and the area files now describe Accountable with invoices and payments in it, as it will be once the branch merges. Nothing is built yet. `docs/specs/invoices.md` is new, with requirements IN1 to IN37, the company settings gain B18 to B21 for how invoices look, and the intent is in `docs/changes/invoices/intent.md`.
+
+The spec settles these, which the intent left open:
+
+- **One layout for the preview and the PDF (IN20).** The backend places everything on an invoice's page, and the preview and the PDF each only draw that. It's what makes "a PDF that looks like its preview" something a test can hold to, for every design, color and logo, and it leaves one copy of each design to keep. The cost is that the live preview asks the backend each time typing pauses.
+- **The PDF library.** The spec names ReportLab, with Pillow, which it needs. Both resolve with uv for Linux as ready-made wheels, with no system packages. They're new dependencies, and the plan still has to make the case for them.
+- **Fonts on the PDF.** The same three typefaces as the app, as TrueType files in the backend, because the Fontsource packages hold only web fonts.
+- **Where the look lives.** The design, the accent color and the logo are company settings, kept and saved in `company/` with the rest of the Company settings form, so one Save settings saves them and a later area can read them. The sample invoice beside them is the invoices' own, handed to the page through `App.tsx`. The logo's bytes sit in the settings' one row and no ordinary read selects them.
+- **The logo travels as JSON.** It's base64 text in the settings' save, so the API still takes nothing but JSON, and the backend checks it by reading it as a picture.
+- **The three designs:** Classic, Modern and Minimal, each using the accent color its own way, with the app's fonts on white paper in both modes.
+- **Statuses.** Four are kept, draft, issued, paid and void, and six are shown. Part paid and overdue are worked out on each read, and an overdue invoice that's part paid shows as Overdue.
+- **Limits the intent didn't give:** 1 to 100 lines, Bill to of up to 8 lines and 500 characters, a logo of up to 2,000 pixels a side as well as 1 MB, 4.5:1 against white for the accent color, a payment dated today or earlier, and no issuing until a company name is saved.
+- **Deals.** An invoice holds its deal and not its organization. A deal with invoices can still change stage, and an invoice's organization is its deal's as it is today.
+- **Search.** The top bar's search doesn't find invoices. The Invoices table's own search does.
+- **The Money section** is headed Money, with panels that name themselves, Customers owe and Payments received, as the bills intent expects, so whichever of the two merges second puts both under the one heading.
+- **Sample data.** One void invoice with its replacement, beyond the statuses the intent lists, so that every status has an example, and a payment in each of the last 12 months.
+- **Speed.** Q1's limits now include 500 invoices with 1,500 lines and 1,000 payments, and three new timings: the Money section's data, an invoice's preview and its PDF.
+- **Requirement ids.** Everything invoices adds is numbered IN in its own file, the sample data's rules included, so it can't clash with an M or H number another branch adds.
+
+Not settled, and not checked:
+
+- **ReportLab on Render.** It installs for Linux, but no PDF has been made there. The by-hand check of the shared app in `docs/specs/testing.md` covers it.
+- **Merging.** The migration is written as `0007`, which quotes and bills will each use too, so the later ones renumber. All three branches add a section to the top bar, and bills adds a Money section of its own.
+
+## Invoices: build
+
+Invoices and payments are built on the `invoices` branch, to `docs/changes/invoices/plan.md`, in its order of work. The plan's commit was taken as the owner's yes to its two picks: ReportLab for the PDF, and one named exception in `frontend/src/colors.test.ts` for the message "Enter a color such as #3B4CCA".
+
+- **Backend:** `backend/accountable/invoices/` holds the tables, the rules, the routes and their reads, the paper's layout in three designs, the PDF, the fonts and the sample invoices. Migration `0007` adds `invoices`, `invoice_lines` and `invoice_payments`, and five columns to the settings' row: `design`, `accent_color`, `logo`, `logo_type` and `logo_fingerprint`. `company/logo.py` checks an uploaded logo, and `GET /settings/logo` sends it. `api.py` names a field inside a list by its path, such as `lines.2.quantity`.
+- **Frontend:** `frontend/src/invoices/` holds the Invoices table, a draft's form with its live preview, an issued invoice's page with its payments, the panels on a deal's and an organization's page, the dashboard's Money section and the settings' sample invoice. The Company settings page has the Documents panel. `components/Confirm.tsx` asks before issuing, `DataTable` can have rows with no buttons and its own words when empty, and `lib/saveErrors.ts` puts a list field's message beside its line.
+- **New dependencies:** `reportlab` and `pillow`, with `charset-normalizer`, which ReportLab needs. The font files in `backend/accountable/invoices/fonts/` came from the Instrument Sans, Instrument Serif and JetBrains Mono projects on GitHub, with their OFL licenses beside them.
+- **Phase 1's measurements,** before anything was built on them: ReportLab registers the five fonts in under 20ms, lays out 100 lines in 5ms and writes a four-page PDF in 22ms. Chrome's text widths match ReportLab's to 0.01 points with kerning and ligatures off, and differ by up to 4.7 points a line with kerning on, so the preview turns both off (IN20).
+
+What differs from the plan, each decided during the build:
+
+- **The reads moved out of `router.py`** into `invoices/queries.py`, so the preview and the PDF share one read and stay inside the query budgets in `test_limits.py`. `invoices/fonts.py`, and `draft.ts`, `AddLine.tsx`, `usePreview.ts` and `test-utils.tsx` in the frontend, are files the plan didn't list. So is `backend/tests/invoice_helpers.py`.
+- **A status mark is one item of the paper,** with a `stroke` for its outline's width, which the plan's example left out. `docs/specs/backend.md` now says what a mark holds.
+- **The company's details have a most they show on paper:** two lines for the name, eight for the address, two each for the email and the phone, three for the tax label. The spec gave the address's only. Without the rest, a very long name or tax label could push the page's contents off it (IN24).
+- **The void sample invoice's replacement is issued later than its deal's win,** within the last 30 days. IN35 said every sample invoice is issued within a few days of its win, and IN36 couldn't then hold on the last days of a long month. `docs/specs/invoices.md` says so now.
+- **Words the spec didn't give:** "Choose a product from the price list", "This product is archived. Choose an active one", "Choose how it was paid", "Choose a design", "Invoice not found", "Payment not found", "There's no logo.", and "Void. It owes nothing." in a void invoice's Balance panel.
+- **A save elsewhere doesn't read the logo again.** `lib/records.ts` leaves a read marked as kept until it changes alone, so the logo, up to 1 MB, is fetched once and again only when the settings' fingerprint changes.
+- **Existing tests that changed:** the dashboard's "fits 1440 by 900" test now checks that the dashboard's own part fits, since the page scrolls on to Money (H10). The settings' fit test checks the first three panels, as `settings.md` says. The tab-order tests count the new section and the Documents panel's controls. One menu test counted six sections by hand and now reads the shared list. `test_every_route.py` allows `GET /settings/logo` its 404 on an empty database, and `test_company_settings.py` reads the shared cases as UTF-8, which Windows doesn't assume.
+- **The sample data tests seed each day in two steps,** the CRM, products and company first and the invoices when an invoice test first asks, each kept for the file's other tests. Filling both for one test took 0.7 seconds alone, which is over a second inside the check.
+
+Checked by hand, on a temporary database, in Chrome at 1280 by 720 and 1440 by 900: the Invoices table, a draft, an issued, a part-paid, an overdue invoice, the Money section and the Documents panel, in light and dark mode, with no console errors. The PDF of a three-line invoice in each design, with the sample logo, and of a 100-line one, which runs to five numbered pages with the headings repeated and the totals together. The keyboard alone from New invoice to an issued invoice. The app was stopped by its own process ID after, and ports 5173 and 8765 are free.
+
+`npm run check` passes on this branch: 5,466 tests, of which 3,686 backend, 1,477 frontend, 290 end-to-end and 13 speed. It took 35m 33s, most of it waiting for turns behind another worktree's run. Alone, the speed tests gave 10ms for the Money section's data, 136ms for the Invoices table, 210ms for a 100-line draft's preview after a keystroke, and 77ms for its PDF. No unit test this branch adds was on the list of those taking a second or more. One harness test, `scripts/test-runs.test.mjs` "says why it's waiting once the reason lasts", failed once in an earlier quick check while another run was busy, and passed in the full check. It waits 100ms for something to settle, and this branch doesn't touch it.
+
+Not done, and why:
+
+- **The paper printed, for each design, color and logo,** is the owner's check in `docs/specs/testing.md`.
+- **ReportLab and the fonts on Render** are proven only by a PDF downloaded from the shared app. No agent runs `npm start`. The first `npm start` or deploy after this merges runs this change's migration on the team's database, `0009` since [the merge with `main`](#invoices-merged-with-main), and nothing takes it back.
+- **Two PDF libraries.** The quotes branch uses fpdf2 and pypdf. Both will be on `main` until quotes are drawn by the invoices' layout.
+
+## Invoices: ui-check
+
+The ui-check agent checked the pages this change adds or changes, signed in, on a temporary database: the Invoices table, a new and a saved draft, an invoice in each status, the dashboard's Money section, the panels on a deal and an organization, and the Documents panel, at 1440 by 900 in light and dark mode and at 1280 by 720 in light mode. It found nothing broken and nothing off-brand, and five nits. Three came from this change and are fixed, each with a test that failed first:
+
+- **An open deal's Invoices panel said two things:** "No invoices yet." and "Invoices can be created once this deal is won." IN27 gives a deal that isn't won only the second, so the panel now says only that. `panels.test.tsx` holds it for each stage.
+- **Add line cut a long product name short,** such as "Group-wide license, per site per ye…". A name now runs onto another line, with its price beside the first. IN7 says so, and `e2e/invoices.spec.ts` checks a long name is shown whole.
+- **The Money band's narrowest blocks left 4px between an amount and the block's edge at 1280 by 720,** and a larger amount would have been cut. A block is now never narrower than what it says, with its padding, and the band wraps if the five can't fit side by side. `docs/specs/visual-design.md` says so, and `e2e/invoices.spec.ts` measures the room in every block with the late blocks at their narrowest.
+
+Two weren't from this change and are left as they are:
+
+- **Four 401 errors in the console before signing in.** The agent's browser held a session from an earlier temporary database, which this copy refused, as it should (U6).
+- **"Deals won in December" wraps onto two lines at 1280 by 720.** This branch doesn't change the dashboard's own panels.
+
+Tests in `InvoiceForm.test.tsx` were made quicker twice, because a few were on the list of slow tests in a full check while another run shared the computer. Two that took over 0.3 seconds alone now pick from a list once, where they picked three times. The test of what choosing a deal fills in became two, each with one pick, and the form's tests find the deal's picker by its id, since asking for it by role and name reads the whole page each time. Every test in the file now takes about 0.2 seconds or less alone.
+
+`npm run check` passes after all of this: 5,469 tests, of which 3,686 backend, 1,478 frontend, 292 end-to-end and 13 speed, in 20m 12s with another worktree's run sharing the computer. One thing it shows that isn't fixed: the sample invoices are filled through the invoices' own rules, which takes about a quarter of a second, so every test that seeds a database is that much slower. The seed tests in `test_cli.py` now take 0.35 to 0.45 seconds alone, old ones and new ones alike, and a few of them were on the list of slow tests in that run. None of this branch's tests has been on it two full runs in a row.
+
+## Invoices: independent review
+
+The reviewer agent reviewed the branch against `main`, skipping style. It found four Important problems and five nits, with nothing in security, and no test covered any of the four. Each was confirmed before it was fixed, and each fix has a test that failed first.
+
+Important:
+
+1. **A JPEG holding several pictures, as many cameras write, got a 500 as the logo.** Pillow calls such a file MPO, which the check had no type for. It's now saved as its first picture, a plain JPEG. `company/logo.py`, `test_logo.py`. (B20)
+2. **Issue could issue a draft nobody at that screen had seen.** With nothing typed, Issue skipped the save and issued what the backend held, which a teammate could have changed. Issue now reads the draft again first, and if it has changed it shows the new one, says so and doesn't ask. The form also shows a teammate's newer save whenever it's read again, unless something has been typed. `InvoiceForm.tsx`, `InvoiceForm.test.tsx`, and `e2e/invoices.spec.ts` with the teammate saving from another session. (IN12)
+3. **A photo turned by its EXIF data printed sideways on the PDF,** while the browser showed it upright. Such a file is now saved upright when it's uploaded, so every page and every PDF, and any PDF library a later area brings, shows the same. Its other EXIF data goes with it. `company/logo.py`, `test_logo.py`. (B20, IN20)
+4. **"Newest first" broke when the invoice prefix ended in a digit,** once the prefix changed. The table now sorts by issue date, then by the digits the number ends in. Two invoices issued the same day on either side of such a change can still be out of order, since the number alone can't say which part is the prefix. `Invoices.tsx`, `Invoices.test.tsx`. (IN25, B15)
+
+Nits, all fixed:
+
+- Typing in Bill to while Save draft is on its way stays in the form, still to be saved, and is taken along when a new draft's first save moves the page to the draft's own address. Issue doesn't ask after such a save. The first fix held for Bill to only. The second review pass, below, found that, and it now holds for a line too.
+- A draft's page shows the banner when reading it again fails, as an issued invoice's page does.
+- The Issue dialog no longer comes back after Cancel and a refresh: the address stops carrying the question once it's been read.
+- `sample_settings`, which nothing called, is gone.
+- B2 no longer counts the sections.
+
+One change is to the harness, not to invoices. `scripts/test-runs.test.mjs` "says why it's waiting once the reason lasts" failed in two of the eight check runs on this branch that day, each time while another worktree's run shared the computer. It waited a fixed 100ms for a run to say why it's waiting, and under that load the run can take longer. The test now has the change `bills` and `quotes` already made to it, taken as it stands, so the three branches hold the same file: it waits until the run has spoken, for up to 2 seconds.
+
+`npm run check` passes after the review's fixes: 5,484 tests, of which 3,691 backend, 1,487 frontend, 293 end-to-end and 13 speed, in 8m 34s on a quiet computer, with none of this branch's tests among those taking a second or more.
+
+One window is left open on purpose: between Issue reading the draft and the person confirming, a teammate's save would still be issued unseen. Closing it needs the issue request to say which version was on screen, which is a change to the API.
+
+## Invoices: second and third review passes
+
+Nothing had reviewed the review's fixes, and the first pass had read most tests by name only, so the reviewer agent made a second pass over commit `4cfb472` and the invoice tests, read in full this time. It found five Important faults, four of them in the fixes themselves. Each was tried before it was written down: three with a throwaway unit test that failed as the reviewer said it would, one with a script, one by reading. All five are fixed, each with a test that failed first. A third pass, over those fixes, found two more corners of the same faults, also fixed.
+
+Important, fixed:
+
+1. **Typing in a line while a save was on its way was lost,** and adding or removing a line then left the line cards out of step with the form. The form's copy of what it sent shared its lines with the live form. It now takes a copy all the way down, and when something was typed meanwhile it replaces nothing on screen: only what counts as saved moves on. A new draft's first save takes the whole typed form to the draft's own page. `frontend/src/invoices/InvoiceForm.tsx`. (IN12, B8)
+2. **A change typed back again while the save was on its way was overwritten** by the save's reply (third pass). The form is now left alone while a save is on its way, and works out afresh whether it differs from what was saved. `InvoiceForm.tsx`. (IN12, B8)
+3. **A save that worked, followed by a read that failed, put the old values back** under "Draft saved." The save now puts its reply where the page reads from, as the settings' save does. `frontend/src/invoices/queries.ts`. (IN10, IN12)
+4. **A picture with damaged EXIF data got a 500 as the logo.** EXIF data that can't be read now says nothing about how the picture is shown, so the file is kept as it is, as it was before the first fix. `backend/accountable/company/logo.py`. (B20)
+5. **Unsaved typing on a draft was dropped when the day changed,** and after the first fix still was if the new day's read failed (third pass). An invoice's read is now one read that's made again when the day changes, not a new one for each day, so the page keeps what it has while that's on its way and if it fails. `queries.ts`. (IN10)
+
+Test gaps, closed:
+
+- "A failed issue gives its number back" now fails the save after the number is taken, where it failed before it.
+- The tests of typing during a save type in a line, add one, remove one and type a change back, on a saved draft and on a new one.
+- The most each of the company's details shows on paper (IN24) is tested for the name, the email, the phone and the tax label, counting every line.
+- Money owed with none of it overdue shows no overdue line, and an overdue invoice with a payment offers no Void (IN15).
+- A logo saved again keeps none of its EXIF data, and one that can't be written again is refused with the usual message.
+
+One suspected gap wasn't one: with the write lock taken away in a scratch test, each of the three at-the-same-moment tests failed in 12 tries of 12.
+
+Still open, all nits:
+
+- Typing while Issue reads the draft again still asks, and confirming issues the saved draft without it. The read takes a moment.
+- A logo written again upright can come out over 1 MB and be refused, though the file sent was under it. Not confirmed.
+- If a teammate has already issued the draft, Issue says the draft has changed.
+- A JPEG holding several pictures whose EXIF data can't be read is refused, where a single picture like it is kept.
+
+The third pass found nothing wrong in security, and nothing these fixes made worse. Its two Important findings are 2 and 5 above. Nothing has reviewed the fixes to those two.
+
+`npm run check` passes after all of it: 5,508 tests, of which 3,705 backend, 1,497 frontend, 293 end-to-end and 13 speed.
+
+## Invoices: harness improved
+
+`docs/IMPROVE.md` was followed for this change, from the review's report, this file, and the logs of the change's three sessions and their subagents.
+
+What went wrong on this change:
+
+- **The plan didn't reach the branch.** Asked for `plan.md` beside the intent, the planning session put it in the app's review sidebar only. The build session found none and wrote another, and the build prompt was sent twice. The plans for company-settings and quotes went to both places, so this is in Seen once.
+- **The review's fixes brought four Important faults of their own,** which only a second pass found, and the fixes to those left two corners for a third: see above. The first fixes' tests typed in the one box that worked.
+- **The review found four Important faults, none with a test:** two from a real phone or camera photo used as the logo, one from a teammate saving a draft before Issue, and one from a prefix ending in a digit. The first pass read most tests by name only, as reviews on products, bills and quotes did.
+- **The Stop hook ran 12 times over the three sessions, 51 minutes in all, and never failed.** Most runs came straight after a check that had passed on the same files.
+- **`npm run check` ran seven times in the build session,** twice on files a check had just passed, and failed twice on the harness's own timing test and never on this change's code.
+- **`npm run e2e -- e2e/stress.spec.ts` found no tests,** as it did on quotes, because the speed tests are a project of their own.
+- **ui-check left its browser open,** and its first page logged four 401s from the build agent's earlier session in the same browser.
+- **A fix was taken out of a kept copy to see a test fail, and the run then waited ten minutes for a turn** with the code still broken.
+
+What this run changed, all in the harness:
+
+- **`AGENTS.md`** says how to run the speed tests with `npm run e2e`, which two changes have now tripped on.
+- **`scripts/test-runs.test.mjs`** is the file `bills` and `quotes` have, taken as it stands.
+- **`.claude/agents/ui-check.md`** has the invoices' two additions on lines of their own, where the build had written them into sentences the other branches leave alone.
+- **`docs/IMPROVE.md`** has seven more entries in Seen once and two more things to look at in its first step: the sessions before the build, and what a count in the logs really counted.
+- **This file** lost three notes that the build had made out of date: the fonts and sample logo not existing yet, the clearing steps being as they were, and the ui-check and review still to come.
+
+Fixes for the rest are on branches not merged yet, so this run made none of them again:
+
+- **`bills`:** the reviewer reads every changed file and each test by its body, and names what it left unread. The Stop hook leaves its run out when a check has passed that day on the same files. ui-check closes its browser and uses only the tools its list names.
+- **`quotes`:** a review pass for a form that saves, a pass over the review's fixes, which this change shows is needed, a rule to see a test fail before counting on it, ui-check measuring at 1280 by 720, saying how long a check will take, and timing a slow test alone before quickening it.
+
+What the merge needs to keep from each:
+
+- **`.claude/agents/ui-check.md`:** `bills`, `quotes` and this branch each add an item 5 under Before you start and a line under Leave the data alone. Keep all of them and number the items 5 to 7.
+- **`AGENTS.md`:** this branch adds one paragraph after the one on `npm run e2e`. `bills` and `quotes` change other paragraphs under Checks and tests. Keep all three.
+- **`docs/IMPROVE.md`:** all three add to step 1 and to Seen once. Keep every line, and leave out "products, a review cut short", which `bills` took out of Seen once because it's a rule there.
+- **`scripts/test-runs.test.mjs`:** the same on all three, so there's nothing to choose.
+
+`npm run check` passes with this run's changes: 5,484 tests, as before, since the run added none.
+
+## Invoices: the independent review
+
+`docs/changes/invoices/independent-review.md` has one Important finding, and it's fixed.
+
+- **A long word in the company's details could tie up every invoice preview and PDF.** The settings accept a company name, address, email, phone and tax label of any length, and the paper's layout wrapped the whole of each on every render. Breaking a word too long for its line measured the piece so far again for every letter. Measured before the fix: a name of 80,000 letters took 0.12 seconds to lay out, and a word of wide letters padded with accents that take no room took four times as long each time it doubled, 0.89 seconds at 10,100 characters, so one of 100,000 would have taken over a minute.
+- **The fix is in the layout, not in what the settings accept,** so nothing already saved is refused. `wrap` in `backend/accountable/invoices/layout.py` now looks at no more of a detail than the lines it may show could hold, measures each word and letter once, adding the widths up in the fonts' own units so a line breaks exactly where it did, and stops at the last line shown. No line is longer than 500 characters. The address stops at its eight lines the same way.
+- **Tests,** each seen to fail first: for each detail, each design and five kinds of long text, the layout asks the fonts to measure no more than a short invoice does plus a little, in `test_invoice_layout.py`. Through the routes, a name and address saved as a teammate would save them leave the sample preview, an invoice's preview and its PDF cheap, in `test_invoice_pdf.py`. And lines still break exactly where measuring each whole line would break them: a plain version of wrapping is kept in the tests as the reference, on texts that sit exactly on a line's edge and sixty random ones. That test caught two slips in the rewrite itself. The rewrite was also compared with the old wrapping on 30,000 random texts in a scratch script, with none different.
+
+`npm run check` passes after it: 5,588 tests, of which 3,785 backend, 1,497 frontend, 293 end-to-end and 13 speed.
+
+## Invoices: merged with main
+
+`main`, with Bills and Quotes in it, was merged into `invoices` on 2026-12-30. Git stopped on 41 files. What the merge settled:
+
+- **Migrations:** `main` had `0007` for bills and `0008` for quotes, so this branch's migration is now `0009_invoices.py`, with `down_revision = "0008"`, and its upgrade test starts from a database at `0008`, with the bills' and quotes' tables in it, as the team's will be. No database on this computer had run the old `0007`: of the four worktrees only the main checkout has a `data/` folder, and its `data/accountable.db` is at `0004`, read without changing it. The team's Supabase database wasn't looked at. If `invoices` was ever started against it before this merge, it's at `0007` with the invoices' tables and no bills table, and the merged app would take that for the bills' `0007` and stop at `0009`, so that needs settling before the walk on the shared app.
+- **Order:** `main`'s areas keep their places and invoices comes after them, because a later area adds itself to the end. The top bar has nine sections, with Invoices ninth. `main.AREAS`, `cli.RECORDS` and `cli.fill_sample` have bills, quotes, then invoices. A deal's page has the Quotes panel, then Invoices, and an organization's has Bills, Quotes, then Invoices. N1, IN1 and the shell's and the search box's screens say nine. `App.test.tsx` holds the order of the sections and of the panels on both pages.
+- **The dashboard's Money section:** bills and invoices had each added a section headed Money, and both intents said the second to merge puts them under one heading. The dashboard now draws a section and its heading once for each name it's given, and puts each area's part under it in the order `App.tsx` lists them: the bills' figures and charts, then Customers owe and Payments received. Each area's `MoneySection` gave up its own section and heading, and the invoices' two panel headings went down a level, to sit under Money. The heading is `main`'s, set as a page title, where this branch had a smaller one. H10, BL20, IN29, `frontend.md` and a new Money section screen in `dashboard.md` say so. `Dashboard.test.tsx` holds one heading for parts that share a name, and `App.test.tsx` the two parts in order.
+- **Holds:** three now, in the areas' order: a bill on its supplier, and a quote and an invoice each on their deal. Each side had a test that named its own holds as the only ones, and they're one test in `test_delete.py` that expects the three. D4, the terms in `docs/spec.md`, `backend.md` and `testing.md` name them.
+- **The shared table and dialog:** quotes and invoices had each given `DataTable` rows with no buttons and its own words when empty, under different names, and each had written `components/Confirm.tsx`. `main`'s `DataTable` and `Confirm` are kept, with their tests, and the Invoices table passes `addLabel` and `emptyMessage` where it passed `empty`. Two of this branch's `DataTable` tests that `main` had no match for are kept.
+- **A line that isn't a line:** this branch's `api.py` names a field inside a list by its path, and with it a quote sent `lines: [3]` got its message under `lines.0`, where `test_quotes.py` expects `lines`. That test failed in the first run of the backend's tests after the merge. Such an item is now named as the list, for quotes and invoices alike, and `test_invoices.py` has a test of it for invoices.
+- **Seed, empty and the limits:** seed and empty count the bills, the quotes, then the invoices and payments. `limits_data.py` fills 2,000 bills, 1,000 quotes and 500 invoices, with the company's settings filled once for both kinds of document. `test_limits.py` times both of the Money section's reads and keeps each area's count of queries. `test_sample_data.py` keeps this branch's seeding in two steps, with the bills and the quotes in the first and the invoices in the second.
+- **What git merged with no conflict, and wrongly.** `main.test.tsx`'s list of the top bar's sections had lost Invoices. `e2e/data.spec.ts` read the Money section's one table, where there are now two, so it reads the spending chart's own. Two speed tests in `stress.spec.ts` had one name, which Playwright doesn't allow, and are now "on bills" and "on invoices". The first two failed the first full check after the merge, and nothing else did.
+- **Dependencies:** `pyproject.toml` and `uv.lock` have both sides' packages, and `uv lock --check` passes. So the backend has two PDF libraries, fpdf2 for quotes and ReportLab for invoices, as this branch's build notes said it would.
+- **Docs:** every spec file that named one side's areas names all three. `docs/spec.md` said seven sections and six kinds of record on `main`, with eight and seven listed, and says nine of each now. `docs/IMPROVE.md` keeps every branch's entries, and `ui-check.md` has items 5 to 7 and each area's line on what never to press. The `truncate` under Clear the sample data names the invoices', the quotes' and the bills' tables in its one statement, and C11 says why.
+
+Seen in Chrome on a temporary database, with a throwaway script, at 1440 by 900 and 1280 by 720, in light and dark: one Money heading over both parts, with the section 748px tall at 1440 by 900, where the window has 832px under the top bar. The nine section links are each on one line at both widths. An organization's page has its Bills, Quotes and Invoices panels in that order, and a deal's its Quotes and Invoices. The console had no errors. The app was stopped by its own process ID after, and ports 5183 and 8775 are free. The ui-check agent wasn't run.
+
+`npm run check` passes on the merged files: 7,280 tests in 10m 43s, with nothing else running on the computer, of which 5,017 backend, 1,912 frontend, 333 end-to-end and 18 speed. The run before it, the first after the merge, failed on the two tests above and passed everything else. At the limits with all three areas' records in, the dashboard's data arrives in 27ms, and the Money section's in 18ms from bills and 12ms from invoices. Bills opens in 213ms, Quotes in 216ms and Invoices in 160ms. A 100-line quote's PDF arrives in 203ms, and a 100-line invoice's preview follows a keystroke in 207ms and its PDF arrives in 55ms. Nine unit tests took a second or more: seven of the four known kinds in `testing.md`, and two older tests that this merge didn't touch, `Timeline.test.tsx`'s "shows more after 50 entries" at 1.0s and `DealForm.test.tsx`'s "a contact added from the picker clears the organization's error when it fills the organization in" at 1.0s, which was at 1.1s in the run before. `quality.spec.ts`'s check for figures cut short ran on the invoices' screens for the first time and found none. This paragraph was written after that check, and nothing else has changed since it.
+
+For the owner to decide, since the merge chose them:
+
+- **Invoices last,** in the top bar and on a deal's and an organization's page. Quotes then Invoices then Bills would keep selling together.
+- **The bills' part of Money above the invoices'.** What customers owe could come first. Either is one line in `App.tsx`, plus the tests of the order.
+- **Money's heading at the size of a page title,** as `main` had it, where this branch's was a section heading's.
+- **Two icons that look alike:** Bills has lucide's receipt and Invoices its receipt-text. They show only from 1536px wide.
+
+## Company settings: the old values put back after a save
+
+After the merge with `main`, a full check failed one frontend test, with the computer busy: "saves once, however quickly Save settings is pressed, says so and shows who saved" in `SettingsPage.test.tsx`, with "expected '8.875' to be '8.5'". Alone, it passed 15 times of 15. The fault was in the page, and is fixed.
+
+**The cause.** When a save came back, `SettingsForm` filled its boxes from the reply, and then put the settings from before the save back in them for a moment. `submit` resets the form from the reply, so the form has nothing typed. That redraws the form with the `settings` it was last handed, which are still the old ones: TanStack Query puts a reply where the pages read from at once, and tells React a moment later, with `setTimeout(0)`, while React's own redraw comes by `setImmediate`, which is sooner. The form's effect, which fills an untouched form from `settings` for a teammate's newer save (B10), then filled it from the old ones. Once React was told, the effect ran again with the reply.
+
+**What showed it.** Each of these was a temporary file, deleted after:
+
+- **A record of every reset, redraw and reply after the save.** The rate box went 8.50, 8.5, 8.875, 8.5, in every run recorded: 81 on a quiet computer, 750 with 26 to 30 busy processes, and 3 beside the whole frontend layer, the backend's tests and ESLint. Four of those were the test file itself, untouched, read through an extra setup file, and the rest a copy of its steps. The old rate was in the box for about 2.5ms on a quiet computer and about 14ms under that last load.
+- **The same failure, made to happen.** The test as this branch had it before the merge, which read the page straight after "Settings saved.", failed with those words 1 time in 150 with 30 busy processes and 2 in 200 under the check's kind of load, and 0 in 150 on a quiet computer. The test as it stands, which waits up to a second for the page, as `main` changed it, passed all 500 of the same rounds.
+
+**Not shown.** The test as it stands was never made to fail: not in those rounds, not in 300 with a random delay on every timer and reply, and not in 56 with its own thread stalled for 1.1 seconds at one of seven moments after the save. And made to fail on purpose, it reports line 265, where the report had line 272, which no version of the file in this repo has for that assertion. So the run that failed may have had the test as it was before the merge. Either way the old values came from this fault.
+
+**The fix.** The effect fills the form from the newest settings the query holds, through `useNewestSettings` in `company/settings.ts`, in place of the ones handed to the form. `frontend.md` says so. In a record of the fixed page, the box goes 8.50, 8.5 and stays.
+
+**The test.** "keeps the saved values in the form when the save is back before the page is told of it" in `SettingsPage.test.tsx`. `holdNews`, new in `src/test-utils.tsx`, holds back TanStack Query's telling the pages, so the save is back first every time, and the save runs inside `act`, so the form has done all it's going to do before the test looks. On the page as it was, it failed 6 runs of 6, with "expected '8.875' to be '8.5'" while the page still said "Last changed by Dana Whitfield". It takes about 0.15 seconds alone.
+
+**The same shape elsewhere, not looked into and not changed:** the quote form's effect in `quotes/QuoteForm.tsx` and the invoice form's in `invoices/InvoiceForm.tsx` each fill an untouched form from what the page hands them.
+
+`npm run check` passes with the fix: 7,281 tests in 10m 02s, with nothing else running on the computer, of which 5,017 backend, 1,913 frontend, 333 end-to-end and 18 speed. The new test wasn't among the seven unit tests that took a second or more: five of the four known kinds in `testing.md`, and two older tests in `crm/forms/` that this change doesn't touch, "the organization form stays open with what was typed if the save fails, and says so" at 1.2s and "adding a deal saves what's shown" at 1.0s. This section was written after that check, and nothing else has changed since it.
+
 ## Running Accountable
 
 Accountable runs two ways:
@@ -889,7 +1114,9 @@ It opens on a sign-in screen listing four made-up teammates: Alex Rivera, Dana W
 
 If it says a port is in use, Accountable is probably already running in another window.
 
-Products is the price list: what the business sells, each with a unit price in dollars and cents. Archive takes a product off the list without deleting it. Tick Show archived to see archived products, and Restore puts one back. Bills holds the bills the business receives from its suppliers: who each is from, its number, its dates, its amount and tax, and a category. Mark paid, on a bill's row or its page, records that it was paid today, and Mark unpaid puts it back. The filter beside the search box shows the unpaid, the overdue or the paid ones, and each organization's page lists its bills. Below the dashboard's sales figures, the Money section shows what you owe, how much of that is overdue, the bills falling due in the next 30 days, and spending by category for the last 12 months. Quotes holds the prices offered to customers. A quote starts from an open deal: New quote on the deal's page, or in the Quotes section, which asks which deal. Add products, change each line's description, quantity or price, and the preview beside the form shows the quote as the customer will get it, with the tax from Company settings. Save quote keeps it as a draft. Mark as sent fixes it, so after that it can only be copied to a new draft, and Download PDF saves it as a file to send. When the customer says yes, Accept moves the deal to Won at the quote's value. Quotes are never deleted. The search box in the top bar finds organizations, contacts, deals and active products by any part of their name. The round button at the top right, with your initials, opens a menu with your name, the theme, Company settings and Sign out. Company settings holds the business's details for its quotes, and for invoices, which come later: its name, address, email and phone, the sales tax, the payment terms, and the prefixes for quote and invoice numbers. The whole team shares one set. The theme can be Light, Dark, or System, which follows your computer's own setting as it changes. This browser remembers your choice.
+Products is the price list: what the business sells, each with a unit price in dollars and cents. Archive takes a product off the list without deleting it. Tick Show archived to see archived products, and Restore puts one back. Bills holds the bills the business receives from its suppliers: who each is from, its number, its dates, its amount and tax, and a category. Mark paid, on a bill's row or its page, records that it was paid today, and Mark unpaid puts it back. The filter beside the search box shows the unpaid, the overdue or the paid ones, and each organization's page lists its bills. Below the dashboard's sales figures, the Money section shows what you owe, how much of that is overdue, the bills falling due in the next 30 days, and spending by category for the last 12 months. Quotes holds the prices offered to customers. A quote starts from an open deal: New quote on the deal's page, or in the Quotes section, which asks which deal. Add products, change each line's description, quantity or price, and the preview beside the form shows the quote as the customer will get it, with the tax from Company settings. Save quote keeps it as a draft. Mark as sent fixes it, so after that it can only be copied to a new draft, and Download PDF saves it as a file to send. When the customer says yes, Accept moves the deal to Won at the quote's value. Quotes are never deleted. The search box in the top bar finds organizations, contacts, deals and active products by any part of their name. The round button at the top right, with your initials, opens a menu with your name, the theme, Company settings and Sign out. Company settings holds the business's details for its quotes and invoices: its name, address, email and phone, the sales tax, the payment terms, and the prefixes for quote and invoice numbers. Its Documents panel sets how invoices look: one of three designs, an accent color and a logo, with a sample invoice beside them that follows each choice. The whole team shares one set. The theme can be Light, Dark, or System, which follows your computer's own setting as it changes. This browser remembers your choice.
+
+Invoices is where the business bills for a deal it has won. New invoice, there or on a won deal's page, starts a draft: choose the deal, check who it's billed to, and add lines from the price list, changing any description, quantity or price. The paper beside the form shows it as the customer will see it. Issue invoice gives it the next number and fixes it for good, and Download PDF saves it to send. Record payment takes what the customer pays, in one payment or several, until it shows as Paid. An invoice made by mistake can be voided while it has no payments. The dashboard's Money section shows what customers owe as well, under what you owe: how late it is and what has been paid each month.
 
 ### Stop it
 
@@ -958,16 +1185,18 @@ The first start against an empty Supabase project builds the tables and fills th
 
 #### Clear the sample data
 
-When the team is ready to type in its own records, run this in Supabase's SQL Editor. It removes every organization, contact, deal, activity, stage change, product, bill and quote, and starts the counts that number quotes and invoices again at 1. The bills and the quotes go in the same statement as the organizations and the deals, because each bill points at its supplier and each quote at its deal, and Postgres won't empty one without the other. It also resets the company settings, so the made-up company is gone: no company name, address, email or phone, Sales tax at 0%, payment terms of 30 days, QT- and INV- as the prefixes, and nobody shown as having changed them. It leaves the people and the tables in place. It's one transaction, so if any part fails, nothing changes.
+When the team is ready to type in its own records, run this in Supabase's SQL Editor. It removes every organization, contact, deal, activity, stage change, product, bill, quote, invoice and payment, and starts the counts that number quotes and invoices again at 1. The bills, the quotes and the invoices go in the same statement as the organizations and the deals, because each bill points at its supplier, and each quote and each invoice at its deal, and Postgres won't empty one without the other. It also resets the company settings, so the made-up company is gone: no company name, address, email or phone, Sales tax at 0%, payment terms of 30 days, QT- and INV- as the prefixes, the Classic design in Midnight with no logo, and nobody shown as having changed them. It leaves the people and the tables in place. It's one transaction, so if any part fails, nothing changes.
 
 ```sql
 begin;
-truncate table quote_lines, quotes, bills, activities, stage_changes, deals, contacts, organizations, products, number_counters;
+truncate table invoice_payments, invoice_lines, invoices, quote_lines, quotes, bills, activities, stage_changes,
+  deals, contacts, organizations, products, number_counters;
 update company_settings set
   company_name = default, address = default, email = default, phone = default,
   tax_label = default, tax_rate = default, payment_terms_days = default,
-  quote_prefix = default, invoice_prefix = default, updated_by = default,
-  updated_at = now() at time zone 'utc';
+  quote_prefix = default, invoice_prefix = default,
+  design = default, accent_color = default, logo = default, logo_type = default, logo_fingerprint = default,
+  updated_by = default, updated_at = now() at time zone 'utc';
 commit;
 ```
 

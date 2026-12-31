@@ -5,6 +5,7 @@ import threading
 import pytest
 from accountable import db
 from accountable.company import documents
+from accountable.company.logo import Logo
 from accountable.company.tables import company_settings, number_counters
 from sqlalchemy import insert, update
 
@@ -65,3 +66,20 @@ def test_later_areas_read_the_settings_as_saved(database):
         14,
         "QT-",
     )
+
+
+def test_the_settings_as_later_areas_read_them_have_the_look_and_never_the_logos_bytes(database):
+    change_settings(
+        design="minimal", accent_color="#0B6E4F", logo=b"the bytes", logo_type="image/png", logo_fingerprint="0f1e2d3c"
+    )
+    with db.reading() as conn:
+        saved = documents.current_settings(conn)
+        drawn = documents.logo(conn)
+    assert (saved.design, saved.accent_color, saved.logo_type, saved.logo_fingerprint) == (
+        "minimal",
+        "#0B6E4F",
+        "image/png",
+        "0f1e2d3c",
+    )
+    assert "logo" not in saved._mapping
+    assert drawn == Logo(data=b"the bytes", type="image/png")

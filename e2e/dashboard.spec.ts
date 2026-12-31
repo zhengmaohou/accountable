@@ -310,7 +310,9 @@ test.describe("with the sample data", () => {
   }) => {
     await page.goto("/");
     await expect(page.getByTestId("revenue-this-month")).toBeVisible();
+    // Both areas' parts of Money are drawn before it's measured: the bills' charts and the invoices' panels.
     await expect(section(page, "Spending by category").getByRole("img")).toBeVisible();
+    await expect(section(page, "Payments received").getByRole("img")).toBeVisible();
     const sizes = await page.evaluate(() => {
       const box = (name: string) => document.querySelector(`section[aria-label="${name}"]`)!.getBoundingClientRect();
       return {

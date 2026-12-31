@@ -479,6 +479,8 @@ for (const mode of ["light", "dark"] as const) {
     const quoteWith = (status: string) => `/quotes/${quotes.find((quote) => quote.status === status)!.id}`;
     const sheet = (page: Page) => page.getByRole("region", { name: "Quote document" });
     await addLinkedDeal(request, `Late for the ${mode} sweep`, { close_date: isoDay(-3) });
+    const invoices: { id: number; status: string }[] = await (await request.get("/api/invoices")).json();
+    const invoice = (status: string) => `/invoices/${invoices.find((item) => item.status === status)!.id}`;
 
     const screens: { path: string; ready: (page: Page) => Promise<void> }[] = [
       { path: "/", ready: (page) => expect(page.getByTestId("follow-up").first()).toBeVisible() },
@@ -525,8 +527,53 @@ for (const mode of ["light", "dark"] as const) {
         },
       },
       {
+        path: "/settings",
+        ready: async (page) => {
+          await page.getByLabel("Accent color", { exact: true }).fill("#FFE066");
+          await expect(page.getByText("Choose a darker color.")).toBeVisible();
+          await expect(page.getByLabel("Sample invoice, page 1 of 1")).toBeVisible();
+        },
+      },
+      {
         path: "/products?archived=1",
         ready: (page) => expect(page.locator("tbody").getByText("Archived").first()).toBeVisible(),
+      },
+      // The Money section, every status in the Invoices table, and an invoice's page in each state.
+      { path: "/", ready: (page) => expect(page.getByTestId("late-over_90")).toBeVisible() },
+      { path: "/invoices", ready: (page) => expect(page.locator("tbody tr").first()).toBeVisible() },
+      {
+        path: "/invoices?q=nothing+like+this",
+        ready: (page) => expect(page.getByText("No invoices match.")).toBeVisible(),
+      },
+      {
+        path: invoice("draft"),
+        ready: (page) => expect(page.getByLabel(/^Draft invoice, page 1 of/)).toBeVisible(),
+      },
+      {
+        path: "/invoices/new",
+        ready: async (page) => {
+          await page.getByRole("button", { name: "Save draft" }).click();
+          await expect(page.getByText("Choose a won deal")).toBeVisible();
+        },
+      },
+      { path: invoice("overdue"), ready: (page) => expect(page.getByText(/\d+ days? overdue/)).toBeVisible() },
+      { path: invoice("paid"), ready: (page) => expect(page.getByText("Paid in full")).toBeVisible() },
+      { path: invoice("void"), ready: (page) => expect(page.getByText("Void. It owes nothing.")).toBeVisible() },
+      {
+        path: invoice("part_paid"),
+        ready: async (page) => {
+          await page.getByRole("button", { name: "Record payment" }).click();
+          await page.getByRole("dialog").getByLabel("Amount").fill("0");
+          await page.getByRole("dialog").getByRole("button", { name: "Record payment" }).click();
+          await expect(page.getByRole("dialog").getByRole("alert")).toBeVisible();
+        },
+      },
+      {
+        path: invoice("issued"),
+        ready: async (page) => {
+          await page.getByRole("button", { name: "Void invoice" }).click();
+          await expect(page.getByRole("alertdialog")).toContainText("It keeps its number and owes nothing.");
+        },
       },
       {
         path: `/products/${archived.id}`,

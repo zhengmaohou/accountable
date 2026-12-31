@@ -155,3 +155,18 @@ export async function download(path: string, filename: string): Promise<void> {
   // Let go of the file once the click has handed it to the browser.
   setTimeout(() => URL.revokeObjectURL(address));
 }
+
+/**
+ * A picture the backend keeps, such as the company's logo, as an address a page can show.
+ * A plain link can't fetch it, because the token goes in a header, never a cookie. Its errors are api()'s.
+ */
+export async function picture(path: string): Promise<string> {
+  const reply = await receive(path, {});
+  const bytes = new Uint8Array(await reply.arrayBuffer());
+  // A few thousand bytes at a time, because a whole picture is too many arguments for one call.
+  let letters = "";
+  for (let start = 0; start < bytes.length; start += 0x8000) {
+    letters += String.fromCharCode(...bytes.subarray(start, start + 0x8000));
+  }
+  return `data:${reply.headers.get("content-type")};base64,${btoa(letters)}`;
+}
