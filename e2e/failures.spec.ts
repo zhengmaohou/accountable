@@ -137,11 +137,17 @@ const SCREENS: Screen[] = [
     shown: (page) => heading(page, "Bill SOLID-1"),
   },
   {
-    // Its figures come in a reply of their own, so the dashboard's own part is unaffected (BL20).
-    name: "the dashboard's Money section",
+    // Its figures come in a reply of their own, so the rest of the dashboard is unaffected (BL20).
+    name: "the suppliers' side of the dashboard's Money section",
     address: () => "/",
     read: () => "/api/bills/summary",
-    shown: (page) => page.getByRole("region", { name: "Money" }).getByRole("link", { name: /^What we owe/ }),
+    shown: (page) => page.getByRole("region", { name: "We owe suppliers" }),
+  },
+  {
+    name: "the customers' side of the dashboard's Money section",
+    address: () => "/",
+    read: () => "/api/invoices/money",
+    shown: (page) => page.getByRole("region", { name: "Customers owe us" }),
   },
   {
     name: "an organization's Bills panel",

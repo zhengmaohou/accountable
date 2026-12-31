@@ -23,7 +23,7 @@ This month's figures sit beside last month's rather than showing a percentage ch
 - **H7.** **Recent activity** lists the 10 newest activities and stage changes, leaving out anything dated in the future. Each links to its contact or deal.
 - **H8.** Every chart and list has a designed empty state, and nothing divides by zero.
 - **H9.** Each of the five questions in the [Problem](../spec.md#problem) can be answered within two clicks of the dashboard: which companies we deal with, who our contacts are, what's in the pipeline, what happened last with a customer and what needs doing next.
-- **H10.** Other areas can add to the dashboard below its own part, such as what customers owe, in the order `App.tsx` gives them. The dashboard's own part still fills the window, so the page scrolls to what they add. An area names the section its part goes under, and parts given the same name share one section and its one heading, so two areas can fill a section without either knowing of the other. There's one section, Money, and it has two parts. The bills area's comes first: what we owe, the bills due in the next 30 days and spending by category ([BL20 to BL24](bills.md#the-dashboards-money-section)). The invoices' follows: what customers owe, how much of it is overdue and how late, and the payments received in each of the last 12 months ([IN29 to IN32](invoices.md#on-other-pages)). Each part's figures come from its own area's route, not the dashboard's, so the dashboard's reply and its speed are as they were, and a part that can't be read says so in its own place and leaves the other showing. H1 to H9 are about the dashboard's own part, so its summary line and figures don't count bills or invoices.
+- **H10.** Other areas can add to the dashboard below its own part, such as what customers owe, in the order `App.tsx` gives them. The dashboard's own part still fills the window, so the page scrolls to what they add. An area names the section its part goes under, and parts given the same name share one section and its one heading, so two areas can fill a section without either knowing of the other. The parts sit side by side, in equal columns, in the order given. There's one section, Money, and it has two parts, one for each direction money is owed in. The invoices' is at the left: what customers owe us, how much of it is overdue and how late, and the payments received in each of the last 12 months ([IN29 to IN32](invoices.md#on-other-pages)). The bills' is at the right: what we owe suppliers, how much of it is overdue, the bills due in the next 30 days, and spending by category ([BL20 to BL24](bills.md#the-dashboards-money-section)). Each part's figures come from its own area's route, not the dashboard's, so the dashboard's reply and its speed are as they were, and a part that can't be read says so in its own place and leaves the other showing. H1 to H9 are about the dashboard's own part, so its summary line and figures don't count bills or invoices.
 
 ## Screens
 
@@ -58,20 +58,34 @@ In this narrow column, a follow-up shows its action and a link to its contact or
 
 ### Money section
 
-Money is the one section other areas add (H10), and two areas fill it. It starts below the dashboard's own screen, so the page scrolls to it, and keeps the dashboard's 20px at each side and its 12px gaps. At 1440 by 900, all of it, both parts, fits in the window once scrolled to.
+Money is the one section other areas add (H10), designed as a whole and filled by two areas. What customers owe us is on the left and what we owe suppliers on the right, so the two can be read against each other. It starts below the dashboard's own screen, so the page scrolls to it, and keeps the dashboard's 20px at each side and its 12px gaps. At 1440 by 900, all of it fits in the window once scrolled to.
 
 ```
 Money
 
-+-------------------------------------------------------------------------------------------------------------+
-| What we owe             Overdue                 Due in the next 30 days                                     |
-+-------------------------------------------------------------------------------------------------------------+
-+-----------------------------------------------+ +-----------------------------------------------------------+
-| Bills due in the next 30 days                 | | Spending by category                                      |
-+-----------------------------------------------+ +-----------------------------------------------------------+
-+----------------------------------------------------------------+ +------------------------------------------+
-| Customers owe                                                  | | Payments received                        |
-+----------------------------------------------------------------+ +------------------------------------------+
++----------------------------------------------------+ +----------------------------------------------------+
+| Customers owe us                                   | | We owe suppliers                                   |
+| $18,742.50  $6,480.00 overdue on   9 unpaid        | | $18,420.55  $2,310.00 overdue on   9 unpaid        |
+|             5 invoices             invoices        | |             3 bills                bills           |
+| How late it is                                     | | Due in the next 30 days  $9,870.00 on 5 bills      |
+|   []                                               | |            []                                 $4k  |
+|   []       []                 []         []        | |   []       []         []        []            $2k  |
+| Not yet   1 to 30   31 to 60  61 to 90  Over 90    | | Today    Nov 7    Nov 14    Nov 21    Nov 28       |
++----------------------------------------------------+ +----------------------------------------------------+
++----------------------------------------------------+ +----------------------------------------------------+
+| Payments received                                  | | Spending by category                               |
+| $9,410.00 in October          September $14,205.50 | | $3,995.78 in October           September $5,744.00 |
+|                                                    | | Software  Contractors  Travel  Office  ...         |
+|  12 bars                             so far   $20k | |  12 bars, stacked by category        so far   $10k |
+|  Nov Dec Jan Feb Mar Apr May Jun Jul Aug Sep Oct   | |  Nov Dec Jan Feb Mar Apr May Jun Jul Aug Sep Oct   |
++----------------------------------------------------+ +----------------------------------------------------+
 ```
 
-The heading, Money, is the dashboard's own: one for the section, set as a page title, though it's a heading one level below the page's. Under it come the bills' part and then the invoices', 12px apart, each drawn by its own area and described in its file: the three figures and the two charts in [bills.md](bills.md#money-section), then Customers owe and Payments received in [invoices.md](invoices.md#money-section). Each panel's name is a heading one level below Money. If one area's figures can't be read, its part says so in its place and offers Try again, and the other part still shows.
+The heading, Money, is the dashboard's own: one for the section, set as a page title, though it's a heading one level below the page's. Under it are four panels of one size, 340px tall and half the width each. Each panel's name is a heading one level below Money, and a chart's name inside a panel is one below that.
+
+The two sides are built alike:
+
+- **The top panels** say what's owed, and when. Each leads with its total in JetBrains Mono at the headline figure size, as a link, then how much of it is overdue and on how many, as an underlined link. The number unpaid is at the right in muted ink. With something owed and none of it late, "None overdue" takes the link's place in muted ink. Under that comes a chart with its own small heading: how late customers' money is, and which bills are due in the next 30 days.
+- **The bottom panels** say what has moved. Each leads with this month's total at the headline figure size, such as "$9,410.00 in October", with last month's at the right in muted ink. Under it comes a bar for each of the last 12 months. The two charts have the same months, the same four grid lines at the same height, and a money axis at the right. Each axis tops out at a round figure for its own chart, so the axes can differ, and bars are compared across the two by their axes and not by their height alone.
+
+What each side counts, and its own chart, are in its area's file: [invoices.md](invoices.md#money-section) for the left and [bills.md](bills.md#money-section) for the right. The charts follow [Charts](visual-design.md#charts). If one area's figures can't be read, its side says so and offers Try again, and the other side still shows.

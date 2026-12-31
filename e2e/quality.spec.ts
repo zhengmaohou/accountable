@@ -309,7 +309,7 @@ test("the Bills table's filter and a row's Mark paid, and the timeline's blocks,
   // Each bill on the timeline is a link, in due date order, with the usual focus ring.
   await page.goto("/");
   const money = page.getByRole("region", { name: "Money" });
-  await money.getByRole("link", { name: /^Due in the next 30 days/ }).focus();
+  await money.getByRole("link", { name: /^\$[\d,.]+ on \d+ bills$/ }).focus();
   const blocks = [...(await tabThrough(page, 4))];
   expect(blocks).toHaveLength(4);
   for (const name of blocks) expect(name).toMatch(/^A .+, bill .+, \$[\d,]+\.\d\d, due [A-Z][a-z]{2} \d+, \d{4}$/);
@@ -579,7 +579,7 @@ test.describe("a tab left open past midnight", () => {
 
   test("the Money section and the Invoices table read their figures again", async ({ page }) => {
     await openBeforeMidnight(page, "/");
-    await expect(page.getByRole("region", { name: "Customers owe" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Customers owe us" })).toBeVisible();
     const money = page.waitForRequest((sent) => new URL(sent.url()).pathname === "/api/invoices/money");
     await page.clock.fastForward(PAST_MIDNIGHT);
     await money;

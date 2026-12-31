@@ -43,9 +43,14 @@ function money(page: Page) {
   return page.getByRole("region", { name: "Money" });
 }
 
-/** One of the Money section's three figures, as its link. */
-function figure(page: Page, label: string) {
-  return money(page).getByRole("link", { name: new RegExp(`^${label}`) });
+/** The Money section's panel of what we owe: its figure, how much is overdue, and the timeline. */
+function owed(page: Page) {
+  return money(page).getByRole("region", { name: "We owe suppliers" });
+}
+
+/** One of that panel's figures, as its link, by exactly what it says. */
+function figure(page: Page, words: string) {
+  return owed(page).getByRole("link", { name: words, exact: true });
 }
 
 /** A date as the pages show it, such as Nov 3, 2026. */
@@ -247,10 +252,8 @@ test("a bill dated 31 days ago is overdue in the table, under the Overdue filter
   await expect(filter(page, "Unpaid")).toHaveText("Unpaid2");
 
   await page.goto("/");
-  await expect(figure(page, "Overdue")).toContainText("$250.50");
-  await expect(figure(page, "Overdue")).toContainText("1 bill overdue");
-  await expect(figure(page, "What we owe")).toContainText("$350.50");
-  await figure(page, "Overdue").click();
+  await expect(figure(page, "$350.50")).toBeVisible();
+  await figure(page, "$250.50 overdue on 1 bill").click();
   await expect(page).toHaveURL("/bills?status=overdue");
   await expect(numbers(page)).toHaveText(["LATE-1"]);
 
@@ -262,9 +265,8 @@ test("a bill dated 31 days ago is overdue in the table, under the Overdue filter
   await expect(row(page, "LATE-1")).toContainText("Paid");
 
   await page.goto("/");
-  await expect(figure(page, "Overdue")).toContainText("$0.00");
-  await expect(figure(page, "Overdue")).toContainText("None overdue");
-  await expect(figure(page, "What we owe")).toContainText("$100.00");
+  await expect(figure(page, "$100.00")).toBeVisible();
+  await expect(owed(page).getByText("None overdue")).toBeVisible();
 });
 
 test("the Money section's figures, timeline and chart match the bills, and each figure opens the table it names", async ({
@@ -286,12 +288,13 @@ test("the Money section's figures, timeline and chart match the bills, and each 
 
   await page.goto("/");
   // An overdue bill counts in what we owe and in Overdue, and one due in 31 days in what we owe alone.
-  await expect(figure(page, "What we owe")).toHaveText("What we owe$1,005.004 unpaid bills");
-  await expect(figure(page, "Overdue")).toHaveText("Overdue$200.001 bill overdue");
-  await expect(figure(page, "Due in the next 30 days")).toHaveText("Due in the next 30 days$405.002 bills due");
+  await expect(figure(page, "$1,005.00")).toBeVisible();
+  await expect(owed(page).getByText("4 unpaid bills")).toBeVisible();
+  await expect(figure(page, "$200.00 overdue on 1 bill")).toBeVisible();
+  await expect(figure(page, "$405.00 on 2 bills")).toBeVisible();
 
-  const timeline = money(page).getByRole("region", { name: "Bills due in the next 30 days" });
-  await expect(timeline.getByRole("link")).toHaveCount(2);
+  const timeline = owed(page);
+  await expect(timeline.getByRole("link", { name: /, bill .+, due / })).toHaveCount(2);
   const dueToday = timeline.getByRole("link", { name: `Lumen Stack, bill TODAY, $105.00, due ${shown()}` });
   const dueLast = timeline.getByRole("link", { name: `Signal Yard, bill IN-30, $300.00, due ${shown(30)}` });
   const [first, last] = [(await dueToday.boundingBox())!, (await dueLast.boundingBox())!];
@@ -310,9 +313,8 @@ test("the Money section's figures, timeline and chart match the bills, and each 
   await expect(spending.getByRole("img")).toHaveAccessibleName(
     `Spending by category for the last 12 months, with ${price(thisMonth.total_cents)} so far this month`,
   );
-  await expect(spending.locator("svg text", { hasText: "so far" })).toHaveText(
-    `${price(thisMonth.total_cents)} so far`,
-  );
+  await expect(spending.getByTestId("this-month")).toContainText(price(thisMonth.total_cents));
+  await expect(spending.locator("svg text", { hasText: "so far" })).toBeVisible();
   const totals = await spending.getByRole("table").locator("tbody tr td:last-child").allTextContents();
   expect(totals).toEqual(summary.months.map((month: { total_cents: number }) => price(month.total_cents)));
   expect(summary.months.reduce((sum: number, month: { total_cents: number }) => sum + month.total_cents, 0)).toBe(
@@ -336,11 +338,11 @@ test("the Money section's figures, timeline and chart match the bills, and each 
     await expect(tick).toHaveCSS("font-weight", "400");
   }
 
-  await figure(page, "What we owe").click();
+  await figure(page, "$1,005.00").click();
   await expect(page).toHaveURL("/bills?status=unpaid");
   await expect(numbers(page)).toHaveText(["OVERDUE", "TODAY", "IN-30", "IN-31"]);
   await page.goBack();
-  await figure(page, "Due in the next 30 days").click();
+  await figure(page, "$405.00 on 2 bills").click();
   await expect(page).toHaveURL("/bills?status=unpaid");
   await page.goBack();
   await dueLast.click();

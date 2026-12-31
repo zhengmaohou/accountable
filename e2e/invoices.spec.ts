@@ -255,7 +255,7 @@ test("an overdue invoice shows as overdue on its page, in the table and on the d
 
   await page.goto("/");
   const owed = overdue.reduce((sum, invoice) => sum + invoice.balance_cents!, 0);
-  const late = panel(page, "Customers owe").getByRole("link", {
+  const late = panel(page, "Customers owe us").getByRole("link", {
     name: `${price(owed)} overdue on ${overdue.length} invoices`,
   });
   await late.click();
@@ -345,13 +345,13 @@ test("the sample invoices fill the Invoices table, the panels and the Money sect
   await expect(onOrganization.getByTestId("owed-in-all")).toHaveText(`${price(owedInAll)} owed`);
   await expect(onOrganization.getByRole("link", { name: "New invoice" })).toHaveCount(0);
 
-  // The Money section: what's owed, the five blocks and 12 months of payments.
+  // The Money section: what's owed, the five columns and 12 months of payments.
   await page.goto("/");
   const owed = invoices.reduce((sum, invoice) => sum + (invoice.balance_cents ?? 0), 0);
-  const owes = panel(page, "Customers owe");
+  const owes = panel(page, "Customers owe us");
   await expect(owes.getByRole("link", { name: price(owed), exact: true })).toHaveAttribute("href", "/invoices");
-  const blocks = owes.getByTestId(/^late-/);
-  await expect(blocks).toHaveCount(5);
+  const columns = owes.getByTestId(/^late-/);
+  await expect(columns).toHaveCount(5);
   for (const [at, name] of [
     "Not yet due",
     "1 to 30 days",
@@ -359,8 +359,8 @@ test("the sample invoices fill the Invoices table, the panels and the Money sect
     "61 to 90 days",
     "Over 90 days",
   ].entries()) {
-    await expect(blocks.nth(at)).toContainText(name);
-    await expect(blocks.nth(at)).not.toContainText("$0.00"); // Every block has money in it.
+    await expect(columns.nth(at)).toContainText(name);
+    await expect(columns.nth(at)).not.toContainText("$0.00"); // Every column has money in it.
   }
   const received = panel(page, "Payments received");
   await expect(received.getByRole("img")).toBeVisible();
@@ -371,41 +371,43 @@ test("the sample invoices fill the Invoices table, the panels and the Money sect
   await expect(months.last()).toContainText("so far");
 });
 
-test("the Money section's narrowest blocks keep room around what they say, at 1280 by 720", async ({
+test("a long amount under one of the Money section's columns keeps clear of the next, at 1280 by 720", async ({
   page,
   request,
 }) => {
-  // One large invoice that isn't due yet, so the four late blocks are as narrow as they get.
+  // One large invoice that isn't due yet, so the four late columns are as short as they get.
   const product = await addProduct(request, "Fleet rollout", { unit_price_cents: 250_000_000 });
   const line = { product_id: product.id, description: product.name, quantity: 2, unit_price_cents: 250_000_000 };
   await addInvoice(request, "Fleet", { issued: true, lines: [line] });
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto("/");
-  const owes = panel(page, "Customers owe");
-  const blocks = owes.getByTestId(/^late-/);
-  await expect(blocks).toHaveCount(5);
-  await expect(blocks.first()).toContainText("$5,");
+  const owes = panel(page, "Customers owe us");
+  const columns = owes.getByTestId(/^late-/);
+  await expect(columns).toHaveCount(5);
+  await expect(columns.first()).toContainText("$5,");
 
-  // The least room between a block's words and its edges, left and right.
-  const room = await blocks.evaluateAll((found) =>
-    found.map((block) => {
-      const edges = block.getBoundingClientRect();
-      const words = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
-      let least = Infinity;
-      for (let node = words.nextNode(); node; node = words.nextNode()) {
-        const range = document.createRange();
-        range.selectNodeContents(node);
-        const box = range.getBoundingClientRect();
-        least = Math.min(least, box.left - edges.left, edges.right - box.right);
-      }
-      return Math.round(least);
+  // Where each column's words start and end, left to right, and then the panel's own right edge.
+  const words = await columns.evaluateAll((found) =>
+    found.map((column) => {
+      const range = document.createRange();
+      range.selectNodeContents(column);
+      const spans = [...column.querySelectorAll("span")].map((span) => {
+        range.selectNodeContents(span);
+        return range.getBoundingClientRect();
+      });
+      return { left: Math.min(...spans.map((box) => box.left)), right: Math.max(...spans.map((box) => box.right)) };
     }),
   );
-  for (const [at, least] of room.entries()) expect(least, `block ${at + 1}`).toBeGreaterThanOrEqual(9);
+  const edge = (await owes.boundingBox())!;
+  const nextLeft = [...words.slice(1).map((next) => next.left), edge.x + edge.width];
+  for (const [at, { right }] of words.entries()) {
+    expect(nextLeft[at] - right, `column ${at + 1}`).toBeGreaterThanOrEqual(9);
+  }
 
-  // The band stays inside its panel, and the page doesn't scroll sideways.
-  const [band, last] = [(await owes.boundingBox())!, (await blocks.last().boundingBox())!];
-  expect(last.x + last.width).toBeLessThanOrEqual(band.x + band.width);
+  // An amount that's a sliver of the largest still shows.
+  for (const bar of await owes.getByTestId("amount-bar").all()) {
+    expect((await bar.boundingBox())!.height).toBeGreaterThanOrEqual(6);
+  }
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
 });
 
@@ -416,10 +418,10 @@ test("the three questions about billing are answered within two clicks of the da
 
   // What customers owe: on the dashboard itself.
   await page.goto("/");
-  await expect(panel(page, "Customers owe").getByRole("link", { name: price(owed), exact: true })).toBeVisible();
+  await expect(panel(page, "Customers owe us").getByRole("link", { name: price(owed), exact: true })).toBeVisible();
 
   // Which invoices are overdue: one click.
-  await panel(page, "Customers owe")
+  await panel(page, "Customers owe us")
     .getByRole("link", { name: /overdue on \d+ invoices/ })
     .click();
   await expect(page.locator("tbody tr")).toHaveCount(count("overdue"));

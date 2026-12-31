@@ -255,14 +255,18 @@ test.describe("with a small known dataset", () => {
     await expect(page.getByText("No follow-ups due.")).toBeVisible();
     await expect(page.getByText("Nothing has happened yet.")).toBeVisible();
     await expect(section(page, "Open pipeline")).toContainText("0% of open pipeline");
-    // The Money section below has its own (BL24).
+    // The Money section below has its own, the same on both sides (IN32, BL24).
     const money = section(page, "Money");
-    await expect(money.getByRole("link", { name: /^What we owe/ })).toHaveText("What we owe$0.00No unpaid bills");
-    await expect(money.getByRole("link", { name: /^Overdue/ })).toHaveText("Overdue$0.00None overdue");
-    await expect(money.getByRole("link", { name: /^Due in the next 30 days/ })).toHaveText(
-      "Due in the next 30 days$0.00None due",
-    );
+    for (const [name, words] of [
+      ["Customers owe us", "No unpaid invoices"],
+      ["We owe suppliers", "No unpaid bills"],
+    ]) {
+      await expect(section(page, name).getByRole("link")).toHaveText("$0.00");
+      await expect(section(page, name).getByText(words)).toBeVisible();
+    }
+    await expect(money.getByText("Nothing is owed.")).toBeVisible();
     await expect(money.getByText("No bills due in the next 30 days.")).toBeVisible();
+    await expect(money.getByText("Payments will show here once you record some.")).toBeVisible();
     await expect(money.getByText("Spending will show here once you've added a bill.")).toBeVisible();
     await expect(page.getByText("NaN")).toHaveCount(0);
     await expect(page.getByText("Infinity")).toHaveCount(0);
@@ -310,7 +314,7 @@ test.describe("with the sample data", () => {
   }) => {
     await page.goto("/");
     await expect(page.getByTestId("revenue-this-month")).toBeVisible();
-    // Both areas' parts of Money are drawn before it's measured: the bills' charts and the invoices' panels.
+    // Both sides of Money are drawn before it's measured.
     await expect(section(page, "Spending by category").getByRole("img")).toBeVisible();
     await expect(section(page, "Payments received").getByRole("img")).toBeVisible();
     const sizes = await page.evaluate(() => {
@@ -332,6 +336,42 @@ test.describe("with the sample data", () => {
     expect(sizes.width).toBeLessThanOrEqual(sizes.windowWidth);
     // And all of Money fits in the window once it's scrolled to.
     expect(sizes.moneyHeight).toBeLessThanOrEqual(sizes.windowHeight - sizes.topBarFoot);
+  });
+
+  test("Money has what customers owe on the left and what we owe on the right, in four panels that line up", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    for (const [width, height] of [
+      [1440, 900],
+      [1280, 720],
+    ]) {
+      await page.setViewportSize({ width, height });
+      const [owedToUs, received, weOwe, spending] = await Promise.all(
+        ["Customers owe us", "Payments received", "We owe suppliers", "Spending by category"].map(async (name) => {
+          await expect(section(page, name)).toBeVisible();
+          return (await section(page, name).boundingBox())!;
+        }),
+      );
+      expect(weOwe.x).toBeGreaterThan(owedToUs.x + owedToUs.width);
+      expect([received.x, spending.x]).toEqual([owedToUs.x, weOwe.x]);
+      expect([weOwe.y, spending.y]).toEqual([owedToUs.y, received.y]);
+      for (const panel of [received, weOwe, spending]) {
+        expect([panel.width, panel.height]).toEqual([owedToUs.width, owedToUs.height]);
+      }
+
+      // The two charts by month stand on one line and top out on one line, so their bars can be read across.
+      const lines = (name: string) =>
+        section(page, name)
+          .locator(".recharts-cartesian-grid-horizontal line")
+          .evaluateAll((drawn) => drawn.map((line) => Math.round(line.getBoundingClientRect().top)));
+      const [across, beside] = [await lines("Payments received"), await lines("Spending by category")];
+      expect(across).toHaveLength(4);
+      expect(beside).toEqual(across);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(
+        0,
+      );
+    }
   });
 
   test("follow-ups and recent activity each scroll by themselves", async ({ page }) => {

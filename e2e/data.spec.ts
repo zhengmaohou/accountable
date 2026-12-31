@@ -152,10 +152,11 @@ test("npm run seed with the app running brings back the sample data and keeps th
 
   await goto(page, "/");
   const money = page.getByRole("region", { name: "Money" });
-  await expect(money.getByRole("link", { name: /^What we owe/ })).toContainText(/\d+ unpaid bills$/);
-  await expect(money.getByRole("link", { name: /^Overdue/ })).toContainText("3 bills overdue");
-  await expect(money.getByRole("link", { name: /^Due in the next 30 days/ })).toContainText(/\d+ bills due$/);
-  const due = await money.getByRole("region", { name: "Bills due in the next 30 days" }).getByRole("link").count();
+  const owed = money.getByRole("region", { name: "We owe suppliers" });
+  await expect(owed.getByText(/^\d+ unpaid bills$/)).toBeVisible();
+  await expect(owed.getByRole("link", { name: /overdue on 3 bills$/ })).toBeVisible();
+  await expect(owed.getByRole("link", { name: /^\$[\d,.]+ on \d+ bills$/ })).toBeVisible();
+  const due = await owed.getByRole("link", { name: /, bill .+, due / }).count();
   expect(due).toBeGreaterThanOrEqual(5);
   // The spending chart's own figures: the invoices' part of Money has a table of payments too.
   const spending = money.getByRole("region", { name: "Spending by category" });
@@ -260,7 +261,6 @@ test("from an empty database, the first organization, contact, deal, product and
   await expect(page.getByRole("row", { name: /^First Co bill FIRST-1/ })).toContainText("$1,250.00");
 
   await goto(page, "/");
-  await expect(page.getByRole("region", { name: "Money" }).getByRole("link", { name: /^What we owe/ })).toContainText(
-    "$1,250.00",
-  );
+  const owed = page.getByRole("region", { name: "We owe suppliers" });
+  await expect(owed.getByRole("link", { name: "$1,250.00", exact: true })).toBeVisible();
 });

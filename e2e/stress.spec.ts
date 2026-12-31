@@ -54,7 +54,7 @@ for (const [name, route] of [
 
 test("the Money section's data on bills arrives in under 200ms", async ({ page, sessionToken }) => {
   await page.goto("/");
-  await expect(page.getByRole("region", { name: "Money" }).getByRole("link", { name: /^What we owe/ })).toBeVisible();
+  await expect(page.getByRole("region", { name: "We owe suppliers" })).toBeVisible();
   const { readings, statuses, unpaid } = await page.evaluate(async (token) => {
     const times: number[] = [];
     const codes: number[] = [];
