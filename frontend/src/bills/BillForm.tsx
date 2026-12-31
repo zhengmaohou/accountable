@@ -13,6 +13,7 @@ import { price, priceText } from "../lib/money";
 import { useNotify } from "../lib/notify";
 import { showSaveError } from "../lib/saveErrors";
 import { useCloseIfUnreadable } from "../lib/useCloseIfUnreadable";
+import { useRecheck } from "../lib/useRecheck";
 import { link, notes, text } from "../lib/validate";
 import { CATEGORIES, dueDateFor, readCents } from "./bills";
 import { useSaveBill, type Bill, type Category } from "./queries";
@@ -149,20 +150,26 @@ function LoadedBillForm({
     getValues,
     setValue,
     clearErrors,
+    getFieldState,
+    trigger,
     control,
     formState: { errors, isSubmitted },
   } = useForm<Input, unknown, Output>({
     resolver: zodResolver(billSchema(paid)),
     defaultValues: startingValues(record, supplierId),
   });
+  const recheck = useRecheck({ control, getFieldState, trigger });
   // An Add form's due date follows its bill date until the due date is typed over. An
   // Edit form's stays as it was saved, whatever happens to the bill date (BL4).
   const [dueDateFollows, setDueDateFollows] = useState(record === undefined);
   const [addingSupplier, setAddingSupplier] = useState<string | null>(null);
 
   function chooseSupplier(id: number) {
+    const another = id !== getValues("organization_id");
     setValue("organization_id", id);
     clearErrors("organization_id");
+    // Each supplier has bill numbers of its own, so one that's taken may be free here (BL14).
+    if (another && errors.number) void trigger("number");
   }
 
   async function submit(values: Output) {
@@ -224,8 +231,11 @@ function LoadedBillForm({
             aria-invalid={!!errors.bill_date}
             {...register("bill_date", {
               onChange: (event) => {
-                if (!dueDateFollows) return;
-                setValue("due_date", dueDateFor(event.target.value), { shouldValidate: isSubmitted });
+                if (dueDateFollows) {
+                  setValue("due_date", dueDateFor(event.target.value), { shouldValidate: isSubmitted });
+                } else {
+                  recheck("due_date"); // It may have been too early for the last bill date only (BL14).
+                }
               },
             })}
           />

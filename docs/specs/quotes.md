@@ -41,7 +41,7 @@ A move the table doesn't allow is refused, in these words:
 | Quantity | Required. A whole number from 1 to 1,000,000, with commas allowed when typed (B17) | Enter a whole number from 1 to 1,000,000 |
 | Unit price | Required. Dollars and cents from $0.00 to $1 trillion, typed as a product's price is (G4) | Enter a price in dollars and cents, such as 49.50 |
 
-- **QT10.** A quote has at most 100 lines, with "Keep the quote to 100 lines or fewer", and a subtotal of at most $1 trillion, with "Keep the subtotal to $1 trillion or less" (B17). The page checks both before it saves, and so does the backend.
+- **QT10.** A quote has at most 100 lines, with "Keep the quote to 100 lines or fewer", and a subtotal of at most $1 trillion, with "Keep the subtotal to $1 trillion or less" (B17). The page checks both before it saves, and so does the backend. A change to a line's quantity or price, or a line removed, checks the message again (F2).
 
 ### Amounts and tax
 

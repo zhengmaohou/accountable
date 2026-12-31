@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -310,6 +310,65 @@ describe("what the bill form refuses before it sends anything", () => {
     await save();
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(writes(calls)).toHaveLength(1);
+  });
+});
+
+describe("a message that weighs two boxes", () => {
+  it.each([
+    ["Add", () => openAdd({}, 7)],
+    ["Edit", () => openEdit()],
+  ])("goes from the due date once the bill date is put right, in the %s form", async (_, open) => {
+    await open();
+    fillIn({ "Bill date": "2026-10-20", "Due date": "2026-10-10" });
+    await save();
+    expect(await screen.findByText(DUE_EARLY)).toBeTruthy();
+
+    fill(box("Bill date"), "2026-10-15");
+    await act(async () => {});
+    expect(screen.getByText(DUE_EARLY)).toBeTruthy();
+
+    fill(box("Bill date"), "2026-10-01");
+    await waitFor(() => expect(screen.queryByText(DUE_EARLY)).toBeNull());
+    expect(box("Due date").value).toBe("2026-10-10");
+  });
+
+  it("goes from the bill number once another supplier is chosen, as each has numbers of its own", async () => {
+    const taken = { status: 422, body: { detail: "Check the form.", fields: { number: TAKEN } } };
+    await openAdd({ "POST /bills": () => taken }, 7);
+    fillIn();
+    await save();
+    expect(await screen.findByText(TAKEN)).toBeTruthy();
+
+    // The same supplier again changes nothing, so the number is still taken.
+    await chooseSupplier("Lumen Stack");
+    await act(async () => {});
+    expect(screen.getByText(TAKEN)).toBeTruthy();
+
+    await chooseSupplier("Signal Yard");
+    await waitFor(() => expect(screen.queryByText(TAKEN)).toBeNull());
+  });
+
+  it("comes back if the bill date is cleared and then typed too late again", async () => {
+    await openEdit();
+    fillIn({ "Bill date": "2026-10-20", "Due date": "2026-10-10" });
+    await save();
+    expect(await screen.findByText(DUE_EARLY)).toBeTruthy();
+
+    fill(box("Bill date"), "");
+    await waitFor(() => expect(screen.queryByText(DUE_EARLY)).toBeNull());
+    fill(box("Bill date"), "2026-10-15");
+    expect(await screen.findByText(DUE_EARLY)).toBeTruthy();
+  });
+
+  it("isn't shown early: a bill date typed past the due date says nothing until the next save", async () => {
+    await openAdd({}, 7);
+    fill(box("Due date"), "2026-10-31");
+    await save();
+    expect(await screen.findByText(NUMBER_BLANK)).toBeTruthy();
+
+    fill(box("Bill date"), "2026-11-15");
+    await act(async () => {});
+    expect(invalid("Due date")).toBe(false);
   });
 });
 

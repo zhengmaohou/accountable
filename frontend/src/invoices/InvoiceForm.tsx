@@ -15,6 +15,7 @@ import { useDeals } from "../crm/queries";
 import { money, price } from "../lib/money";
 import { useNotify } from "../lib/notify";
 import { showSaveError } from "../lib/saveErrors";
+import { useRecheckLines } from "../lib/useRecheck";
 import { useProducts, type Product } from "../products/queries";
 import { AddLine } from "./AddLine";
 import {
@@ -24,6 +25,7 @@ import {
   draftSums,
   fromInvoice,
   lineFor,
+  linesProblem,
   toDraft,
   toTyped,
   type DraftForm,
@@ -314,6 +316,7 @@ function Lines({ form, typed }: FormParts & { typed: DraftForm }) {
   const lines = useFieldArray({ control: form.control, name: "lines" });
   const sums = draftSums(typed.lines ?? [], settings.data?.tax_rate ?? "0");
   const message = linesMessage(form.formState.errors);
+  const recheck = useRecheckLines(form, linesProblem);
 
   function add(product: Product) {
     lines.append(lineFor(product));
@@ -332,7 +335,14 @@ function Lines({ form, typed }: FormParts & { typed: DraftForm }) {
         </p>
       )}
       {lines.fields.map((line, at) => (
-        <Line key={line.id} form={form} at={at} amount={sums.amounts[at] ?? null} onRemove={() => lines.remove(at)} />
+        <Line
+          key={line.id}
+          form={form}
+          at={at}
+          amount={sums.amounts[at] ?? null}
+          recheck={recheck}
+          onRemove={() => lines.remove(at)}
+        />
       ))}
       {settings.data && (
         <section aria-label="Sums" className="num mt-1 flex flex-col gap-1 text-right">
@@ -356,15 +366,22 @@ function Sum({ label, cents, strong }: { label: string; cents: number; strong?: 
   );
 }
 
-type LineProps = FormParts & { at: number; amount: number | null; onRemove: () => void };
+type LineProps = FormParts & {
+  at: number;
+  amount: number | null;
+  recheck: () => void;
+  onRemove: () => void;
+};
 
 /** One line: its description across the top, then its quantity, its unit price, its amount and Remove (IN7). */
-function Line({ form, at, amount, onRemove }: LineProps) {
+function Line({ form, at, amount, recheck, onRemove }: LineProps) {
   const errors = form.formState.errors.lines?.[at];
   const messages = [errors?.description, errors?.quantity, errors?.unit_price_cents, errors?.product_id]
     .map((error) => error?.message)
     .filter(Boolean);
   const description = form.watch(`lines.${at}.description`);
+  // The quantity and the price make the subtotal, so either can put right a message about it (IN8).
+  const counted = (box: "quantity" | "unit_price_cents") => form.register(`lines.${at}.${box}`, { onChange: recheck });
 
   return (
     <div role="group" aria-label={`Line ${at + 1}`} className="flex flex-col gap-2 rounded-card bg-page p-3">
@@ -381,14 +398,14 @@ function Line({ form, at, amount, onRemove }: LineProps) {
           inputMode="numeric"
           className="input num w-20 bg-panel"
           aria-invalid={!!errors?.quantity}
-          {...form.register(`lines.${at}.quantity`)}
+          {...counted("quantity")}
         />
         <div className="w-36">
           <MoneyInput
             aria-label="Unit price"
             className="bg-panel"
             aria-invalid={!!errors?.unit_price_cents}
-            {...form.register(`lines.${at}.unit_price_cents`)}
+            {...counted("unit_price_cents")}
           />
         </div>
         <output aria-label="Amount" className="num ml-auto">

@@ -1,7 +1,7 @@
 import type { Page, Response } from "@playwright/test";
 
 import { expect, test } from "./fixtures";
-import { SECTIONS, SESSION_KEY, SIGNED_IN, isoDay, resetToSampleData, tokenFor } from "./helpers";
+import { SECTIONS, SESSION_KEY, SIGNED_IN, holdBack, isoDay, resetToSampleData, tokenFor } from "./helpers";
 
 // Each test starts from the sample company.
 test.beforeEach(resetToSampleData);
@@ -135,6 +135,38 @@ test("a save is seen by every teammate", async ({ page, browser, baseURL, reques
   } finally {
     await elsewhere.close();
   }
+});
+
+test("a balance typed while a save is on its way stays, with the read after it failing, and the next save sends it", async ({
+  page,
+  request,
+  expectConsoleError,
+}) => {
+  expectConsoleError(/500/); // The read after the save, below.
+  await openSettings(page);
+  await box(page, "Opening balance").fill("1000");
+  // The save's reply is held back until another balance has been typed, and nothing can be read after it.
+  const release = await holdBack(page, "PATCH", /^\/api\/settings$/);
+  await saveButton(page).click();
+  await expect(saveButton(page)).toBeDisabled();
+  await box(page, "Opening balance").fill("2500");
+  await page.route("**/api/settings", (route) =>
+    route.request().method() === "GET" ? route.fulfill({ status: 500, json: { detail: "Down." } }) : route.fallback(),
+  );
+  release();
+
+  // The page is showing what was saved once it names who saved it.
+  await expect(page.getByText(`Last changed by ${SIGNED_IN.name} on ${today()}`)).toBeVisible();
+  await expect(page.getByText("Couldn't refresh this, so it may be out of date.")).toBeVisible();
+  await expect(box(page, "Opening balance")).toHaveValue("2500");
+  await expect(box(page, "Balance date")).toHaveValue(FIRST_DAY);
+  const savedBalance = async () => (await (await request.get("/api/settings")).json()).opening_balance_cents;
+  expect(await savedBalance()).toBe(100000);
+
+  const again = page.waitForResponse(isSettingsSave);
+  await saveButton(page).click();
+  expect((await again).ok()).toBe(true);
+  expect(await savedBalance()).toBe(250000);
 });
 
 test("out-of-range values are refused on the page, without sending anything", async ({ page }) => {

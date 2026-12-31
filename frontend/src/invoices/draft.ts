@@ -87,7 +87,7 @@ function readLine(line: LineText) {
 }
 
 /** What's wrong with the lines as a whole, if anything: how many there are, and what they add up to. */
-function linesProblem(lines: LineText[]): string | undefined {
+export function linesProblem({ lines }: Pick<DraftForm, "lines">): string | undefined {
   if (lines.length === 0) return NO_LINES;
   if (lines.length > MAX_LINES) return TOO_MANY_LINES;
   const read = lines.map(readLine);
@@ -102,7 +102,7 @@ export function draftProblems(values: DraftForm): Record<string, string> {
   const found: [string, string | undefined][] = [
     ["deal_id", values.deal_id === null ? DEAL_MESSAGE : undefined],
     ["bill_to", billToProblem(values.bill_to)],
-    ["lines", linesProblem(values.lines)],
+    ["lines", linesProblem(values)],
   ];
   values.lines.forEach((line, at) => {
     found.push([`lines.${at}.description`, descriptionProblem(line.description)]);

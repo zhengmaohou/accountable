@@ -71,7 +71,7 @@ scripts/
   test-report.mjs                 turns what each test runner wrote into the summary that ends npm test
   spec-index.mjs                  finds where the index of area files in docs/spec.md has fallen behind docs/specs/
   agent-check-on-stop.mjs         the coding agent's hook that runs npm run check:quick when it finishes a turn
-  checked-files.mjs               remembers which files a check last passed on, so that hook can leave out a run
+  checked-files.mjs               remembers which files a check last passed on or is checking now, so that hook can leave out a run
   agent-guard-env.mjs             the coding agent's hook that stops any edit to .env
   agent-guard-uv.mjs              the coding agent's hook that stops python and pip run without uv
   agent-guard-read-only.mjs       the reviewer's hook that lets its shell run only commands that read
@@ -185,8 +185,9 @@ frontend/src/
                                   price, date formatting, useToday, validation,
                                   the saved theme, and for every area's records and forms: records.ts, with who added and
                                   changed a record and the hooks that save and delete one, saveErrors.ts, which shows a
-                                  save's errors beside its fields, useCloseIfUnreadable.ts, and notify.ts, which
-                                  shows messages and keeps each to its session
+                                  save's errors beside its fields, useCloseIfUnreadable.ts, useRecheck.ts, which
+                                  checks a message again when another box it depends on changes, and notify.ts,
+                                  which shows messages and keeps each to its session
   components/                     Shell, SignIn, UserMenu, DataTable, RecordPicker, ConfirmDelete, Confirm, which asks
                                   before a step that isn't a delete, such as sending a quote or issuing an invoice,
                                   LoadFailed, Chip and

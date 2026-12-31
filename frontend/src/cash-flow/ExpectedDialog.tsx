@@ -4,20 +4,21 @@ import { Link } from "react-router";
 
 import { formatDate, formatMonth } from "../lib/dates";
 import { money, price } from "../lib/money";
-import type { Expected, ExpectedDocument, LikelyItem } from "./queries";
+import type { Expected, ExpectedDocument, LikelyItem, Month } from "./queries";
 
 type Props = {
-  monthKey: string;
+  month: Month;
   /** The current month, where only the rest of it is still expected. */
   current: boolean;
+  /** The month's own, which only a finished month has none of. */
   expected: Expected;
   likely: boolean;
   onClose: () => void;
 };
 
 /** What's behind a month's expected figures: invoices, bills and, while they show, likely deals and drafts (CF16). */
-export function ExpectedDialog({ monthKey, current, expected, likely, onClose }: Props) {
-  const when = `${current ? "the rest of " : ""}${formatMonth(monthKey)}`;
+export function ExpectedDialog({ month, current, expected, likely, onClose }: Props) {
+  const when = `${current ? "the rest of " : ""}${formatMonth(month.key)}`;
   // The month that was pressed. Radix only gives the focus back by itself to a trigger of its own.
   const [opener] = useState(() => document.activeElement);
   const nothing = expected.invoices.length + expected.bills.length + (likely ? expected.likely.length : 0) === 0;
@@ -40,9 +41,26 @@ export function ExpectedDialog({ monthKey, current, expected, likely, onClose }:
               ) : (
                 // One set of columns for every group, so they line up from one to the next.
                 <div className="grid grid-cols-[fit-content(45%)_minmax(0,1fr)_auto] gap-x-4 gap-y-5">
-                  <Group name="Money in" items={expected.invoices} row={documentRow("/invoices")} />
-                  <Group name="Money out" items={expected.bills} row={documentRow("/bills")} />
-                  {likely && <Group name="Likely deals and drafts" items={expected.likely} row={likelyRow} />}
+                  <Group
+                    name="Money in"
+                    total={month.expected_in_cents}
+                    items={expected.invoices}
+                    row={documentRow("/invoices")}
+                  />
+                  <Group
+                    name="Money out"
+                    total={month.expected_out_cents}
+                    items={expected.bills}
+                    row={documentRow("/bills")}
+                  />
+                  {likely && (
+                    <Group
+                      name="Likely deals and drafts"
+                      total={month.likely_cents}
+                      items={expected.likely}
+                      row={likelyRow}
+                    />
+                  )}
                 </div>
               )}
             </div>
@@ -58,10 +76,9 @@ export function ExpectedDialog({ monthKey, current, expected, likely, onClose }:
 
 /** What one item's row says: a link, whose it is, and its dates. */
 type Row = { key: string; to: string; name: ReactNode; whose: string | null; detail: ReactNode };
-type GroupProps<Item> = { name: string; items: Item[]; row: (item: Item) => Row };
+type GroupProps<Item> = { name: string; total: number; items: Item[]; row: (item: Item) => Row };
 
-function Group<Item extends { cents: number }>({ name, items, row }: GroupProps<Item>) {
-  const total = items.reduce((sum, item) => sum + item.cents, 0);
+function Group<Item extends { cents: number }>({ name, total, items, row }: GroupProps<Item>) {
   return (
     <section aria-label={name} className="col-span-3 grid grid-cols-subgrid">
       <div className="col-span-3 flex items-baseline justify-between gap-3">

@@ -21,6 +21,7 @@ import { ApiError } from "../lib/api";
 import { parsePrice, price, priceText } from "../lib/money";
 import type { Notify } from "../lib/notify";
 import { notes } from "../lib/validate";
+import { useRecheckLines } from "../lib/useRecheck";
 import { useProducts, type ProductRow } from "../products/queries";
 import type { QuoteDocument, QuoteToSave } from "./queries";
 
@@ -62,6 +63,12 @@ export function typedLine(line: Pick<LineValues, "quantity" | "unit_price_cents"
   return { quantity: parseQuantity(line.quantity) ?? 0, unit_price_cents: parsePrice(line.unit_price_cents) ?? 0 };
 }
 
+/** The message about the lines as a whole when they come to too much (QT10). Too many lines has its own. */
+function subtotalProblem({ lines }: { lines: Pick<LineValues, "quantity" | "unit_price_cents">[] }) {
+  const subtotal = lines.reduce((sum, line) => sum + lineAmount(typedLine(line)), 0);
+  return lines.length <= MAX_LINES && subtotal > MAX_SUBTOTAL_CENTS ? SUBTOTAL_MESSAGE : undefined;
+}
+
 /** The form's checks, which the backend makes too (QT5, QT9, QT10). The quote's date is the earliest it can hold until. */
 export function quoteSchema(quoteDate: string) {
   return z
@@ -72,11 +79,9 @@ export function quoteSchema(quoteDate: string) {
         .refine((day) => !isPlainDate(day) || day >= quoteDate, BEFORE_THE_QUOTES_DATE),
       lines: z.array(lineSchema).max(MAX_LINES, TOO_MANY_LINES),
     })
-    .superRefine(({ lines }, context) => {
-      const subtotal = lines.reduce((sum, line) => sum + lineAmount(typedLine(line)), 0);
-      if (lines.length <= MAX_LINES && subtotal > MAX_SUBTOTAL_CENTS) {
-        context.addIssue({ code: "custom", path: ["lines"], message: SUBTOTAL_MESSAGE });
-      }
+    .superRefine((values, context) => {
+      const message = subtotalProblem(values);
+      if (message) context.addIssue({ code: "custom", path: ["lines"], message });
     });
 }
 
@@ -212,7 +217,9 @@ function Complaint({ id, children }: { id?: string; children: string }) {
 
 /** The valid-until date, then each line in the order it was added, then Add product. Inside a FormProvider. */
 export function QuoteForm() {
-  const { register, control } = useFormContext<QuoteValues>();
+  const form = useFormContext<QuoteValues>();
+  const { register, control } = form;
+  const recheck = useRecheckLines(form, subtotalProblem);
   const { fields, append, remove } = useFieldArray({ control, name: "lines" });
   const { errors } = useFormState({ control });
   // The form's own check on the lines as a whole, or the backend's.
@@ -244,7 +251,7 @@ export function QuoteForm() {
       </Field>
       <h2>Lines</h2>
       {fields.map((field, index) => (
-        <LineFields key={field.id} index={index} onRemove={remove} />
+        <LineFields key={field.id} index={index} recheck={recheck} onRemove={remove} />
       ))}
       {linesError && <Complaint>{linesError}</Complaint>}
       <AddProduct onAdd={add} />
@@ -257,11 +264,17 @@ function complainedOf(message: string | undefined, complaintId: string) {
   return { "aria-invalid": message !== undefined, "aria-describedby": message ? complaintId : undefined };
 }
 
+type LineFieldsProps = {
+  index: number;
+  recheck: () => void;
+  onRemove: (index: number) => void;
+};
+
 /**
  * One line's boxes. It watches only its own, so typing in a 100-line quote redraws one line (Q1).
  * Lines are separated by space, not lines.
  */
-const LineFields = memo(function LineFields({ index, onRemove }: { index: number; onRemove: (index: number) => void }) {
+const LineFields = memo(function LineFields({ index, recheck, onRemove }: LineFieldsProps) {
   const { register, control } = useFormContext<QuoteValues>();
   const { errors } = useFormState({ control, name: `lines.${index}` });
   const [name, quantity, unitPrice] = useWatch({
@@ -272,6 +285,8 @@ const LineFields = memo(function LineFields({ index, onRemove }: { index: number
   const id = (box: string) => `quote-line-${index}-${box}`;
   const description = wrong.description?.message;
   const amount = lineAmount(typedLine({ quantity, unit_price_cents: unitPrice }));
+  // The quantity and the price make the subtotal, so either can put right a message about it (QT10).
+  const counted = (box: "quantity" | "unit_price_cents") => register(`lines.${index}.${box}`, { onChange: recheck });
 
   return (
     <div role="group" aria-label={`Line ${index + 1}: ${name}`} className="flex flex-col gap-1.5">
@@ -294,7 +309,7 @@ const LineFields = memo(function LineFields({ index, onRemove }: { index: number
               inputMode="numeric"
               className="input num"
               {...complainedOf(wrong.quantity?.message, messageId(id("quantity")))}
-              {...register(`lines.${index}.quantity`)}
+              {...counted("quantity")}
             />
           </Field>
         </div>
@@ -303,7 +318,7 @@ const LineFields = memo(function LineFields({ index, onRemove }: { index: number
             <MoneyInput
               id={id("unit-price")}
               {...complainedOf(wrong.unit_price_cents?.message, messageId(id("unit-price")))}
-              {...register(`lines.${index}.unit_price_cents`)}
+              {...counted("unit_price_cents")}
             />
           </Field>
         </div>

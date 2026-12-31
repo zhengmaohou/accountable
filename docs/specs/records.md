@@ -24,7 +24,7 @@ Part of the [spec](../spec.md), which has the summary, the terms, the quality ru
 ## Adding and editing
 
 - **F1.** Add and Edit open the same form in a dialog. The Add buttons on an organization's page, a contact's page and a pipeline column fill in what they already know.
-- **F2.** Errors appear beside the field, in plain words such as "Enter a name".
+- **F2.** Errors appear beside the field, in plain words such as "Enter a name". Some depend on another box as well, such as a due date before the bill date, or on every line, such as a subtotal past its limit. After a save is refused with one of those, it's checked again on each change to a box it depends on, so it goes when it no longer applies and comes back if it does again. Typing in one box never puts a message beside another that has shown none since the last save.
 
 | Record | Required | Other fields | Defaults |
 |---|---|---|---|

@@ -30,7 +30,7 @@ Part of the [spec](../spec.md), which has the summary, the terms, the quality ru
 | Balance date | Required with an opening balance, and blank without one. Today or earlier | Blank with a balance: Enter the date of the opening balance. Later than today: The balance date can't be in the future |
 
 - **B5.** The backend checks every value, whatever sends it, and refuses a save with any bad value, with a message for each bad field: beside the field on the page (F2), and in the API's 422 reply ([API](backend.md#api)). The page checks the same rules before it sends anything, so most mistakes show without a trip to the backend. The checks apply to the settings as they'd be after the save, so a save that leaves out the company name is refused while none has been saved, and a prefix is checked against the other one as it will be saved.
-- **B6.** The quote and invoice prefixes can't be the same, ignoring capitals, and neither can start with the other, so a quote's number and an invoice's can never be the same, whatever follows the prefix. So QT- and INV- are fine, and INV- and inv-, or Q and QT-, are refused. Prefixes are kept exactly as typed, capitals included.
+- **B6.** The quote and invoice prefixes can't be the same, ignoring capitals, and neither can start with the other, so a quote's number and an invoice's can never be the same, whatever follows the prefix. So QT- and INV- are fine, and INV- and inv-, or Q and QT-, are refused. The message is beside the invoice prefix, and a change to either one checks it again (F2). Prefixes are kept exactly as typed, capitals included.
 - **B7.** The tax rate is checked from the digits as typed, and never passes through a binary fraction, so 8.875 stays exactly 8.875 on the page, in the API and in the database. Trailing zeros don't count as decimal places, so 8.8750 is accepted as 8.875, and a point with digits on one side only, such as .5 or 5., is a number too. Once saved, it shows without trailing zeros, so a rate typed as 8.50 shows as 8.5. A rate sent to the API as a JSON number is checked from every digit sent too, so 8.8750000000000001 is refused, not rounded to 8.875.
 
 ### Saving
@@ -78,7 +78,7 @@ These are what quotes and invoices share, built in `company/` so both use the sa
 
 ### Cash
 
-- **B22.** The opening balance is the cash the business had at the start of a day, and the balance date is that day. Together they're where the cash balance on the dashboard starts from ([CF5](cash-flow.md#what-happened)). They're entered once, and can be changed at any time: the whole balance line is worked out from them again. They go together, so a save with one and not the other is refused, with the message beside the blank one, and clearing both takes the balance line away (CF6). $0.00 is an opening balance, and blank is none. The backend keeps the balance as whole cents, and refuses a fraction of a cent rather than round it, as it does a price (G3).
+- **B22.** The opening balance is the cash the business had at the start of a day, and the balance date is that day. Together they're where the cash balance on the dashboard starts from ([CF5](cash-flow.md#what-happened)). They're entered once, and can be changed at any time: the whole balance line is worked out from them again. They go together, so a save with one and not the other is refused, with the message beside the blank one, and clearing both takes the balance line away (CF6). A change to either checks the other's message again (F2). $0.00 is an opening balance, and blank is none. The backend keeps the balance as whole cents, and refuses a fraction of a cent rather than round it, as it does a price (G3).
 
 ## Screens
 
@@ -96,6 +96,6 @@ Below both columns, a Documents panel runs the full width, in two parts:
 
 Each panel has its name as a section heading. Fields have their label above them, inputs in the page color, and errors beside the field in Raspberry text, as in the record forms. The tax rate box has % after it and the payment terms box has days after it, in muted ink. Those two boxes are short, so the unit sits beside the number. Under each prefix, a hint in muted ink says "Up to 10 letters, digits and hyphens." While no company name is saved, B14's message sits in the Company panel under its heading, in ink, after lucide-react's Info icon in Cerulean. It has no box behind it, so it can't be taken for a box to type in.
 
-Save settings sits below the panels at the left, in Sea Green with Midnight text, as main buttons are. Enter in a one-line box saves, and in the address box it starts a new line. At 1280 by 720, the Company, Tax and Quotes and invoices panels fit without scrolling, and the page scrolls to Documents and the button.
+Save settings sits below the panels at the left, in Sea Green with Midnight text, as main buttons are. Enter in a one-line box saves, and in the address box it starts a new line. At 1280 by 720, the Company, Cash, Tax and Quotes and invoices panels fit without scrolling, and the page scrolls to Documents and the button.
 
 There's no dialog on this page, and no Cancel: leaving the page is how to drop a change (B10).

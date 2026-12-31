@@ -7,13 +7,13 @@ export function money(value: number): string {
   return `$${value.toLocaleString("en-US")}`;
 }
 
-/** Shortened with the currency, for chart axes: $40k, $1.2M, -$20k. */
+/** Shortened with the currency, for chart axes: $40k, $1.2M, -$20k, $950, $0.50. */
 export function shortMoney(value: number): string {
   const size = Math.abs(value);
   const start = `${minus(value)}$`;
   if (size >= 1_000_000) return `${start}${+(size / 1_000_000).toFixed(2)}M`;
   if (size >= 1000) return `${start}${+(size / 1000).toFixed(1)}k`;
-  return `${start}${size}`;
+  return `${start}${Number.isInteger(size) ? size : size.toFixed(2)}`;
 }
 
 /** The most a price can be: $1 trillion in cents, the backend's limit (G3). */

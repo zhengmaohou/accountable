@@ -62,7 +62,7 @@ function CashFlowPanel({ flow }: { flow: Flow }) {
       )}
       {open?.expected && (
         <ExpectedDialog
-          monthKey={open.key}
+          month={open}
           current={open === flow.months[CURRENT]}
           expected={open.expected}
           likely={showLikely}

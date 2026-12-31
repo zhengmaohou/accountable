@@ -18,6 +18,7 @@ import { PageHeader } from "../components/PageHeader";
 import { SidePanel, WhoAndWhen } from "../components/RecordLayout";
 import { useNotify } from "../lib/notify";
 import { showSaveError } from "../lib/saveErrors";
+import { useRecheck } from "../lib/useRecheck";
 import {
   DESIGNS,
   accentColorProblem,
@@ -151,7 +152,7 @@ function SettingsForm({ settings, preview }: { settings: CompanySettings; previe
             <SidePanel title="Quotes and invoices">
               <div className="flex flex-col gap-2.5">
                 <Box field="payment_terms_days" label="Payment terms" after="days" inputMode="numeric" />
-                <Box field="quote_prefix" label="Quote prefix" hint={PREFIX_HINT} />
+                <Box field="quote_prefix" label="Quote prefix" hint={PREFIX_HINT} rechecks="invoice_prefix" />
                 <Box field="invoice_prefix" label="Invoice prefix" hint={PREFIX_HINT} />
               </div>
             </SidePanel>
@@ -179,14 +180,16 @@ type BoxProps = {
   /** What the number is in, shown after the box, such as days. */
   after?: string;
   inputMode?: HTMLAttributes<HTMLInputElement>["inputMode"];
+  /** The box whose message may be about this one too. */
+  rechecks?: keyof SettingsValues;
 };
 
 /** A one-line box. Enter in it saves the form. */
-function Box({ field, label, hint, after, inputMode }: BoxProps) {
-  const {
-    register,
-    formState: { errors },
-  } = useFormContext<SettingsValues>();
+function Box({ field, label, hint, after, inputMode, rechecks }: BoxProps) {
+  const form = useFormContext<SettingsValues>();
+  const recheck = useRecheck(form);
+  const { register } = form;
+  const { errors } = form.formState;
   const id = boxId(field);
   const error = errors[field]?.message;
   const input = (
@@ -197,7 +200,7 @@ function Box({ field, label, hint, after, inputMode }: BoxProps) {
       inputMode={inputMode}
       aria-invalid={!!error}
       aria-describedby={hint || error ? messageId(id) : undefined}
-      {...register(field)}
+      {...register(field, { onChange: () => rechecks && recheck(rechecks) })}
     />
   );
   return (
@@ -236,20 +239,21 @@ function AddressBox() {
 
 /** The cash the balance line starts from: an amount and its date, which go together or not at all (B22). */
 function CashPanel() {
-  const {
-    register,
-    formState: { errors },
-  } = useFormContext<SettingsValues>();
+  const form = useFormContext<SettingsValues>();
+  const recheck = useRecheck(form);
+  const { register } = form;
+  const { errors } = form.formState;
 
   /** What either box needs. The hint is about the two together, so it stays while one has a message. */
   function box(field: "opening_balance_cents" | "opening_balance_on") {
     const id = boxId(field);
+    const other = field === "opening_balance_cents" ? "opening_balance_on" : "opening_balance_cents";
     const wrong = errors[field] !== undefined;
     return {
       id,
       "aria-invalid": wrong,
       "aria-describedby": wrong ? `${messageId(id)} ${CASH_HINT_ID}` : CASH_HINT_ID,
-      ...register(field),
+      ...register(field, { onChange: () => recheck(other) }),
     };
   }
 

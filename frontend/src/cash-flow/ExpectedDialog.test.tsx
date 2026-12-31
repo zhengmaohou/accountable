@@ -3,15 +3,14 @@ import { describe, expect, it, vi } from "vitest";
 
 import { renderApp } from "../test-utils";
 import { ExpectedDialog } from "./ExpectedDialog";
-import { BILL, DEAL, DRAFT, INVOICE, INVOICE_WITH_NO_CUSTOMER } from "./test-flow";
+import { BILL, DEAL, DRAFT, FLOW, INVOICE, INVOICE_WITH_NO_CUSTOMER, month } from "./test-flow";
 
-const DECEMBER = { invoices: [INVOICE, INVOICE_WITH_NO_CUSTOMER], bills: [BILL], likely: [DEAL, DRAFT] };
+const DECEMBER = FLOW.months[13];
+const ITEMS = { invoices: [INVOICE, INVOICE_WITH_NO_CUSTOMER], bills: [BILL], likely: [DEAL, DRAFT] };
 const NOTHING = { invoices: [], bills: [], likely: [] };
 
 function show(changes: Partial<Parameters<typeof ExpectedDialog>[0]> = {}) {
-  renderApp(
-    <ExpectedDialog monthKey="2026-12" current={false} expected={DECEMBER} likely onClose={vi.fn()} {...changes} />,
-  );
+  renderApp(<ExpectedDialog month={DECEMBER} current={false} expected={ITEMS} likely onClose={vi.fn()} {...changes} />);
   return screen.getByRole("dialog");
 }
 
@@ -84,16 +83,23 @@ describe("what's expected in a month", () => {
     expect(screen.queryByRole("region", { name: "Likely deals and drafts" })).toBeNull();
   });
 
+  it("heads each group with the backend's total, and adds nothing up itself", () => {
+    show({ month: { ...DECEMBER, expected_in_cents: 100, expected_out_cents: 200, likely_cents: 300 } });
+    expect(group("Money in").heading).toBe("Money in$1.00");
+    expect(group("Money out").heading).toBe("Money out$2.00");
+    expect(group("Likely deals and drafts").heading).toBe("Likely deals and drafts$3.00");
+  });
+
   it("says when a group has nothing in it", () => {
-    show({ expected: { ...DECEMBER, bills: [] } });
+    show({ month: { ...DECEMBER, expected_out_cents: 0 }, expected: { ...ITEMS, bills: [] } });
     expect(group("Money out").text).toBe("Money out$0.00None expected.");
   });
 
   it.each([
-    [false, "2026-12", "Expected in December 2026", "Nothing is expected in December 2026."],
-    [true, "2026-10", "Expected in the rest of October 2026", "Nothing is expected in the rest of October 2026."],
-  ])("says when nothing at all is, with the current month %s", (current, monthKey, title, message) => {
-    const dialog = show({ current, monthKey, expected: NOTHING });
+    [false, 13, "Expected in December 2026", "Nothing is expected in December 2026."],
+    [true, 11, "Expected in the rest of October 2026", "Nothing is expected in the rest of October 2026."],
+  ])("says when nothing at all is, with the current month %s", (current, place, title, message) => {
+    const dialog = show({ current, month: month(place), expected: NOTHING });
     expect(within(dialog).getByRole("heading", { name: title })).toBeTruthy();
     expect(screen.getByText(message)).toBeTruthy();
     expect(screen.queryByRole("region")).toBeNull();

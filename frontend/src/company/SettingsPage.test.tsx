@@ -211,6 +211,15 @@ describe("checking before saving", () => {
     expect(await screen.findByText(clash)).toBeTruthy();
     expect(messageBeside("Invoice prefix")).toBe(clash);
     expect(patches(calls)).toEqual([]);
+
+    // Either prefix can put it right, and typing the same one again brings it back.
+    fill(box("Quote prefix"), "");
+    await waitFor(() => expect(messageBeside("Invoice prefix")).not.toBe(clash));
+    fill(box("Quote prefix"), "INV-");
+    await waitFor(() => expect(messageBeside("Invoice prefix")).toBe(clash));
+    fill(box("Quote prefix"), "EST-");
+    await waitFor(() => expect(messageBeside("Invoice prefix")).not.toBe(clash));
+    expect(box("Invoice prefix").getAttribute("aria-invalid")).toBe("false");
   });
 
   it("puts the backend's messages beside their fields", async () => {
@@ -403,6 +412,56 @@ describe("the Cash panel", () => {
     // The hint is still there, and the box is described by its message as well.
     expect(box("Balance date").getAttribute("aria-describedby")?.split(" ")).toHaveLength(2);
     expect(patches(calls)).toEqual([]);
+  });
+
+  it.each([
+    ["Opening balance", "", "2026-01-31", "Balance date"],
+    ["Balance date", "45000", "", "Opening balance"],
+  ])("drops the message beside %s once the other box is cleared", async (wrong, balance, on, other) => {
+    await open({});
+    setCash(balance, on);
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(messageBeside(wrong)).toMatch(/^Enter the /));
+
+    fill(box(other), "");
+    await waitFor(() => expect(messageBeside(wrong)).toBeUndefined());
+  });
+
+  it("brings the message back if the box is typed in again, until a save goes through", async () => {
+    const blank = { ...SAMPLE, opening_balance_cents: null, opening_balance_on: null };
+    const { calls } = await open({ "GET /settings": blank, "PATCH /settings": blank });
+    setCash("45000", "");
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(messageBeside("Balance date")).toMatch(/^Enter the /));
+    fill(box("Opening balance"), "");
+    await waitFor(() => expect(messageBeside("Balance date")).toBeUndefined());
+    // Both are as they were saved, so the page fills its form again before the next key.
+    await act(async () => {});
+    fill(box("Opening balance"), "46000");
+    await waitFor(() => expect(messageBeside("Balance date")).toMatch(/^Enter the /));
+
+    fill(box("Opening balance"), "");
+    await waitFor(() => expect(messageBeside("Balance date")).toBeUndefined());
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(patches(calls)).toHaveLength(1));
+    await waitFor(() => expect(saveButton()).toHaveProperty("disabled", false));
+    fill(box("Opening balance"), "47000");
+    await act(async () => {});
+    expect(box("Balance date").value).toBe("");
+    expect(messageBeside("Balance date")).toBeUndefined();
+  });
+
+  it("says nothing beside a box that had no message while the other is typed in", async () => {
+    await open({});
+    setCash("", "");
+    fill(box("Tax rate"), "150");
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(messageBeside("Tax rate")).toBeTruthy());
+
+    fill(box("Opening balance"), "45000");
+    await waitFor(() => expect(box("Opening balance").value).toBe("45000"));
+    await act(async () => {});
+    expect(messageBeside("Balance date")).toBeUndefined();
   });
 });
 

@@ -28,7 +28,7 @@ Part of the [spec](../spec.md), which has the summary, the terms, the quality ru
 
 ## Adding and editing
 
-- **BL14.** Add and Edit open the same form in a dialog, following F1, F2 and F10. Add bill is on the Bills table, and on an organization's Bills panel, where it fills in the supplier. The supplier picker is an organization picker as in F3: it can be searched, and if nothing matches it offers to add the organization in a second dialog, then selects it. The form shows the total under the amount and the tax, adding the two as they're typed.
+- **BL14.** Add and Edit open the same form in a dialog, following F1, F2 and F10. Add bill is on the Bills table, and on an organization's Bills panel, where it fills in the supplier. The supplier picker is an organization picker as in F3: it can be searched, and if nothing matches it offers to add the organization in a second dialog, then selects it. The form shows the total under the amount and the tax, adding the two as they're typed. A message about a due date before the bill date is checked again when the bill date changes (F2). One about a number the supplier already has goes when another supplier is chosen, because only the backend can check the number, at the next save.
 
 | Field | Rule | Message beside the field |
 |---|---|---|

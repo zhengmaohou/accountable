@@ -166,9 +166,7 @@ test("npm run seed with the app running brings back the sample data and keeps th
 
   // The cash flow has its 15 months back, each with a balance.
   const cashFlow = money.getByRole("region", { name: "Cash flow" });
-  const balances = await cashFlow.locator("tbody tr td:last-child").allTextContents();
-  expect(balances).toHaveLength(15);
-  for (const balance of balances) expect(balance).toMatch(/^\$[\d,]+\.\d\d( expected)?$/);
+  await expect(cashFlow.locator("tbody tr td:last-child")).toHaveText(Array(15).fill(/^\$[\d,]+\.\d\d( expected)?$/));
 
   // The sample quotes are numbered from 1 again, so the newest is the 40th.
   await goto(page, "/quotes");
@@ -206,8 +204,7 @@ test("npm run empty with the app running keeps the teammates and leaves every sc
   await expect(page.getByText("No bills due in the next 30 days.")).toBeVisible();
   // The settings stay, so the cash flow is a level line at the sample company's opening balance (CF17).
   const cashFlow = page.getByRole("region", { name: "Cash flow" });
-  const balances = await cashFlow.locator("tbody tr td:last-child").allTextContents();
-  expect(balances.map((balance) => balance.replace(" expected", ""))).toEqual(Array(15).fill("$45,000.00"));
+  await expect(cashFlow.locator("tbody tr td:last-child")).toHaveText(Array(15).fill(/^\$45,000\.00( expected)?$/));
   await goto(page, "/pipeline");
   await expect(page.getByText("No deals yet. Add the first one.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Add deal to New" })).toBeVisible();

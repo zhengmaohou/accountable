@@ -1,14 +1,21 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import { FormProvider } from "react-hook-form";
 import { describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "../lib/api";
+import { price } from "../lib/money";
 import type { Notify } from "../lib/notify";
 import { queryDefaults } from "../lib/queryDefaults";
 import { fill, mockApi, user } from "../test-utils";
 import type { QuoteDocument, QuoteLine, QuoteToSave } from "./queries";
 import { QuoteForm, quoteSchema, showQuoteSaveError, toForm, toRequest, useQuoteForm } from "./QuoteForm";
+
+// Each line shows its amount through price, so its calls tell which lines were redrawn.
+vi.mock("../lib/money", async (original) => {
+  const real = await original<typeof import("../lib/money")>();
+  return { ...real, price: vi.fn(real.price) };
+});
 
 const QUANTITY_MESSAGE = "Enter a whole number from 1 to 1,000,000";
 const PRICE_MESSAGE = "Enter a price in dollars and cents, such as 49.50";
@@ -289,6 +296,72 @@ describe("the form's checks", () => {
     await save();
     expect(await screen.findByText("Keep the subtotal to $1 trillion or less")).toBeTruthy();
     expect(onSave).not.toHaveBeenCalled();
+  });
+
+  describe("about the lines as a whole", () => {
+    const TOO_MUCH = "Keep the subtotal to $1 trillion or less";
+    const first = () => lineGroup(1, "Standard license, per user per year");
+
+    function makeTooMuch() {
+      fill(box(first(), "Quantity"), "1,000,000");
+      fill(box(first(), "Unit price"), "1,000,000.01");
+    }
+
+    async function refusedForItsSubtotal() {
+      show();
+      makeTooMuch();
+      await save();
+      await screen.findByText(TOO_MUCH);
+    }
+
+    it.each(["Unit price", "Quantity"])("go once a line's %s puts them right", async (label) => {
+      await refusedForItsSubtotal();
+      fill(box(first(), label), "5");
+      await waitFor(() => expect(screen.queryByText(TOO_MUCH)).toBeNull());
+    });
+
+    it("go once the line that put them wrong is removed", async () => {
+      await refusedForItsSubtotal();
+      await user().click(screen.getByRole("button", { name: "Remove Standard license, per user per year" }));
+      await waitFor(() => expect(screen.queryByText(TOO_MUCH)).toBeNull());
+    });
+
+    it("come back if a price is retyped too high again, and leave a line's own message alone", async () => {
+      await refusedForItsSubtotal();
+      fill(box(first(), "Unit price"), "");
+      await waitFor(() => expect(screen.queryByText(TOO_MUCH)).toBeNull());
+      expect(await screen.findByText(PRICE_MESSAGE)).toBeTruthy();
+
+      fill(box(first(), "Unit price"), "2,000,000");
+      expect(await screen.findByText(TOO_MUCH)).toBeTruthy();
+      expect(screen.queryByText(PRICE_MESSAGE)).toBeNull();
+    });
+
+    it("redraw no other line on a key that leaves them as they were (Q1)", async () => {
+      await refusedForItsSubtotal();
+      /** Types a price in the first line, and says whether the second was redrawn. */
+      const redrawsTheOther = async (typed: string) => {
+        await act(async () => {});
+        vi.mocked(price).mockClear();
+        fill(box(first(), "Unit price"), typed);
+        await act(async () => {});
+        expect(price).toHaveBeenCalled();
+        return vi.mocked(price).mock.calls.some(([cents]) => cents === 360000);
+      };
+
+      expect(await redrawsTheOther("2,000,000")).toBe(false);
+      expect(screen.getByText(TOO_MUCH)).toBeTruthy();
+      await redrawsTheOther("5");
+      expect(screen.queryByText(TOO_MUCH)).toBeNull();
+      expect(await redrawsTheOther("6")).toBe(false);
+    });
+
+    it("aren't shown before a save", async () => {
+      show();
+      makeTooMuch();
+      await act(async () => {});
+      expect(screen.queryByText(TOO_MUCH)).toBeNull();
+    });
   });
 
   const values = (lines: number, cents = "1.00") => ({

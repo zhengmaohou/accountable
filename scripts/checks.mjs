@@ -21,7 +21,7 @@ import { createRequire } from "node:module";
 import { availableParallelism, freemem, tmpdir, totalmem } from "node:os";
 import path from "node:path";
 
-import { filesAsTheyStand, notePass } from "./checked-files.mjs";
+import { clearChecking, filesAsTheyStand, noteChecking, notePass } from "./checked-files.mjs";
 import { ROOT, localEnv, runSync, setup, start, stop } from "./setup.mjs";
 import { TURNS, chooseWorkers, workerPorts } from "./test-plan.mjs";
 import { duration, readPlaywright, readPytest, readVitest, summarize } from "./test-report.mjs";
@@ -249,10 +249,11 @@ async function waitForTurn(thisRun) {
 /**
  * Takes a slot, makes the temporary folder and the environment every layer runs in, and
  * waits for a turn. mostWorkers is the most this run could have, and their ports
- * have to be free in the slot it takes.
+ * have to be free in the slot it takes. onceSetUp is called after the packages are in, before the wait.
  */
-async function startRun(mostWorkers) {
+async function startRun(mostWorkers, onceSetUp = () => {}) {
   setup();
+  onceSetUp();
   const startedAt = performance.now();
   const thisRun = await joinTestRuns({ portsFor: (slot) => workerPorts(slot, mostWorkers) }).catch((error) =>
     stop(error.message),
@@ -303,10 +304,16 @@ function watchForOtherRuns(thisRun) {
  * With failuresOnly, a check that passes shows only its line in the summary.
  */
 export async function runChecks({ withCodeChecks, withBrowserTests, failuresOnly = false }) {
-  const started = await startRun(withBrowserTests ? chooseBrowserWorkers() : 0);
+  const started = await startRun(withBrowserTests ? chooseBrowserWorkers() : 0, () => {
+    if (!withCodeChecks) return;
+    process.once("exit", () => clearChecking());
+    noteChecking(null);
+  });
   const { thisRun, report, text, env } = started;
   // What a pass will have been a pass of: the files as they are when the checks begin.
   const checked = withCodeChecks ? filesAsTheyStand() : null;
+  if (checked) noteChecking(checked);
+  else clearChecking();
 
   // Another run's tests slow these down, and the summary says so beside the slow ones.
   const stopWatching = watchForOtherRuns(thisRun);

@@ -33,6 +33,12 @@ describe("shortMoney", () => {
     expect(shortMoney(0)).toBe("$0");
     expect(shortMoney(950)).toBe("$950");
   });
+
+  it("gives cents both their digits", () => {
+    expect(shortMoney(0.25)).toBe("$0.25");
+    expect(shortMoney(0.5)).toBe("$0.50");
+    expect(shortMoney(-2.5)).toBe("-$2.50");
+  });
 });
 
 describe("price", () => {
