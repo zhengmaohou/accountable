@@ -17,7 +17,7 @@ import { useBills, useMarkBill, type Bill } from "../queries";
 type Filter = { key: string | null; name: string; shows: (status: Status) => boolean };
 
 // Unpaid shows every bill not yet paid, overdue ones included, so it lists what the
-// dashboard's What we owe adds up. So All is Unpaid plus Paid (BL12).
+// dashboard says we owe suppliers. So All is Unpaid plus Paid (BL12).
 const FILTERS: Filter[] = [
   { key: null, name: "All", shows: () => true },
   { key: "unpaid", name: "Unpaid", shows: (status) => status !== "paid" },

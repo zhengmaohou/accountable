@@ -23,6 +23,12 @@ const SETTINGS = {
   updated_at: "2026-10-31T12:00:00Z",
   updated_by: null,
 };
+/** Spending in each of the last 12 months, for tests that only need the Money section to draw. */
+const SPENDING = Array.from({ length: 12 }, (_month, index) => ({
+  month: `2026-${String(index + 1).padStart(2, "0")}`,
+  label: "Oct",
+  total_cents: 0,
+}));
 const BILL = {
   id: 7,
   organization_id: 3,
@@ -306,7 +312,7 @@ describe("the app, signed in", () => {
       overdue: none,
       due_soon: none,
       due: [],
-      months: [],
+      months: SPENDING,
     };
     mockApi({ "GET /me": ALEX, "GET /meta": META, "GET /bills/summary": summary });
     visit("/");
@@ -314,10 +320,10 @@ describe("the app, signed in", () => {
 
     const money = within(await screen.findByRole("region", { name: "Money" }));
     expect(await money.findByText("$49.50")).toBeTruthy();
-    expect(money.getByRole("link", { name: /^What we owe/ }).getAttribute("href")).toBe("/bills?status=unpaid");
+    expect(money.getByRole("link", { name: "$49.50" }).getAttribute("href")).toBe("/bills?status=unpaid");
     // The invoices' figures have no route here, so their part says so in its own place.
     expect((await money.findByRole("alert")).textContent).toContain("Couldn't load this.");
-    expect(money.queryByRole("region", { name: "Customers owe" })).toBeNull();
+    expect(money.queryByRole("region", { name: "Customers owe us" })).toBeNull();
     expect((await heading()).textContent).toBe("Dashboard");
   });
 
@@ -430,17 +436,24 @@ describe("the app, signed in", () => {
     expect(topBar().getByRole("link", { current: "page" }).textContent).toBe("Invoices");
   });
 
-  it("puts the bills' part of Money and the invoices' under its one heading, the bills' first", async () => {
+  it("puts the invoices' part of Money and the bills' side by side under its one heading, what customers owe first", async () => {
     const none = { total_cents: 0, count: 0 };
     const months = Array.from({ length: 12 }, (_month, index) => ({
-      key: `2026-${index + 1}`,
+      key: `2026-${String(index + 1).padStart(2, "0")}`,
       label: "Oct",
       cents: 0,
     }));
     calls = mockApi({
       "GET /me": ALEX,
       "GET /meta": META,
-      "GET /bills/summary": { today: "2026-10-31", owed: none, overdue: none, due_soon: none, due: [], months: [] },
+      "GET /bills/summary": {
+        today: "2026-10-31",
+        owed: none,
+        overdue: none,
+        due_soon: none,
+        due: [],
+        months: SPENDING,
+      },
       "GET /invoices/money": { owed_cents: 0, overdue_cents: 0, overdue_count: 0, late: [], months },
     });
     visit("/");
@@ -451,10 +464,10 @@ describe("the app, signed in", () => {
     await money.findByRole("region", { name: "Payments received" });
     expect(screen.getAllByRole("heading", { level: 2, name: "Money" })).toHaveLength(1);
     expect(money.getAllByRole("region").map((region) => region.getAttribute("aria-label"))).toEqual([
-      "Bills due in the next 30 days",
-      "Spending by category",
-      "Customers owe",
+      "Customers owe us",
       "Payments received",
+      "We owe suppliers",
+      "Spending by category",
     ]);
     const read = calls.map((call) => call.path);
     expect(read).toContain("/bills/summary");

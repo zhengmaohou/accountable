@@ -489,7 +489,7 @@ for (const mode of ["light", "dark"] as const) {
         path: "/",
         ready: async (page) => {
           const money = page.getByRole("region", { name: "Money" });
-          await expect(money.getByRole("link", { name: /^What we owe/ })).toBeVisible();
+          await expect(money.getByRole("region", { name: "We owe suppliers" })).toBeVisible();
           await expect(money.getByText("Today", { exact: true })).toBeVisible();
           await expect(money.getByRole("list", { name: "Categories" })).toBeVisible();
         },

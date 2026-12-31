@@ -20,7 +20,7 @@ Accountable is a business management system: a sales CRM that will grow into a f
 
 | Section | What it's for |
 |---|---|
-| Dashboard | The landing page: how sales are going at a glance and what needs doing next, with its Money section below: what we owe and what we spend, then what customers owe and what they've paid |
+| Dashboard | The landing page: how sales are going at a glance and what needs doing next, with its Money section below: what customers owe us and have paid on one side, and what we owe suppliers and spend on the other |
 | Organizations | The companies we do business with, each with its contacts, its deals and a combined timeline |
 | Contacts | The people we deal with, including leads and customers, each with a timeline |
 | Deals | The potential sales, each with its stage, value, close date and timeline |

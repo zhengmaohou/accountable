@@ -47,7 +47,7 @@ async function show(money: Money | (() => { status?: number; body: unknown })) {
     </section>,
   );
   // The panels show once the figures arrive. A read that fails has none.
-  if (typeof money !== "function") await screen.findByRole("region", { name: "Customers owe" });
+  if (typeof money !== "function") await screen.findByRole("region", { name: "Customers owe us" });
   return calls;
 }
 
@@ -59,16 +59,17 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe("the dashboard's Money section", () => {
+describe("the invoices' part of the dashboard's Money section", () => {
   it("goes under Money, with a panel that names what customers owe and one for payments received", async () => {
     const calls = await show(MONEY);
     expect(moneySection.name).toBe("Money");
     const money = within(screen.getByRole("region", { name: "Money" }));
-    expect(await money.findByRole("region", { name: "Customers owe" })).toBeTruthy();
+    expect(await money.findByRole("region", { name: "Customers owe us" })).toBeTruthy();
     expect(money.getByRole("region", { name: "Payments received" })).toBeTruthy();
     // The heading over them is the dashboard's, so each panel's own is a level below it.
     expect(money.getAllByRole("heading").map((heading) => [heading.tagName, heading.textContent])).toEqual([
-      ["H3", "Customers owe"],
+      ["H3", "Customers owe us"],
+      ["H4", "How late it is"],
       ["H3", "Payments received"],
     ]);
     expect(calls.map((call) => call.path)).toEqual(["/invoices/money"]); // Every figure in one reply.
@@ -76,33 +77,37 @@ describe("the dashboard's Money section", () => {
 
   it("leads with what customers owe, which links to Invoices", async () => {
     await show(MONEY);
-    const owed = await panel("Customers owe").findByRole("link", { name: "$18,742.50" });
+    const owed = await panel("Customers owe us").findByRole("link", { name: "$18,742.50" });
     expect(owed.getAttribute("href")).toBe("/invoices");
   });
 
   it("says how much of it is overdue, on how many invoices, which links to Invoices showing Overdue only", async () => {
     await show(MONEY);
-    const overdue = await panel("Customers owe").findByRole("link", { name: "$6,480.00 overdue on 5 invoices" });
+    const overdue = await panel("Customers owe us").findByRole("link", { name: "$6,480.00 overdue on 5 invoices" });
     expect(overdue.getAttribute("href")).toBe("/invoices?status=overdue");
   });
 
   it("says 1 invoice for one", async () => {
     await show({ ...MONEY, overdue_cents: 30000, overdue_count: 1 });
-    expect(await panel("Customers owe").findByRole("link", { name: "$300.00 overdue on 1 invoice" })).toBeTruthy();
+    expect(await panel("Customers owe us").findByRole("link", { name: "$300.00 overdue on 1 invoice" })).toBeTruthy();
   });
 
-  it("leaves the overdue line out when money is owed and none of it is overdue", async () => {
-    await show({ ...MONEY, overdue_cents: 0, overdue_count: 0 });
-    const owes = panel("Customers owe");
-    expect(await owes.findByRole("link", { name: "$18,742.50" })).toBeTruthy();
-    expect(owes.getAllByRole("link")).toHaveLength(1);
-    expect(owes.queryByText(/overdue on/)).toBeNull();
-  });
-
-  it("shows how late the money is, in five blocks that always show, in order, each with its amount and count", async () => {
+  it("counts the unpaid invoices", async () => {
     await show(MONEY);
-    const blocks = await panel("Customers owe").findAllByTestId(/^late-/);
-    expect(blocks.map((block) => block.textContent)).toEqual([
+    expect(panel("Customers owe us").getByText("9 unpaid invoices")).toBeTruthy();
+  });
+
+  it("says none is overdue when money is owed and all of it is on time", async () => {
+    await show({ ...MONEY, overdue_cents: 0, overdue_count: 0 });
+    const owes = panel("Customers owe us");
+    expect(owes.getByText("None overdue")).toBeTruthy();
+    expect(owes.getAllByRole("link").map((link) => link.textContent)).toEqual(["$18,742.50"]);
+  });
+
+  it("shows how late the money is, in five columns that always show, in order, each with its amount and count", async () => {
+    await show(MONEY);
+    const columns = await panel("Customers owe us").findAllByTestId(/^late-/);
+    expect(columns.map((column) => column.textContent)).toEqual([
       "Not yet due$12,262.504 invoices",
       "1 to 30 days$3,000.002 invoices",
       "31 to 60 days$0.000 invoices",
@@ -111,31 +116,30 @@ describe("the dashboard's Money section", () => {
     ]);
   });
 
-  it("sizes each block by its amount, and an empty one keeps a small width", async () => {
+  it("draws each column as tall as its share of the largest, and an empty one not at all", async () => {
     await show(MONEY);
-    const blocks = await panel("Customers owe").findAllByTestId(/^late-/);
-    expect(blocks.map((block) => block.style.flexGrow)).toEqual(["1226250", "300000", "0", "148000", "200000"]);
-    for (const block of blocks) expect(block.className).toContain("min-w-");
+    const bars = await panel("Customers owe us").findAllByTestId("amount-bar");
+    expect(bars.map((bar) => Math.round(Number.parseFloat(bar.style.height)))).toEqual([100, 24, 12, 16]);
   });
 
-  it("gives the blocks the brand's five colors in order, each naming its days so color never carries the meaning", async () => {
-    await show(MONEY);
-    const blocks = await panel("Customers owe").findAllByTestId(/^late-/);
-    expect(blocks.map((block) => [block.style.background, block.style.color])).toEqual([
-      ["var(--color-sea-green)", "var(--color-midnight)"],
-      ["var(--color-marigold)", "var(--color-midnight)"],
-      ["var(--color-coral)", "var(--color-midnight)"],
-      ["var(--color-cerulean)", "var(--color-white)"],
-      ["var(--color-raspberry)", "var(--color-white)"],
+  it("gives the columns the brand's five colors in order", async () => {
+    const late = MONEY.late.map((block) => ({ ...block, cents: 100, count: 1 }));
+    await show({ ...MONEY, late });
+    const bars = await panel("Customers owe us").findAllByTestId("amount-bar");
+    expect(bars.map((bar) => bar.style.background)).toEqual([
+      "var(--color-sea-green)",
+      "var(--color-marigold)",
+      "var(--color-coral)",
+      "var(--color-cerulean)",
+      "var(--color-raspberry)",
     ]);
   });
 
   it("shows this month's payments, with last month's beside them rather than a percentage", async () => {
     await show(MONEY);
     const received = panel("Payments received");
-    expect((await received.findByTestId("paid-this-month")).textContent).toBe("$9,410.00");
-    expect(received.getByText("in October")).toBeTruthy();
-    expect(received.getByTestId("paid-last-month").textContent).toBe("September $14,205.50");
+    expect(received.getByTestId("this-month").textContent).toBe("$9,410.00 in October");
+    expect(received.getByTestId("last-month").textContent).toBe("September $14,205.50");
     expect(received.queryByText(/%/)).toBeNull();
   });
 
@@ -152,10 +156,11 @@ describe("the dashboard's Money section", () => {
     expect(figures[0]).toBe("Nov$1.00");
   });
 
-  it("shows $0.00 and says nothing is owed in the band's place, with nothing owed", async () => {
+  it("shows $0.00 and says nothing is owed in the columns' place, with nothing owed", async () => {
     await show(NOTHING);
-    const owes = panel("Customers owe");
+    const owes = panel("Customers owe us");
     expect(await owes.findByRole("link", { name: "$0.00" })).toBeTruthy();
+    expect(owes.getByText("No unpaid invoices")).toBeTruthy();
     expect(owes.getByText("Nothing is owed.")).toBeTruthy();
     expect(owes.queryAllByTestId(/^late-/)).toEqual([]);
     expect(owes.queryByText(/overdue/)).toBeNull();
@@ -166,19 +171,19 @@ describe("the dashboard's Money section", () => {
     const received = panel("Payments received");
     expect(await received.findByText("Payments will show here once you record some.")).toBeTruthy();
     expect(received.queryByRole("img")).toBeNull();
-    expect(received.getByTestId("paid-this-month").textContent).toBe("$0.00");
+    expect(received.getByTestId("this-month").textContent).toBe("$0.00 in October");
   });
 
   it("says so if its figures can't be read", async () => {
     await show(() => ({ status: 500, body: { detail: "Something went wrong." } }));
     expect(await screen.findByRole("button", { name: "Try again" })).toBeTruthy();
-    expect(screen.queryByRole("region", { name: "Customers owe" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Customers owe us" })).toBeNull();
   });
 
   it("reads its figures again when the day changes", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date(2026, 9, 31, 23, 59, 30) });
     const calls = await show(MONEY);
-    await panel("Customers owe").findByRole("link", { name: "$18,742.50" });
+    await panel("Customers owe us").findByRole("link", { name: "$18,742.50" });
     expect(calls).toHaveLength(1);
     await act(() => vi.advanceTimersByTimeAsync(61_000));
     expect(calls).toHaveLength(2);

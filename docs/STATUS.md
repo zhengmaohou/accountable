@@ -1080,6 +1080,24 @@ After the merge with `main`, a full check failed one frontend test, with the com
 
 `npm run check` passes with the fix: 7,281 tests in 10m 02s, with nothing else running on the computer, of which 5,017 backend, 1,913 frontend, 333 end-to-end and 18 speed. The new test wasn't among the seven unit tests that took a second or more: five of the four known kinds in `testing.md`, and two older tests in `crm/forms/` that this change doesn't touch, "the organization form stays open with what was typed if the save fails, and says so" at 1.2s and "adding a deal saves what's shown" at 1.0s. This section was written after that check, and nothing else has changed since it.
 
+## Money: one section
+
+Bills and Invoices had each added its own part of the dashboard's Money section, one above the other, with three different splits of the width, two kinds of heading for the same kind of figure, and two charts by month with different axes. On the branch `money` it's one section: what customers owe us on the left, what we owe suppliers on the right, in four panels of one size. The request came without an intent or a plan, so there's no folder for it in `docs/changes/`.
+
+- **Two sides built alike.** The top panels say what's owed, how much is overdue, how many are unpaid, and when: how late customers' money is, and the bills due in the next 30 days. The bottom ones say what has moved: this month's total with last month's beside it, over 12 bars. The screen is in one place now, [dashboard.md](specs/dashboard.md#money-section), and `bills.md` and `invoices.md` keep what each side counts and its own charts.
+- **No figure is lost,** and two are new on screen, both from replies the backend already sent: the number of unpaid invoices and last month's spending. The backend's code didn't change.
+- **The band is now five columns.** The band of how late the money is was 76px tall in a panel that now matches its neighbor's 340px. As columns, the amounts compare by height, their words are in ink under them and no longer white on Cerulean and Raspberry, and a long amount can't wrap the row.
+- **Shared code:** `components/MoneyPanels.tsx` holds the panels and `components/charts/MonthlyBars.tsx` the months and the money axis, because the two areas can't import each other. The dashboard puts parts of one section side by side in the order `App.tsx` lists them, so swapping the sides is that one line and its tests. `LoadFailed` can sit in a column that keeps the page's margins.
+
+Seen in Chrome on a temporary database, with a throwaway script, in light and dark at 1440 by 900 and 1280 by 720: the section is 766px tall at each, where the window has 832px under the top bar at 1440 by 900, with nothing scrolling sideways and no console errors. Also seen, in light at 1440 by 900 with the replies changed on the way: nothing owed and nothing spent, the suppliers' figures failing to load, and failing to refresh. The app was stopped by its own process ID after. The ui-check agent wasn't run.
+
+For the owner to know:
+
+- **The two bottom charts each set their own money axis.** With the sample data both top out at $50k. With other figures they can differ, and then equal heights aren't equal money. One axis for both would need one reply for both areas.
+- **The cash flow change** in the `cash-flow` worktree plans a chart at the top of this section, across both sides. The section's grid has a place for two columns, so that change will need to give a part the full width.
+
+`npm run check` passes: 7,287 tests in 47m 01s, of which 5,017 backend, 1,916 frontend, 336 end-to-end and 18 speed. Most of that was waiting for other worktrees' runs. At the limits, the Money section's data arrives in 21ms from bills and 10ms from invoices. Nine unit tests took a second or more with another run sharing the computer, and none is in a file this change touches. This paragraph and one correction to the count of new figures above were written after that check, and nothing else has changed since it.
+
 ## Running Accountable
 
 Accountable runs two ways:
