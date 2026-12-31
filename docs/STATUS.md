@@ -1082,7 +1082,7 @@ After the merge with `main`, a full check failed one frontend test, with the com
 
 ## Cash flow: design
 
-On the `cash-flow` branch, `docs/spec.md` and the area files now describe Accountable with the cash flow chart in it, as it will be once the branch merges. The intent and its agreed decisions are in `docs/changes/cash-flow/intent.md`. One area file is new: `docs/specs/cash-flow.md`, with CF1 to CF18. The opening balance is B22 in `settings.md`. No code has changed yet, and nothing below has been built or tried.
+On the `cash-flow` branch, `docs/spec.md` and the area files now describe Accountable with the cash flow chart in it, as it will be once the branch merges. The intent and its agreed decisions are in `docs/changes/cash-flow/intent.md`. One area file is new: `docs/specs/cash-flow.md`, with CF1 to CF18. The opening balance is B22 in `settings.md`. The build's plan is `docs/changes/cash-flow/plan.md`. No code has changed yet. Of what's below, only the sample data has been tried, with a throwaway script.
 
 The spec makes these choices that the intent left open. The project owner has agreed the first five and the colors:
 
@@ -1100,7 +1100,7 @@ These two were smaller, and the owner hasn't been asked about them:
 
 For the build:
 
-- **Sample data:** it has to change for the forecast to reach all three months. Run on temporary databases dated December 31, January 1 and January 15, today's sample data had nothing expected in the last two forecast months. All 18 paid sample invoices were paid 10 to 21 days early.
+- **Sample data:** it has to change for the forecast to reach all three months. Run on temporary databases dated December 31, January 1 and January 15, today's sample data had nothing expected in the last two forecast months. All 18 paid sample invoices were paid 10 to 21 days early. The change in the plan, three customers who pay late and two bills due further out, met every rule in CF18 on 252 seeding days from 2026 to 2028.
 - **The sample opening balance's date** counts back from the day of seeding, and `company/sample_data.py` is given only the time today.
 - **Tests that will need to follow:** `e2e/dashboard.spec.ts` checks that all of Money fits in one window, which it no longer will, `test_layout.py` holds the import rules, and `test_sample_data.py` lists the sample company.
 - **The Company settings page:** the Cash panel should fit beside the right column at 1280 by 720. Measure it.
