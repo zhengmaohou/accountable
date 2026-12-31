@@ -1165,6 +1165,14 @@ The unit tests for the panel, the chart and the dialog, and all the end-to-end t
 
 `npm run check` passes: 7,632 tests in 16m 34s, of which 5,228 backend, 2,039 frontend, 346 end-to-end and 19 speed. Another worktree's run shared the computer, and 50 unit tests took a second or more. One is from this change, `test_a_balance_from_long_ago_counts_everything_since`, at 1.2s. Alone it takes under 0.2s, so that was the load. This paragraph was written after that check, and nothing else has changed since it.
 
+## Cash flow: ui-check
+
+The ui-check subagent went through the dashboard's Money section and Company settings, signed in, at 1440 by 900 in light and dark and at 1280 by 720 in light, on temporary databases dated December 31, 2026. A second copy had no opening balance. It found the figures it read right, the panels fitting at both sizes, the keyboard working with the focus coming back, and no console errors. The empty chart and a balance below zero weren't in its data.
+
+- **Fixed:** the dialog's groups didn't line up with each other, because each sized its own columns. They share one set now. `e2e/cash-flow.spec.ts` checks it, and was seen to fail on the old dialog.
+- **Older than this change, and left alone:** at 1280 by 720, the heading "Deals won in December" wraps onto two lines. A ticked box turns solid Sea Green with no check mark, everywhere the app has one. Tax rate and Payment terms are in Instrument Sans, where the new Cash boxes are in JetBrains Mono, as the spec asks of numbers.
+- **For the owner:** with the box ticked on the sample data, the money axis goes from $300k to $800k, so most bars are a few pixels tall. CF11 allows it.
+
 ## Running Accountable
 
 Accountable runs two ways:

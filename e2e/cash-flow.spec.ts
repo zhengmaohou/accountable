@@ -234,7 +234,11 @@ test.describe("with a small known dataset", () => {
     const { invoice } = await addInvoice(request, "Behind it", { issued: true });
     const supplier = await addOrganization(request, "Known Supplies");
     await addBill(request, supplier.id, "KNOWN-1");
-    await addLinkedDeal(request, "Likely one", { stage: "proposal", value: 20000, close_date: isoDay() });
+    await addLinkedDeal(request, "Likely three-year contract", {
+      stage: "proposal",
+      value: 20000,
+      close_date: isoDay(),
+    });
     // All three are expected in 30 days, which can still be this month.
     const due = monthOf(isoDay(30));
     const month = due === monthOf(isoDay()) ? `the rest of ${due}` : due;
@@ -246,7 +250,7 @@ test.describe("with a small known dataset", () => {
     const dialog = page.getByRole("dialog", { name: `Expected in ${month}` });
     await expect(dialog.getByRole("region", { name: "Money in" })).toContainText(dollars(invoice.total_cents));
     await expect(dialog.getByRole("region", { name: "Money out" }).getByRole("link")).toHaveText("KNOWN-1");
-    await expect(dialog.getByRole("link", { name: "Likely one" })).toHaveCount(0);
+    await expect(dialog.getByRole("link", { name: "Likely three-year contract" })).toHaveCount(0);
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
     await expect(opened).toBeFocused();
@@ -255,7 +259,13 @@ test.describe("with a small known dataset", () => {
     await panel(page).getByRole("checkbox", { name: TICK_BOX }).check();
     await opened.focus();
     await page.keyboard.press("Enter");
-    await expect(dialog.getByRole("link", { name: "Likely one" })).toBeVisible();
+    await expect(dialog.getByRole("link", { name: "Likely three-year contract" })).toBeVisible();
+    // The three groups line up, each with whose it is starting at the same place.
+    const whose = await dialog
+      .getByRole("listitem")
+      .evaluateAll((rows) => rows.map((row) => Math.round(row.children[1].getBoundingClientRect().left)));
+    expect(whose).toHaveLength(3);
+    expect(new Set(whose).size).toBe(1);
     await dialog.getByRole("link", { name: invoice.number! }).click();
     await expect(page.getByRole("heading", { level: 1, name: invoice.number! })).toBeVisible();
   });

@@ -34,15 +34,16 @@ export function ExpectedDialog({ monthKey, current, expected, likely, onClose }:
             className="flex max-h-[calc(100vh-48px)] w-full max-w-[660px] flex-col rounded-panel bg-raised p-6 shadow-(--shadow-dialog)"
           >
             <Dialog.Title className="text-[20px] leading-7 font-semibold">Expected in {when}</Dialog.Title>
-            <div className="mt-4 -mr-2 flex min-h-0 flex-col gap-5 overflow-y-auto pr-2 [scrollbar-color:var(--color-line)_transparent] [scrollbar-width:thin]">
+            <div className="mt-4 -mr-2 min-h-0 overflow-y-auto pr-2 [scrollbar-color:var(--color-line)_transparent] [scrollbar-width:thin]">
               {nothing ? (
                 <p>Nothing is expected in {when}.</p>
               ) : (
-                <>
+                // One set of columns for every group, so they line up from one to the next.
+                <div className="grid grid-cols-[fit-content(45%)_minmax(0,1fr)_auto] gap-x-4 gap-y-5">
                   <Group name="Money in" items={expected.invoices} row={documentRow("/invoices")} />
                   <Group name="Money out" items={expected.bills} row={documentRow("/bills")} />
                   {likely && <Group name="Likely deals and drafts" items={expected.likely} row={likelyRow} />}
-                </>
+                </div>
               )}
             </div>
             <div className="mt-6 flex justify-end">
@@ -62,20 +63,20 @@ type GroupProps<Item> = { name: string; items: Item[]; row: (item: Item) => Row 
 function Group<Item extends { cents: number }>({ name, items, row }: GroupProps<Item>) {
   const total = items.reduce((sum, item) => sum + item.cents, 0);
   return (
-    <section aria-label={name}>
-      <div className="flex items-baseline justify-between gap-3">
+    <section aria-label={name} className="col-span-3 grid grid-cols-subgrid">
+      <div className="col-span-3 flex items-baseline justify-between gap-3">
         <h3 className="text-[16px] leading-6 font-semibold">{name}</h3>
         <span className="num font-medium">{price(total)}</span>
       </div>
       {items.length === 0 ? (
-        <p className="mt-1 text-muted">None expected.</p>
+        <p className="col-span-3 mt-1 text-muted">None expected.</p>
       ) : (
-        <ul className="mt-1 grid grid-cols-[fit-content(45%)_minmax(0,1fr)_auto] gap-x-4">
+        <ul className="col-span-3 mt-1 grid grid-cols-subgrid">
           {items.map((item) => {
             const { key, to, name: linked, whose, detail } = row(item);
             return (
               <li key={key} className="col-span-3 grid grid-cols-subgrid py-1.5">
-                <Link to={to} className="link max-w-full min-w-24 truncate justify-self-start rounded">
+                <Link to={to} className="link max-w-full truncate justify-self-start rounded">
                   {linked}
                 </Link>
                 <span className="truncate">{whose}</span>
