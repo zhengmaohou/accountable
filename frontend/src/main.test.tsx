@@ -35,6 +35,7 @@ describe("starting the app", () => {
       "Pipeline",
       "Products",
       "Bills",
+      "Quotes",
     ]);
     const bar = within(page.getByRole("banner"));
     expect(bar.getByLabelText("Search organizations, contacts, deals and products")).toBeTruthy();

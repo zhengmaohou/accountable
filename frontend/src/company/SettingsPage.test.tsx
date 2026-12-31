@@ -249,9 +249,12 @@ describe("saving", () => {
 
     await waitFor(() => expect(saved).toHaveBeenCalledWith("Settings saved."));
     expect(patches(calls)).toHaveLength(1);
-    expect(screen.getByText(/^Last changed by/).textContent).toBe("Last changed by Alex Rivera on Nov 6, 2026");
+    // The message is asked for before the page has drawn the reply, so the page is waited for.
+    await waitFor(() =>
+      expect(screen.getByText(/^Last changed by/).textContent).toBe("Last changed by Alex Rivera on Nov 6, 2026"),
+    );
     // The form shows the rate as saved, without its trailing zero (B7).
-    expect(box("Tax rate").value).toBe("8.5");
+    await waitFor(() => expect(box("Tax rate").value).toBe("8.5"));
   });
 
   it("saves when Enter is pressed in a one-line box", async () => {
@@ -286,7 +289,8 @@ describe("saving", () => {
     release();
 
     await waitFor(() => expect(saved).toHaveBeenCalledWith("Settings saved."));
-    expect(box("Tax rate").value).toBe("8.5");
+    // The message is asked for before the page has drawn the reply, so the page is waited for.
+    await waitFor(() => expect(box("Tax rate").value).toBe("8.5"));
     expect(box("Phone").value).toBe("(718) 555-0199");
 
     // Not saved yet, so a teammate's newer save leaves it alone (B10), and the next save sends it.

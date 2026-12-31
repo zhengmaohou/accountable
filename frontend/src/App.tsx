@@ -1,4 +1,4 @@
-import { Package, Receipt } from "lucide-react";
+import { FileText, Package, Receipt } from "lucide-react";
 import { useEffect } from "react";
 import { createBrowserRouter } from "react-router";
 import { RouterProvider } from "react-router/dom";
@@ -29,12 +29,14 @@ import { applyTheme, savedTheme } from "./lib/theme";
 import { Product } from "./products/pages/Product";
 import { Products } from "./products/pages/Products";
 import { productsSearchGroups } from "./products/searchGroups";
+import { NewQuote, Quote } from "./quotes/pages/Quote";
+import { Quotes } from "./quotes/pages/Quotes";
+import { DealQuotes, OrganizationQuotes } from "./quotes/panels";
 
 const ICON_SIZE = 17;
 
 // The top bar's sections, area by area. The design reference has icons for the CRM's.
-// Products and Bills take lucide's, drawn as Icon draws its own. A later area adds its own
-// to the end, and the tests count the sections from here.
+// Products, Bills and Quotes take lucide's, drawn as Icon draws its own. A later area adds its own
 export const SECTIONS: Section[] = [
   { to: "/", label: "Dashboard", icon: <Icon name="dashboard" size={ICON_SIZE} /> },
   { to: "/organizations", label: "Organizations", icon: <Icon name="organizations" size={ICON_SIZE} /> },
@@ -51,6 +53,11 @@ export const SECTIONS: Section[] = [
     label: "Bills",
     icon: <Receipt size={ICON_SIZE} strokeWidth={1.75} className="flex-none" aria-hidden="true" />,
   },
+  {
+    to: "/quotes",
+    label: "Quotes",
+    icon: <FileText size={ICON_SIZE} strokeWidth={1.75} className="flex-none" aria-hidden="true" />,
+  },
 ];
 
 const SEARCH_GROUPS = [...crmSearchGroups, ...productsSearchGroups];
@@ -61,9 +68,13 @@ function OrganizationBillsPanel({ record }: { record: OrganizationDetail }) {
 }
 
 // What later areas add to the CRM's pages, such as a deal's quotes, an organization's bills
-// or a section of the dashboard. Nothing adds a panel to a deal's page yet.
-const DEAL_PANELS: RecordPanel<DealDetail>[] = [];
-const ORGANIZATION_PANELS: RecordPanel<OrganizationDetail>[] = [{ name: "Bills", Panel: OrganizationBillsPanel }];
+// or a section of the dashboard. Quotes add a panel to each record page (QT32, QT33). Bills add one
+// to an organization's, straight after the page's own (BL19), and the dashboard's Money section (BL20).
+const DEAL_PANELS: RecordPanel<DealDetail>[] = [{ name: "quotes", Panel: DealQuotes }];
+const ORGANIZATION_PANELS: RecordPanel<OrganizationDetail>[] = [
+  { name: "Bills", Panel: OrganizationBillsPanel },
+  { name: "quotes", Panel: OrganizationQuotes },
+];
 const DASHBOARD_SECTIONS: DashboardSection[] = [{ name: "Money", Section: MoneySection }];
 
 function AppShell() {
@@ -89,6 +100,9 @@ const router = createBrowserRouter([
       // the CRM's form for that, so it's handed over here.
       { path: "/bills", element: <Bills AddSupplier={OrganizationForm} /> },
       { path: "/bills/:id", element: <Bill AddSupplier={OrganizationForm} /> },
+      { path: "/quotes", element: <Quotes /> },
+      { path: "/quotes/new", element: <NewQuote /> },
+      { path: "/quotes/:id", element: <Quote /> },
       { path: "/settings", element: <SettingsPage /> },
       { path: "*", element: <MissingRecord word="page" to="/" section="Dashboard" /> },
     ],

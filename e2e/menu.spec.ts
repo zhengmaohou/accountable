@@ -453,6 +453,15 @@ function findLowContrast(page: Page): Promise<LowContrast[]> {
   });
 }
 
+/** The quote document shows the paper the customer gets, so it's white with Midnight ink whatever the mode (L3). */
+async function expectPaper(sheet: Locator) {
+  const paper = await sheet.locator(":scope > div").evaluate((element) => {
+    const style = getComputedStyle(element);
+    return { background: style.backgroundColor, ink: style.color };
+  });
+  expect(paper).toEqual({ background: "rgb(255, 255, 255)", ink: "rgb(7, 59, 76)" });
+}
+
 for (const mode of ["light", "dark"] as const) {
   test(`text on every screen meets the contrast rules in ${mode} mode`, async ({ page, request }) => {
     test.slow();
@@ -466,6 +475,9 @@ for (const mode of ["light", "dark"] as const) {
     ];
     const products: { id: number; active: boolean }[] = await (await request.get("/api/products")).json();
     const archived = products.find((product) => !product.active)!;
+    const quotes: { id: number; status: string }[] = await (await request.get("/api/quotes")).json();
+    const quoteWith = (status: string) => `/quotes/${quotes.find((quote) => quote.status === status)!.id}`;
+    const sheet = (page: Page) => page.getByRole("region", { name: "Quote document" });
     await addLinkedDeal(request, `Late for the ${mode} sweep`, { close_date: isoDay(-3) });
 
     const screens: { path: string; ready: (page: Page) => Promise<void> }[] = [
@@ -520,6 +532,40 @@ for (const mode of ["light", "dark"] as const) {
         path: `/products/${archived.id}`,
         ready: (page) => expect(page.getByRole("button", { name: "Restore", exact: true })).toBeVisible(),
       },
+      // Every status chip, and the figures with one chosen.
+      { path: "/quotes", ready: (page) => expect(page.locator("tbody tr").first()).toBeVisible() },
+      { path: "/quotes?status=expired", ready: (page) => expect(page.locator("tbody tr")).toHaveCount(2) },
+      {
+        path: "/quotes?status=declined&q=nothing-like-this",
+        ready: (page) => expect(page.getByText("No quotes match.")).toBeVisible(),
+      },
+      // A draft, with its form, its messages and the sheet, which stays in the paper colors in both modes.
+      {
+        path: quoteWith("draft"),
+        ready: async (page) => {
+          await expect(sheet(page)).toContainText("Draft");
+          await page
+            .getByRole("group", { name: /^Line 1: / })
+            .getByLabel("Quantity")
+            .fill("0");
+          await page.getByRole("button", { name: "Save quote" }).click();
+          await expect(page.getByText("Enter a whole number from 1 to 1,000,000")).toBeVisible();
+          await expectPaper(sheet(page));
+          await page.getByRole("button", { name: "Add product" }).click();
+          await expect(page.getByRole("option").first()).toBeVisible();
+        },
+      },
+      {
+        path: quoteWith("sent"),
+        ready: async (page) => {
+          await expect(sheet(page)).toContainText("Total");
+          // Before the dialog opens, because while it's open the page behind it is hidden from roles.
+          await expectPaper(sheet(page));
+          await page.getByRole("button", { name: "Decline", exact: true }).click();
+          await expect(page.getByRole("alertdialog")).toContainText("This can't be undone.");
+        },
+      },
+      { path: quoteWith("accepted"), ready: (page) => expect(sheet(page)).toContainText("Total") },
       {
         path: "/deals",
         ready: async (page) => {

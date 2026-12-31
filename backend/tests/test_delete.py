@@ -5,6 +5,7 @@ from accountable import db, holds, main
 from accountable.bills.tables import bills
 from accountable.crm.tables import activities, contacts, deals, organizations, stage_changes
 from accountable.holds import Hold
+from accountable.quotes.tables import quotes
 from conftest import NOW, TODAY
 from sqlalchemy import func, select
 
@@ -123,8 +124,9 @@ def test_a_won_deal_stays_counted_after_its_organization_and_contact_go(api, mak
     assert dashboard["deals_won_this_month"] == 1
 
 
-# Nothing holds a deal yet, and only bills hold an organization, so these stand in for a later area's
-# records, such as a deal's invoices: a deal's activities, and an organization's contacts and deals.
+# Only bills hold an organization so far, and only quotes hold a deal, so these stand in for the
+# other areas' records, such as a deal's invoices: a deal's activities, and an organization's
+# contacts and deals.
 STAND_IN_HOLDS = [
     Hold(activities.c.deal_id, "activity"),
     Hold(contacts.c.organization_id, "contact"),
@@ -141,10 +143,11 @@ def where(hold: Hold) -> tuple[str, str, str]:
     return hold.link.table.name, hold.link.name, hold.noun
 
 
-def test_a_bills_supplier_is_the_only_hold_the_areas_give():
-    assert [where(hold) for area in main.AREAS for hold in area.holds] == [("bills", "organization_id", "bill")]
-    assert [where(hold) for hold in main.app.state.holds] == [("bills", "organization_id", "bill")]
-    assert [hold.held for hold in main.app.state.holds] == [organizations]
+def test_a_bills_supplier_and_a_quotes_deal_are_the_only_holds_the_areas_give():
+    both = [("bills", "organization_id", "bill"), ("quotes", "deal_id", "quote")]
+    assert [where(hold) for area in main.AREAS for hold in area.holds] == both
+    assert [where(hold) for hold in main.app.state.holds] == both
+    assert [hold.held for hold in main.app.state.holds] == [organizations, deals]
 
 
 def test_an_organization_with_bills_cant_be_deleted_until_they_are_deleted_or_moved(api, make):
@@ -188,6 +191,51 @@ def test_a_bill_holds_only_its_own_supplier_and_never_a_deal(api, make):
     assert api.delete(f"/api/deals/{deal}").status_code == 204
     assert api.delete(f"/api/organizations/{customer}").status_code == 204
     assert api.get(f"/api/organizations/{supplier}").status_code == 200
+
+
+def a_quote(api, deal: int) -> dict:
+    added = api.post("/api/quotes", json={"deal_id": deal})
+    assert added.status_code == 201, added.text
+    return added.json()
+
+
+def test_a_deal_with_quotes_cant_be_deleted_and_says_how_many(api, make):
+    """QT23, through the app's own holds rather than stand-ins."""
+    deal = make.deal()
+    a_quote(api, deal)
+    assert api.get(f"/api/deals/{deal}/delete-impact").json()["held_by"] == [{"noun": "quote", "count": 1}]
+    assert api.delete(f"/api/deals/{deal}").json() == {"detail": "This deal has 1 quote, so it can't be deleted."}
+
+    a_quote(api, deal)
+    refused = api.delete(f"/api/deals/{deal}")
+    assert (refused.status_code, refused.json()) == (
+        409,
+        {"detail": "This deal has 2 quotes, so it can't be deleted."},
+    )
+    assert api.get(f"/api/deals/{deal}").status_code == 200
+    assert count(quotes) == 2
+
+
+def test_a_deal_with_no_quotes_still_deletes(api, make):
+    other = make.deal("Has the quotes")
+    a_quote(api, other)
+    free = make.deal("Has none")
+    assert api.get(f"/api/deals/{free}/delete-impact").json()["held_by"] == []
+    assert api.delete(f"/api/deals/{free}").status_code == 204
+
+
+def test_an_organization_with_quotes_on_its_deals_still_deletes(api, make, deal_row):
+    """Quotes hold their deal, not its organization (QT23)."""
+    organization = make.organization()
+    deal = make.deal(organization_id=organization)
+    quote = a_quote(api, deal)
+
+    assert api.get(f"/api/organizations/{organization}/delete-impact").json()["held_by"] == []
+    assert api.delete(f"/api/organizations/{organization}").status_code == 204
+
+    assert deal_row(deal).organization_id is None
+    kept = api.get(f"/api/quotes/{quote['id']}").json()
+    assert (kept["number"], kept["prepared_for"]["organization"]) == (quote["number"], None)
 
 
 def test_a_hold_holds_the_table_its_link_points_at():

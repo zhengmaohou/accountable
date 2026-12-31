@@ -40,6 +40,7 @@ export const SECTIONS = [
   { path: "/pipeline", name: "Pipeline" },
   { path: "/products", name: "Products" },
   { path: "/bills", name: "Bills" },
+  { path: "/quotes", name: "Quotes" },
 ];
 
 function database(command: "seed" | "empty") {

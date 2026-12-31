@@ -67,6 +67,7 @@ scripts/
                                   who's busy, the speed tests' turn, and the end-to-end tests' turn that Windows uses
   test-servers.mjs                starts one backend and one Vite server for each Playwright worker
   test-report.mjs                 turns what each test runner wrote into the summary that ends npm test
+  spec-index.mjs                  finds where the index of area files in docs/spec.md has fallen behind docs/specs/
   agent-check-on-stop.mjs         the coding agent's hook that runs npm run check:quick when it finishes a turn
   checked-files.mjs               remembers which files a check last passed on, so that hook can leave out a run
   agent-guard-env.mjs             the coding agent's hook that stops any edit to .env
@@ -75,6 +76,7 @@ scripts/
   agent-guard-playwright-folder.mjs   ui-check's hook that keeps it to its listed tools, and its files in .playwright-mcp/
   agent-hooks.mjs                 what those five hooks decide
   setup.test.mjs, start.test.mjs, test-plan.test.mjs, test-runs.test.mjs, test-report.test.mjs, agent-hooks.test.mjs, checked-files.test.mjs
+  spec-index.test.mjs
 backend/accountable/
   main.py                         app, trusted hosts, the sign-in check, JSON-only check, startup, the list of areas
                                   with each one's routes, messages, search kinds and holds, and the built frontend in
@@ -99,7 +101,8 @@ backend/accountable/
   cli.py                          seed and empty commands, for the local copy only, across every area: each area's
                                   sample data in order, its records counted, and every table but the people's and
                                   the settings' wiped, in the order their foreign keys allow
-  migrations/                     Alembic, with batch mode on. 0006 adds number_counters, and 0007 adds bills
+  migrations/                     Alembic, with batch mode on. 0006 adds number_counters, 0007 bills, and 0008 quotes
+                                  and quote_lines
   crm/
     tables.py                     SQLAlchemy Core tables, and RECORDS, the ones seed and empty count
     schemas.py                    the CRM's Pydantic request and reply models, and the messages for its fields
@@ -129,6 +132,17 @@ backend/accountable/
     schemas.py                    its request and reply models, the Money section's reply, and the messages for its fields
     router.py                     the bills routes and their queries, the Money section's figures among them
     sample_data.py                the sample suppliers and their bills, dated from a given day (M3)
+  quotes/                         quotes (QT1 to QT33), which imports only crm/tables.py, crm/rules.py,
+                                  products/tables.py and company/
+    tables.py                     the quotes and quote_lines tables, RECORDS, and the hold a quote has on its deal
+    schemas.py                    its request and reply models, and the messages for its fields
+    router.py                     the quotes routes and their queries: adding, saving, sending, accepting, declining
+                                  and copying, and the PDF's route
+    document.py                   a quote as its page and its PDF show it, which router.py and pdf.py both use
+    pdf.py                        the quote's PDF, drawn with fpdf2 (QT26 to QT28), and the paper colors
+    fonts/                        Instrument Sans and JetBrains Mono as static TTF files, with their OFL licences, for
+                                  the PDF
+    sample_data.py                the sample quotes, built from the sample products and deals, dated from a given day
 backend/tests/
 frontend/index.html               the page, with a short script that applies the saved theme before anything draws
 frontend/src/
@@ -140,7 +154,7 @@ frontend/src/
                                   changed a record and the hooks that save and delete one, saveErrors.ts, which shows a
                                   save's errors beside its fields, useCloseIfUnreadable.ts, and notify.ts, which
                                   shows messages and keeps each to its session
-  components/                     Shell, SignIn, UserMenu, DataTable, RecordPicker, ConfirmDelete, LoadFailed, Chip and
+  components/                     Shell, SignIn, UserMenu, DataTable, RecordPicker, ConfirmDelete, Confirm, LoadFailed, Chip and
                                   others, RecordLayout: a record page's header, panels, the panels other areas add and
                                   who added and changed it, MoneyInput: a box for dollars and cents with its $, and
                                   Search: the top bar's search box, which knows nothing about any area's records
@@ -169,6 +183,15 @@ frontend/src/
     MoneySection.tsx              the dashboard's Money section (BL20)
     charts/                       DueTimeline and SpendingChart
     pages/                        Bills and Bill
+  quotes/                         quotes, which imports only crm/queries.ts, crm/deals.ts, products/queries.ts and
+                                  company/
+    queries.ts                    the quotes' types, reads and saves
+    status.tsx                    the statuses, a sent quote's expiry from today, their chips, the figures above
+                                  the Quotes table, and whether a quote can be accepted
+    QuoteDocument.tsx             the quote document, as the preview draws it
+    QuoteForm.tsx                 a draft's form and its lines
+    panels.tsx                    the Quotes panels on a deal's and an organization's page
+    pages/                        Quotes and Quote
 frontend/dist/                    the built frontend, from npm start and Render, git-ignored
 e2e/
 data/                             the local copy's database and what it needs to sign its own tokens, created on first
@@ -179,14 +202,14 @@ data/                             the local copy's database and what it needs to
 
 Accountable will grow from a sales CRM into a Business OS, including ERP, so the layout leaves room for the next business area and adds nothing else. `backend/tests/test_layout.py` and `frontend/src/layout.test.ts` enforce the rules a test can check.
 
-- **Each business area has a folder of its own, on both sides.** `crm/` holds everything specific to the sales CRM, and `products/` the price list. A later area, such as quotes or invoices, gets a folder beside them with its own tables, routes and pages, and `bills/` is the first. What areas share comes from the top level.
+- **Each business area has a folder of its own, on both sides.** `crm/` holds everything specific to the sales CRM, and `products/` the price list. A later area gets a folder beside them with its own tables, routes and pages. Bills and quotes are the first two, in `bills/` and `quotes/` on both sides, and invoices will follow. What areas share comes from the top level.
 - **Imports between areas go one way.** `crm/`, `products/` and `company/` are the first areas, and import no other area but `company/`, so `crm/` never imports `products/`, and neither ever imports a later area. A later area builds on them, and may import only these of theirs: on the backend, `crm/tables.py` and `products/tables.py`, for foreign keys and reads, and `crm/rules.py`, so a deal changes stage the one way however it's asked for, such as when a quote is accepted; on the frontend, `crm/queries.ts` and `products/queries.ts`, for their types and reads, and `crm/deals.ts`, such as which stages are open. Any area may import `company/`. Later areas never import each other. `bills/` imports `crm/tables.py`, for a bill's supplier, and `crm/queries.ts`, for the list of organizations and an organization's type, and nothing else of another area's, `company/` included. Its sample data adds the supplier organizations its sample bills need to the CRM's `organizations` table, the one place a later area writes to a first area's table, so the CRM's own sample data never names a supplier.
 - **A later area shows its records on the CRM's pages through `App.tsx`,** never by changing the CRM's queries or replies. A deal's quotes come from the quotes area's own route, such as `/api/quotes?deal_id=7`, in a panel the quotes area gives `App.tsx`, which hands it to the deal's page (R7). The dashboard takes sections the same way (H10). So an organization's bills come from `/api/bills?organization_id=7` in the Bills panel, and the Money section from `/api/bills/summary`. What a later area needs of the CRM's that it may not import reaches it through `App.tsx` too: the bill form's supplier picker offers to add an organization (F3) with the CRM's own organization form, which `App.tsx` hands to the Bills pages and panel. Every area's routes start with words of their own after `/api`, which `backend/tests/test_layout.py` checks, so `main.py` can give a field error the right area's messages.
-- **A later area's record can hold a deal or an organization** (D4). The area says which of its columns hold one, as a `Hold`, and `main.py` hands every area's holds to the CRM's delete routes through the app, so the CRM never names the area. A bill's supplier is the first hold.
+- **A later area's record can hold a deal or an organization** (D4). The area says which of its columns hold one, as a `Hold`, and `main.py` hands every area's holds to the CRM's delete routes through the app, so the CRM never names the area. A bill's supplier and a quote's deal are the first two holds.
 - **`company/` holds the company settings, on both sides.** It's an area beside `crm/` and `products/`, called `company/` because the backend's `settings.py` already decides which copy runs. It imports only the top level, and never another area. It isn't at the top level because not every area needs it: the CRM and products don't. It's the one area every other can import: later areas that need the company's details, such as quotes and invoices, can import it. `company/documents.py` gives them the settings as saved and each document's next number, and `company/tax.py` and `company/tax.ts` the sums on their lines. The sample company is in `company/sample_data.py`, and the function that fills a new database fills it too.
 - **The top level holds only what every area needs.** Signing in and people are needed by every area, so `auth.py` and `users.py` sit there, and `users.py` holds the made-up teammates that any area's sample records are put down to. `sample.py` gives every area's sample data the same times of day and the same rule for which teammate added and last changed each record. `who.py` gives every area's record tables the same four columns, `created_at`, `updated_at`, `created_by` and `updated_by`, and what saves and replies do with them. `api.py` has the base request model and its checks, the field types such as names, emails, websites, ids, dollars and cents, the longest a line and notes can be, and the errors shown beside a field. Each area keeps the messages for its own fields, and `main.py` hands the error handler the messages of the area whose route a request reached, from the words the route starts with. Two areas can each have a field of one name with different rules: the CRM's activities need a description, and a product's is optional. The top bar's search spans every area, so `search.py` sits at the top level too: it runs the one query and puts the results in order, and each area's own `search.py` says what to look for in its tables. `holds.py` lets any area's records hold a deal or an organization (D4), and `months.py` gives every area's charts by month the same 12 months. An area can import any of these, but they never import an area, so `main.py` passes `db.py` the function that fills a new database, passes `search.py` each area's kinds and puts each area's holds on the app. `main.py` keeps one list of areas, each with its routers, its fields' messages, its search kinds and its holds, so a later area joins with one entry. Only `main.py`, `cli.py` and the migrations name an area's folder.
 - **One database setup.** All tables share one `metadata` and one migration history, and anything specific to SQLite or Postgres stays in `db.py` and the migrations. There's no raw SQL, check constraints included, apart from turning on row-level security in the migrations, which SQLAlchemy can't say.
-- **A router file holds its routes and their queries.** The dashboard's figures and funnel live in its router. `products/` and `company/` each have one router, so it's `router.py` in their folder, with no folder around it. In `crm/`, a module outside `routers/` exists only because several files use it, and each area's `search.py` exists because the top-level `search.py` needs it.
+- **A router file holds its routes and their queries.** The dashboard's figures and funnel live in its router. `products/`, `company/` and `quotes/` each have one router, so it's `router.py` in their folder, with no folder around it. In `crm/`, a module outside `routers/` exists only because several files use it, as `quotes/document.py` does, which the router and the PDF both use, and each area's `search.py` exists because the top-level `search.py` needs it.
 - **`components/` and `lib/` hold only what any area could use.** Anything that knows about deals or contacts goes in `crm/`, and anything that knows about products in `products/`. The search box is in `components/` and knows nothing about records: each area's `searchGroups.tsx` says what its results look like, and `App.tsx` hands them to the box and the box to the shell. `App.tsx` also gives the shell its sections, and the CRM's pages the panels and sections later areas add. What any area's chart needs, such as its tooltip and the axes' text, is in `components/charts/`, and the CRM's charts and their geometry stay in `crm/charts/`. A record page's layout, who added and last changed a record, the hooks that save and delete records, the checks on a form's fields and a save's errors shown beside them are in `components/` and `lib/`, so `products/` and any later area's pages and forms use the same ones. A table's rows and a record page's header can each take a button of the area's own before Edit and Delete, such as a bill's Mark paid, without knowing what it does. Among the top-level files, `components/` and `lib/`, only `App.tsx` names an area's folder, `company/` included, which it names for the Company settings route. The menu opens the page by its address, so `components/` doesn't name `company/`.
 - **Only `lib/api.ts` talks to the backend,** so every reply gets the same error handling, **and only `lib/session.ts` talks to Supabase.** **Messages go through `lib/notify.ts`,** so each stays with its session (U5). ESLint refuses `toast` from Sonner anywhere else but the tests.
 - **No extra layers.** No service or repository classes, base classes, generic routers that build routes for each record, or a folder per record type. Split a file when it's become hard to work in, not before.
@@ -217,8 +240,9 @@ Versions were checked on 2026-10-31. All of them accept React 19.3, and Tailwind
 | Backend | FastAPI, Uvicorn, SQLAlchemy Core, Alembic, Pydantic |
 | Postgres | psycopg 3, SQLAlchemy's driver for it |
 | Checking tokens | PyJWT, with `cryptography` for Supabase's signing keys |
+| PDFs | fpdf2, which brings fontTools and Pillow |
 | Frontend tools | `typescript`, `@vitejs/plugin-react`, `@tailwindcss/vite` |
-| Test tools | Vitest, `@vitest/coverage-v8`, `@testing-library/react`, `@testing-library/dom`, `@testing-library/user-event`, `jsdom`, `pytest`, `pytest-cov`, `httpx`, `@playwright/test` |
+| Test tools | Vitest, `@vitest/coverage-v8`, `@testing-library/react`, `@testing-library/dom`, `@testing-library/user-event`, `jsdom`, `pytest`, `pytest-cov`, `httpx`, `pypdf`, `@playwright/test` |
 | Code checks | Prettier, ESLint 9 with `typescript-eslint`, `eslint-plugin-react-hooks` and `eslint-plugin-jsx-a11y`, ruff, ty, gitleaks, lefthook for the git hook, GitHub Actions for CI |
 
 - **Fonts:** the brand skill says Google Fonts. The npm packages hold the same fonts, so they look the same and work offline (C2).
@@ -228,3 +252,4 @@ Versions were checked on 2026-10-31. All of them accept React 19.3, and Tailwind
 - **Migrations:** Alembic is here because people have real data in the database, and later features will change the tables. Without migrations, the only way to pick up a new column would be a reset that wipes that data. Migrations run by themselves when the backend starts, on both databases.
 - **Sign-in and Postgres:** these three came with sign-in. `@supabase/supabase-js` is Supabase's own client, and handles signing in, keeping the session and renewing the token, which would otherwise be hand-written against Supabase Auth's API. psycopg is what SQLAlchemy needs to reach Postgres at all. PyJWT checks token signatures against Supabase's public keys, which isn't something to hand-roll.
 - **Fonts in the shared app:** the same Fontsource files are built into `frontend/dist`, so the shared app loads nothing from outside its own address but Supabase.
+- **PDFs:** fpdf2 makes the quotes' PDFs in the backend. It and everything it needs install from wheels with uv, with no system packages, so it runs on Render's native Python runtime, unlike WeasyPrint, which needs Pango from the system. It draws text as plain text unless asked for its HTML or markdown, which the quotes area never uses, so nothing typed is read as markup (QT28). It embeds TrueType fonts, and Fontsource ships the brand fonts as WOFF2 for the browser, so the backend keeps its own static TTF copies in `quotes/fonts/`, from the same Google Fonts families under the same OFL licence. Those copies have no layout tables (GDEF, GPOS and GSUB): fpdf2 places each character by its own glyph and never reads them, yet writing a PDF out went through them while they were there, which was about a third of the time a short quote's PDF took. A test holds that they stay out. Its licence is the LGPL, which asks nothing of an app that's run as a service rather than handed out. `pypdf` is for the tests alone: it reads a PDF's text back, so the backend tests can check what's on it.
