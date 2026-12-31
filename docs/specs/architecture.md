@@ -168,7 +168,11 @@ backend/accountable/
                                   licenses, for measuring text and for the PDF to carry
     sample_data.py                the sample invoices and payments (IN35 to IN37), and the made-up invoice the
                                   Company settings page previews (IN33)
-backend/tests/
+backend/tests/                    the backend's tests, flat, with conftest.py's fixtures and invoice_helpers.py
+  characterization.py             what the characterization tests share: quotes and invoices made and read only through
+                                  the API, and their PDFs read back
+  pdfs_characterized/             everything a quote's PDF and an invoice's in each design draw, one text file each, which
+                                  test_pdfs_characterized.py compares with
 frontend/index.html               the page, with a short script that applies the saved theme before anything draws
 frontend/src/
   main.tsx, App.tsx, styles.css   styles.css holds every color, as light and dark tokens

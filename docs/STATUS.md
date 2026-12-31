@@ -1080,6 +1080,31 @@ After the merge with `main`, a full check failed one frontend test, with the com
 
 `npm run check` passes with the fix: 7,281 tests in 10m 02s, with nothing else running on the computer, of which 5,017 backend, 1,913 frontend, 333 end-to-end and 18 speed. The new test wasn't among the seven unit tests that took a second or more: five of the four known kinds in `testing.md`, and two older tests in `crm/forms/` that this change doesn't touch, "the organization form stays open with what was typed if the save fails, and says so" at 1.2s and "adding a deal saves what's shown" at 1.0s. This section was written after that check, and nothing else has changed since it.
 
+## Refactor: characterization tests for quotes and invoices
+
+Done on the `refactor` branch, before quotes and invoices are refactored. 63 new backend tests record what the two do today, and no app code changed. `docs/specs/testing.md` says what they cover.
+
+- **`test_quotes_and_invoices_characterized.py`**, 38 tests: each line's amount, the subtotal, the tax and the total, and the numbering.
+- **`test_pdfs_characterized.py`**, 25 tests: what the PDFs contain, read back from the file the API sends. `pdfs_characterized/` has a sent quote's PDF, and a part paid invoice's in each design, in full.
+
+They use only the API, through `characterization.py`, because the tests there were for the PDFs mostly call the code a refactor would move, such as `pdf.render` and `layout.lay_out`, and none read the words back out of an invoice's real PDF.
+
+**Seen to fail.** The app's code was broken in 30 ways, each in a copy outside the repo, such as tax rounding down, one count for both kinds of number, and a quote's PDF leaving out tax at 0%. At least one of the new tests failed for each.
+
+**Differences the tests keep**, which code shared by the two could change unnoticed. Each has a test:
+
+- A quote takes its number at its first save, and an invoice when it's issued.
+- A draft quote has a PDF, marked Draft. A draft invoice's is refused.
+- At a tax rate of 0%, a quote's PDF shows the tax as $0.00, and an invoice's leaves it out.
+- A quote can come to $0.00, and an invoice can't.
+- A quote's PDF shows the company's whole address, and an invoice's its first eight lines.
+- A quote's PDF keeps two spaces typed together, and an invoice's closes them up.
+- A new design, accent color or logo changes an issued invoice's PDF, and never a sent quote's.
+
+**Not covered.** No frontend test was added. `QuoteDocument.test.tsx`, `draft.test.ts` and `tax.test.ts` already run the cases in `shared/totals-cases.json`, but they import the code they test, so they may need changing if it moves.
+
+`npm run check` passes: 7,344 tests in 28m 35s, of which 5,080 backend, 1,913 frontend, 333 end-to-end and 18 speed. It waited 9m 26s of that for a turn, and shared the computer with other worktrees' runs. None of the new tests was among the unit tests that took a second or more. This section and the lines in `docs/specs/` were written after that check, and nothing else has changed since it.
+
 ## Running Accountable
 
 Accountable runs two ways:

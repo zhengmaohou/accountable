@@ -1,0 +1,43 @@
+text 54.0 70.9 InstrumentSansSemiBold 18 #073b4c | Plainsong Systems
+text 54.0 86.2 InstrumentSans 9 #4a6b76 | 48 Orchard Row, Suite 210
+text 54.0 99.2 InstrumentSans 9 #4a6b76 | Brooklyn, NY 11201
+text 54.0 112.2 InstrumentSans 9 #4a6b76 | accounts@plainsong.example
+text 54.0 125.2 InstrumentSans 9 #4a6b76 | (718) 555-0142
+text 358.0 75.2 InstrumentSansSemiBold 24 #073b4c | Quote
+text 358.0 100.7 InstrumentSansSemiBold 9 #4a6b76 | Number
+text 516.0 101.0 JetBrainsMono 10 #073b4c | QT-0001
+text 358.0 116.7 InstrumentSansSemiBold 9 #4a6b76 | Date
+text 486.0 117.0 JetBrainsMono 10 #073b4c | Oct 31, 2026
+text 358.0 132.7 InstrumentSansSemiBold 9 #4a6b76 | Valid until
+text 486.0 133.0 JetBrainsMono 10 #073b4c | Nov 30, 2026
+text 54.0 172.7 InstrumentSansSemiBold 9 #4a6b76 | Prepared for
+text 54.0 188.8 InstrumentSansSemiBold 11 #073b4c | Harbor & Pine
+text 54.0 203.0 InstrumentSans 10 #073b4c | Sam Carter
+fill 54.0 229.0 504.0 22.0 #f0f4f5
+text 64.0 242.7 InstrumentSansSemiBold 9 #4a6b76 | Item
+text 373.0 242.7 InstrumentSansSemiBold 9 #4a6b76 | Qty
+text 416.9 242.7 InstrumentSansSemiBold 9 #4a6b76 | Unit price
+text 513.0 242.7 InstrumentSansSemiBold 9 #4a6b76 | Amount
+text 64.0 271.0 InstrumentSansSemiBold 10 #073b4c | Standard license, per user per year
+text 377.3 270.9 JetBrainsMono 9.5 #073b4c | 40
+text 418.1 270.9 JetBrainsMono 9.5 #073b4c | $480.00
+text 491.0 270.9 JetBrainsMono 9.5 #073b4c | $19,200.00
+text 64.0 283.7 InstrumentSans 9 #4a6b76 | One named user, with every module and updates.
+text 64.0 307.0 InstrumentSansSemiBold 10 #073b4c | Annual support plan
+text 383.0 306.9 JetBrainsMono 9.5 #073b4c | 1
+text 406.7 306.9 JetBrainsMono 9.5 #073b4c | $3,600.00
+text 496.7 306.9 JetBrainsMono 9.5 #073b4c | $3,600.00
+text 64.0 319.7 InstrumentSans 9 #4a6b76 | Email and phone support on weekdays, 9 to 5.
+text 64.0 343.0 InstrumentSansSemiBold 10 #073b4c | Extra user seat, per month
+text 377.3 342.9 JetBrainsMono 9.5 #073b4c | 24
+text 423.8 342.9 JetBrainsMono 9.5 #073b4c | $49.50
+text 496.7 342.9 JetBrainsMono 9.5 #073b4c | $1,188.00
+text 348.0 375.0 InstrumentSans 10 #073b4c | Subtotal
+text 488.0 375.0 JetBrainsMono 10 #073b4c | $23,988.00
+text 348.0 393.0 InstrumentSans 10 #073b4c | Sales tax (8.875%)
+text 494.0 393.0 JetBrainsMono 10 #073b4c | $2,128.94
+fill 338.0 403.0 220.0 28.0 #06d6a0
+text 348.0 420.3 InstrumentSansSemiBold 11 #073b4c | Total
+text 476.0 420.6 JetBrainsMono 12 #073b4c | $26,116.94
+text 54.0 759.4 JetBrainsMono 8 #4a6b76 | QT-0001
+text 520.6 759.4 InstrumentSans 8 #4a6b76 | Page 1 of 1
