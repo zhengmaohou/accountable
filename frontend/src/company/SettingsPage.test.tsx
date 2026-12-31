@@ -429,14 +429,17 @@ describe("the Cash panel", () => {
 
   it("brings the message back if the box is typed in again, until a save goes through", async () => {
     const blank = { ...SAMPLE, opening_balance_cents: null, opening_balance_on: null };
-    const { calls } = await open({ "GET /settings": blank, "PATCH /settings": blank });
+    let current: CompanySettings = blank;
+    const { calls, client } = await open({ "GET /settings": () => ({ body: current }), "PATCH /settings": blank });
     setCash("45000", "");
     fireEvent.click(saveButton());
     await waitFor(() => expect(messageBeside("Balance date")).toMatch(/^Enter the /));
     fill(box("Opening balance"), "");
     await waitFor(() => expect(messageBeside("Balance date")).toBeUndefined());
-    // Both are as they were saved, so the page fills its form again before the next key.
-    await act(async () => {});
+    // Both are as they were saved, so a teammate's newer save fills the form again before the next key.
+    current = { ...blank, phone: "(718) 555-0199", updated_by: ALEX };
+    await act(() => client.refetchQueries());
+    await waitFor(() => expect(box("Phone").value).toBe("(718) 555-0199"));
     fill(box("Opening balance"), "46000");
     await waitFor(() => expect(messageBeside("Balance date")).toMatch(/^Enter the /));
 

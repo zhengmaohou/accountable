@@ -1190,6 +1190,20 @@ Still open, a nit on the shared app only: a payment recorded in the middle of th
 
 `frontend/src/lib/useRecheck.ts` now has the rule once, for these forms and the Cash panel, and F2 describes it. A second review found two more, each with a test that failed first: on a quote, each key in a price or quantity redrew every line once a subtotal had been refused, where Q1 has it redraw one, and a message didn't come back once the boxes had been as saved for a moment. A review of the first version found two faults, each now with a test that failed first: choosing the same supplier again took away the message about the number, and a message that went while a box was blank didn't come back when the same mistake was retyped. Taking out each of its guards made a test fail: checking only where a message has shown, forgetting that after a save, and leaving the number alone when the supplier is the same.
 
+## Cash flow: independent review
+
+`docs/changes/cash-flow/independent-review.md` has one Important finding, and it's fixed: no end-to-end test held back a settings save's reply while a value was typed back, or while a teammate's save landed. `e2e/settings.spec.ts` now has three more tests, all on the Cash boxes. One found a fault that was in Company settings before this change.
+
+- **A value typed back to what it was during a save was lost.** With 45000.00 saved, save 1000 and type 45000.00 back before the reply: the box went to 1000.00, though B8 says what's typed stays. The form looked as if nothing had been typed, so the page filled it with the reply. It isn't filled while a save is on its way now, as the quote form already did. The test failed on the old code, and fails again with that taken out.
+- **A value typed back to what the save sent** counts as saved, so a teammate's save that lands meanwhile fills the form. This passed on the old code, and fails if the form is never filled again.
+- **A teammate's saves before and after the page's own** leave what's typed alone. This passed on the old code, and fails if the form stops keeping what's typed.
+
+The first version of the fix took away the backend's messages when a save with nothing changed was refused. "puts the backend's messages beside their fields" in `SettingsPage.test.tsx` caught it, so the form is now filled only when the newest settings differ from the ones it was last filled with.
+
+A reviewer read the fix and found nothing wrong in the code, and two Important gaps beside it, both closed: `frontend.md` didn't have the new rule, and the unit test of a message coming back no longer met a form being filled again. It meets one now, by a teammate's save, and fails if that makes the page forget the message.
+
+`npm run check` passes with it: 7,668 tests.
+
 ## Cash flow: harness improved
 
 `docs/IMPROVE.md` was run on 2026-12-31. It used the review above, the owner's messages, the Stop hook's results, the agents' commands and ui-check's own log, from the branch's two sessions, and counted the Stop hook's runs in the earlier changes' sessions. ui-check used only the browser tools on its list and closed its browser, both of which earlier runs had to fix.

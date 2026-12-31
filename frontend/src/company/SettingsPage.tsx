@@ -74,7 +74,7 @@ function SettingsForm({ settings, preview }: { settings: CompanySettings; previe
   const newest = useNewestSettings();
   const notify = useNotify();
   const form = useForm<SettingsValues>({ resolver: zodResolver(settingsSchema), defaultValues: toForm(settings) });
-  const { isDirty } = form.formState;
+  const { isDirty, isSubmitting, defaultValues } = form.formState;
   const { reset } = form;
   // A save in the page takes a moment to disable the button, which a quick second press can beat.
   const saving = useRef(false);
@@ -84,9 +84,15 @@ function SettingsForm({ settings, preview }: { settings: CompanySettings; previe
   // form's own save comes back, it's filled from the reply and so has nothing typed, a moment before
   // the page is told of that reply. Until then `settings` is still what it was before the save, and
   // would go back in the boxes (B8).
+  //
+  // While a save is on its way it isn't filled at all. A change typed back to what it was leaves the
+  // form looking as if nothing had been typed, and the save's reply would fill it with what was sent.
   useEffect(() => {
-    if (!isDirty) reset(toForm(newest() ?? settings));
-  }, [settings, isDirty, reset, newest]);
+    if (isDirty || isSubmitting) return;
+    const filled = toForm(newest() ?? settings);
+    // Only when they really differ, because filling it takes away the messages of a refused save.
+    if (JSON.stringify(defaultValues) !== JSON.stringify(filled)) reset(filled);
+  }, [settings, isDirty, isSubmitting, defaultValues, reset, newest]);
 
   async function submit(values: SettingsValues) {
     // The boxes as they're sent, to tell what's typed while the save is on its way.

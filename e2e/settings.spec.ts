@@ -1,4 +1,4 @@
-import type { Page, Response } from "@playwright/test";
+import type { APIRequestContext, Page, Response } from "@playwright/test";
 
 import { expect, test } from "./fixtures";
 import { SECTIONS, SESSION_KEY, SIGNED_IN, holdBack, isoDay, resetToSampleData, tokenFor } from "./helpers";
@@ -56,6 +56,25 @@ async function expectValues(page: Page, values: Record<Label, string>) {
 
 function isSettingsSave(response: Response) {
   return response.request().method() === "PATCH" && new URL(response.url()).pathname === "/api/settings";
+}
+
+/** Presses Save settings, and holds the reply back once the save has reached the backend. Returns what lets it go. */
+async function saveHoldingTheReply(page: Page, request: APIRequestContext, cents: number) {
+  const release = await holdBack(page, "PATCH", /^\/api\/settings$/);
+  await saveButton(page).click();
+  await expect.poll(async () => (await savedSettings(request)).opening_balance_cents).toBe(cents);
+  await expect(saveButton(page)).toBeDisabled();
+  return release;
+}
+
+async function savedSettings(request: APIRequestContext) {
+  return (await request.get("/api/settings")).json();
+}
+
+/** Saves as Dana Whitfield, from somewhere other than the page. */
+async function teammateSaves(request: APIRequestContext, data: object) {
+  const headers = { Authorization: `Bearer ${await tokenFor(request, "Dana Whitfield")}` };
+  expect((await request.patch("/api/settings", { data, headers })).status()).toBe(200);
 }
 
 /** Counts the saves the page sends from now on. */
@@ -167,6 +186,73 @@ test("a balance typed while a save is on its way stays, with the read after it f
   await saveButton(page).click();
   expect((await again).ok()).toBe(true);
   expect(await savedBalance()).toBe(250000);
+});
+
+test("a balance typed back to what it was while a save is on its way stays, still to be saved", async ({
+  page,
+  request,
+}) => {
+  await openSettings(page);
+  await box(page, "Opening balance").fill("1000");
+  const release = await saveHoldingTheReply(page, request, 100000);
+  await box(page, "Opening balance").fill(SAMPLE_COMPANY["Opening balance"]);
+  release();
+
+  await expect(page.getByText("Settings saved.")).toBeVisible();
+  await expect(saveButton(page)).toBeEnabled();
+  await expect(box(page, "Opening balance")).toHaveValue(SAMPLE_COMPANY["Opening balance"]);
+  expect((await savedSettings(request)).opening_balance_cents).toBe(100000);
+  // It's still to be saved, so the next save sends it.
+  const again = page.waitForResponse(isSettingsSave);
+  await saveButton(page).click();
+  expect((await again).ok()).toBe(true);
+  expect((await savedSettings(request)).opening_balance_cents).toBe(4500000);
+});
+
+test("a balance typed back to what a save on its way sent counts as saved, so a teammate's save meanwhile fills the form", async ({
+  page,
+  request,
+}) => {
+  await openSettings(page);
+  await box(page, "Opening balance").fill("1000");
+  const release = await saveHoldingTheReply(page, request, 100000);
+  await box(page, "Opening balance").fill("2500");
+  await box(page, "Opening balance").fill("1000");
+  await teammateSaves(request, { opening_balance_cents: 777700, opening_balance_on: isoDay(-3) });
+  release();
+
+  await expect(page.getByText("Settings saved.")).toBeVisible();
+  await expectValues(page, { ...SAMPLE_COMPANY, "Opening balance": "7777.00", "Balance date": isoDay(-3) });
+  expect(await savedSettings(request)).toMatchObject({
+    opening_balance_cents: 777700,
+    opening_balance_on: isoDay(-3),
+  });
+});
+
+test("a balance typed while a save is on its way stays when a teammate's saves land before and after it", async ({
+  page,
+  request,
+}) => {
+  await openSettings(page);
+  await box(page, "Opening balance").fill("1000");
+  // The page hasn't read this one, so its own save, which sends the whole form, wins (B3).
+  await teammateSaves(request, { opening_balance_on: isoDay(-3) });
+  const release = await saveHoldingTheReply(page, request, 100000);
+  expect((await savedSettings(request)).opening_balance_on).toBe(FIRST_DAY);
+  await box(page, "Opening balance").fill("2500");
+  await teammateSaves(request, { opening_balance_cents: 777700 });
+  release();
+
+  // The message comes once the page has read the settings again. The save's own reply named this teammate,
+  // so Dana's name shows that the read had Dana's save, and what's typed is still there (B10).
+  await expect(page.getByText("Settings saved.")).toBeVisible();
+  await expect(page.getByText(`Last changed by Dana Whitfield on ${today()}`)).toBeVisible();
+  await expect(box(page, "Opening balance")).toHaveValue("2500");
+  await expect(box(page, "Balance date")).toHaveValue(FIRST_DAY);
+  const again = page.waitForResponse(isSettingsSave);
+  await saveButton(page).click();
+  expect((await again).ok()).toBe(true);
+  expect((await savedSettings(request)).opening_balance_cents).toBe(250000);
 });
 
 test("out-of-range values are refused on the page, without sending anything", async ({ page }) => {
