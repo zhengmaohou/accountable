@@ -1105,6 +1105,31 @@ They use only the API, through `characterization.py`, because the tests there we
 
 `npm run check` passes: 7,344 tests in 28m 35s, of which 5,080 backend, 1,913 frontend, 333 end-to-end and 18 speed. It waited 9m 26s of that for a turn, and shared the computer with other worktrees' runs. None of the new tests was among the unit tests that took a second or more. This section and the lines in `docs/specs/` were written after that check, and nothing else has changed since it.
 
+## Refactor: one code for quotes' and invoices' lines, totals and PDFs
+
+Done on the `refactor` branch, after the characterization tests above. Quotes and invoices share the code for their lines, their totals and their PDFs, and a quote's PDF takes the design, accent color and logo chosen in Settings. The database, the API's routes and the pages are as they were.
+
+- **Shared, in `company/`:** `lines.py` and `lines.ts` have the rules for lines both had a copy of. `layout.py`, `pdf.py`, `fonts.py` and `fonts/` came from `invoices/`, and `quotes/paper.py` and `invoices/paper.py` each say what goes on theirs. `ProductPicker.tsx` is the list both forms add a line from.
+- **One PDF library.** ReportLab stays, and fpdf2 went, with the fontTools it brought and the quotes' own copy of the fonts. `uv.lock` lost those two packages and gained none.
+- **Kept apart, because they differ today:** each form's line row, how each form reads a box it can't make sense of, each area's messages about a product, and the differences listed in the section above, except the last. That one was a sent quote's PDF never taking a new look, and now it does.
+
+**The characterization tests.** All 63 passed, unchanged, after each step that moved code into one place. The last step gave quotes the new look, and three of the 63 changed with it, as the project owner chose on 2026-12-31:
+
+- `test_everything_on_a_quotes_pdf`: `pdfs_characterized/quote.txt` has the same 41 pieces of text in the same order, in new places, fonts and colors.
+- `test_a_sent_quotes_pdf_never_changes` is now `test_a_sent_quotes_pdf_keeps_what_it_says_and_takes_the_new_look`.
+- `test_where_a_long_name_wraps_on_a_quote`: the name wraps in new places, because its column is narrower.
+
+`test_quote_pdf.py` was rewritten for the shared layout, and `test_invoice_layout.py`, `test_invoice_pdf.py` and `draft.test.ts` changed only in where they import from.
+
+**Seen to fail.** The shared code and the quote's part of it were broken in 22 ways, each in a copy outside the repo, such as the quote's route leaving out the logo and a line split across two pages. At least one test in `test_quote_pdf.py`, `test_pdfs_characterized.py` or `test_quotes.py` failed for each. Two got through at first, so `test_quote_pdf.py` gained a test that the totals never pass a page's foot and one that a long name stops clear of the Draft label.
+
+**Known gaps:**
+
+- The preview on a quote's page still has Accountable's own look, not the one its PDF has (QT27). The project owner chose on 2026-12-31 to leave it for a change of its own.
+- A company address of more than about 44 lines runs off the foot of a quote's first page. The code before this one drew it off the page too.
+
+`npm run check` passes: 7,413 tests in 40m 55s, of which 5,149 backend, 1,913 frontend, 333 end-to-end and 18 speed. It waited 21m 19s of that for a turn, and shared the computer with another worktree's run. None of the tests this change added was among the unit tests that took a second or more. This paragraph was written after that check, and nothing else has changed since it.
+
 ## Running Accountable
 
 Accountable runs two ways:

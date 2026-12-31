@@ -10,8 +10,10 @@ from itertools import pairwise
 from typing import Any
 
 import pytest
-from accountable.invoices import fonts, layout
-from accountable.invoices.layout import Company, Content, Look, PaperLine
+from accountable.company import fonts, layout
+from accountable.company.layout import Company, Look, PaperLine
+from accountable.invoices import paper
+from accountable.invoices.paper import Content
 
 DESIGNS = ["classic", "modern", "minimal"]
 ACCENT = "#3B4CCA"
@@ -54,7 +56,7 @@ def look(design: str, accent: str = ACCENT, has_logo: bool = True) -> Look:
 
 
 def pages_of(design: str, invoice: Content = INVOICE, **looks) -> list[layout.Page]:
-    return layout.lay_out(invoice, look(design, **looks))
+    return paper.lay_out(invoice, look(design, **looks))
 
 
 def items(pages, kind: str) -> list[Any]:

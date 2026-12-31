@@ -14,8 +14,8 @@ from fastapi import APIRouter, HTTPException, Query, Response
 
 from accountable import api, db
 from accountable.auth import CurrentUser
-from accountable.company import documents
-from accountable.invoices import layout, pdf, queries, rules, sample_data, schemas
+from accountable.company import documents, layout, pdf
+from accountable.invoices import paper, queries, rules, sample_data, schemas
 
 router = APIRouter(prefix="/invoices")
 
@@ -63,7 +63,7 @@ def preview_typed_draft(body: schemas.DraftPreview, today: api.Today) -> schemas
         settings = documents.current_settings(conn)
     content = queries.typed_content(settings, body.bill_to, body.lines, today)
     return schemas.DraftPaper(
-        pages=_pages(layout.lay_out(content, queries.look(settings))),
+        pages=_pages(paper.lay_out(content, documents.look(settings))),
         subtotal_cents=content.subtotal_cents,
         tax_cents=content.tax_cents,
         total_cents=content.total_cents,
@@ -76,7 +76,7 @@ def preview_sample(body: schemas.SamplePreview, today: api.Today) -> schemas.Pap
     with db.reading() as conn:
         settings = documents.current_settings(conn)
     look = layout.Look(design=body.design, accent_color=body.accent_color, has_logo=body.logo)
-    return schemas.Paper(pages=_pages(layout.lay_out(sample_data.sample_content(settings, today), look)))
+    return schemas.Paper(pages=_pages(paper.lay_out(sample_data.sample_content(settings, today), look)))
 
 
 @router.get("/{invoice_id}")
@@ -146,7 +146,7 @@ def preview_invoice(invoice_id: api.PathId, today: api.Today) -> schemas.Paper:
     """The invoice's paper as its PDF would be drawn at this moment, in the look the settings have now (IN20)."""
     with db.reading() as conn:
         content, look = queries.paper(conn, invoice_id, today)
-    return schemas.Paper(pages=_pages(layout.lay_out(content, look)))
+    return schemas.Paper(pages=_pages(paper.lay_out(content, look)))
 
 
 @router.get("/{invoice_id}/pdf")
@@ -157,7 +157,4 @@ def download_pdf(invoice_id: api.PathId, today: api.Today) -> Response:
         if content.number is None:
             raise HTTPException(409, NO_PDF)
         logo = documents.logo(conn) if look.has_logo else None
-    data = pdf.pdf(layout.lay_out(content, look), logo, f"Invoice {content.number}")
-    # A number holds only the prefix's letters, digits and hyphens and the count's digits, so it can't carry a path.
-    disposition = f'attachment; filename="{content.number}.pdf"'
-    return Response(data, media_type="application/pdf", headers={"Content-Disposition": disposition})
+    return pdf.download(paper.lay_out(content, look), logo, "Invoice", content.number)

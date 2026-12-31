@@ -201,11 +201,15 @@ def test_a_quote_shows_the_whole_address_and_an_invoice_its_first_eight_lines(de
 RENAMED = {"company_name": "Renamed Ltd", "address": None, "tax_label": "VAT", "tax_rate": "20"}
 
 
-def test_a_sent_quotes_pdf_never_changes(desk):
+def test_a_sent_quotes_pdf_keeps_what_it_says_and_takes_the_new_look(desk):
     sent = desk.send(desk.quote_of(SETUP))
     before = desk.pdf(QUOTES, sent)
     desk.settings(**RENAMED, design="modern", accent_color="#3B4CCA", logo=logo())
-    assert desk.pdf(QUOTES, sent).pages == before.pages
+    now = desk.pdf(QUOTES, sent)
+    assert sorted(now.said()) == sorted(before.said())
+    assert (before.pictures(), now.pictures()) == (0, 1)
+    assert not [mark for mark in before.pages[0] if "#3b4cca" in mark.looks]
+    assert [mark for mark in now.pages[0] if "#3b4cca" in mark.looks]
 
 
 def test_an_issued_invoices_pdf_keeps_what_it_says_and_takes_the_new_look(desk, issued):
@@ -241,10 +245,11 @@ LONG = " ".join(["Group-wide license for every office"] * 4)
 
 
 def test_where_a_long_name_wraps_on_a_quote(desk):
-    assert after(desk.pdf(QUOTES, desk.quote_of(Item(LONG, None, 1, 100))), "Amount")[1:7] == [
-        "Group-wide license for every office Group-wide license for every office",
+    assert after(desk.pdf(QUOTES, desk.quote_of(Item(LONG, None, 1, 100))), "Amount")[1:8] == [
+        "Group-wide license for every office Group-wide license for every",
+        "office Group-wide license for every office Group-wide license for",
+        "every office",
         *("1", "$1.00", "$1.00"),
-        "Group-wide license for every office Group-wide license for every office",
         "Subtotal",
     ]
 

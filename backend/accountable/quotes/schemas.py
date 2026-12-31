@@ -9,9 +9,8 @@ from pydantic import MISSING, BaseModel, Field, ValidationError
 
 from accountable import api
 from accountable.company import tax
+from accountable.company.lines import FIGURE_MESSAGES, MAX_LINES
 from accountable.quotes.document import Document, Status
-
-MAX_LINES = 100
 
 DEAL_MESSAGE = "Choose a deal"
 VALID_UNTIL_MESSAGE = "Choose a valid-until date"
@@ -19,7 +18,6 @@ BEFORE_THE_QUOTES_DATE = "Choose a date on or after the quote's date"
 BEFORE_TODAY = "Choose a valid-until date from today on."
 LINES_MESSAGE = "Check the quote's lines"
 TOO_MANY_LINES = f"Keep the quote to {MAX_LINES} lines or fewer"
-PRICE_MESSAGE = "Enter a price in dollars and cents, such as 49.50"
 PRODUCT_MESSAGE = "Choose a product"
 ARCHIVED_PRODUCT = "This product is archived. Choose another."
 NOT_THIS_QUOTES_LINE = "This line isn't on this quote"
@@ -36,8 +34,7 @@ FIELD_MESSAGES = {
 LINE_MESSAGES = {
     "id": NOT_THIS_QUOTES_LINE,
     "product_id": PRODUCT_MESSAGE,
-    "quantity": tax.QUANTITY_MESSAGE,
-    "unit_price_cents": PRICE_MESSAGE,
+    **FIGURE_MESSAGES,
 }
 
 Description = Annotated[api.OptionalText, api.at_most(api.MAX_NOTES, "description")]
