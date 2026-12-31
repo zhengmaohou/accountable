@@ -23,7 +23,7 @@ This month's figures sit beside last month's rather than showing a percentage ch
 - **H7.** **Recent activity** lists the 10 newest activities and stage changes, leaving out anything dated in the future. Each links to its contact or deal.
 - **H8.** Every chart and list has a designed empty state, and nothing divides by zero.
 - **H9.** Each of the five questions in the [Problem](../spec.md#problem) can be answered within two clicks of the dashboard: which companies we deal with, who our contacts are, what's in the pipeline, what happened last with a customer and what needs doing next.
-- **H10.** Other areas can add to the dashboard below its own part, such as what customers owe, in the order `App.tsx` gives them. The dashboard's own part still fills the window, so the page scrolls to what they add. An area names the section its part goes under, and parts given the same name share one section and its one heading, so two areas can fill a section without either knowing of the other. There's one section, Money, and it has two parts. The bills area's comes first: what we owe, the bills due in the next 30 days and spending by category ([BL20 to BL24](bills.md#the-dashboards-money-section)). The invoices' follows: what customers owe, how much of it is overdue and how late, and the payments received in each of the last 12 months ([IN29 to IN32](invoices.md#on-other-pages)). Each part's figures come from its own area's route, not the dashboard's, so the dashboard's reply and its speed are as they were, and a part that can't be read says so in its own place and leaves the other showing. H1 to H9 are about the dashboard's own part, so its summary line and figures don't count bills or invoices.
+- **H10.** Other areas can add to the dashboard below its own part, such as what customers owe, in the order `App.tsx` gives them. The dashboard's own part still fills the window, so the page scrolls to what they add. An area names the section its part goes under, and parts given the same name share one section and its one heading, so several areas can fill a section without any of them knowing of the others. There's one section, Money, and it has three parts. Cash flow comes first: the money in and out and the balance for each of the last 12 months, and the forecast for the next three ([CF1 to CF17](cash-flow.md#cash-flow)). The bills area's follows: what we owe, the bills due in the next 30 days and spending by category ([BL20 to BL24](bills.md#the-dashboards-money-section)). The invoices' comes last: what customers owe, how much of it is overdue and how late, and the payments received in each of the last 12 months ([IN29 to IN32](invoices.md#on-other-pages)). Each part's figures come from its own area's route, not the dashboard's, so the dashboard's reply and its speed are as they were, and a part that can't be read says so in its own place and leaves the others showing. H1 to H9 are about the dashboard's own part, so its summary line and figures don't count bills, invoices or cash.
 
 ## Screens
 
@@ -58,11 +58,15 @@ In this narrow column, a follow-up shows its action and a link to its contact or
 
 ### Money section
 
-Money is the one section other areas add (H10), and two areas fill it. It starts below the dashboard's own screen, so the page scrolls to it, and keeps the dashboard's 20px at each side and its 12px gaps. At 1440 by 900, all of it, both parts, fits in the window once scrolled to.
+Money is the one section other areas add (H10), and three areas fill it. It starts below the dashboard's own screen, so the page scrolls to it, and keeps the dashboard's 20px at each side and its 12px gaps. It's taller than one window at 1440 by 900, so the page scrolls on through it. The heading and the whole of Cash flow are in the window together once scrolled to, and so are the bills' part and the invoices' together.
 
 ```
 Money
 
++-------------------------------------------------------------------------------------------------------------+
+| Cash flow                                                                                                   |
+|                                                                                                             |
++-------------------------------------------------------------------------------------------------------------+
 +-------------------------------------------------------------------------------------------------------------+
 | What we owe             Overdue                 Due in the next 30 days                                     |
 +-------------------------------------------------------------------------------------------------------------+
@@ -74,4 +78,4 @@ Money
 +----------------------------------------------------------------+ +------------------------------------------+
 ```
 
-The heading, Money, is the dashboard's own: one for the section, set as a page title, though it's a heading one level below the page's. Under it come the bills' part and then the invoices', 12px apart, each drawn by its own area and described in its file: the three figures and the two charts in [bills.md](bills.md#money-section), then Customers owe and Payments received in [invoices.md](invoices.md#money-section). Each panel's name is a heading one level below Money. If one area's figures can't be read, its part says so in its place and offers Try again, and the other part still shows.
+The heading, Money, is the dashboard's own: one for the section, set as a page title, though it's a heading one level below the page's. Under it come cash flow, then the bills' part and then the invoices', 12px apart, each drawn by its own area and described in its file: the chart with its forecast in [cash-flow.md](cash-flow.md#cash-flow-panel), the three figures and the two charts in [bills.md](bills.md#money-section), then Customers owe and Payments received in [invoices.md](invoices.md#money-section). Each panel's name is a heading one level below Money. If one area's figures can't be read, its part says so in its place and offers Try again, and the other parts still show.

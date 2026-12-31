@@ -59,7 +59,7 @@ Part of the [spec](../spec.md), which has the summary, the terms, the quality ru
 
 ## The dashboard's Money section
 
-- **BL20.** Bills adds the first part of the dashboard's Money section ([H10](dashboard.md#dashboard)), below the dashboard's own screen. The dashboard draws the section and its heading, and the invoices' part comes under the bills'. The bills' part shows what we owe, how much of that is overdue and how much falls due in the next 30 days, a timeline of the bills due in those 30 days, and spending by category for each of the last 12 months. Its figures come in one reply from the bills area's own route, worked out with the backend's today, and the section reads them again when the day changes, as the dashboard does. If they can't be read, the bills' part says so and offers Try again (N6), and the dashboard's own part and the invoices' part of Money are unaffected.
+- **BL20.** Bills adds a part to the dashboard's Money section ([H10](dashboard.md#dashboard)), below the dashboard's own screen. The dashboard draws the section and its heading. The bills' part comes under [Cash flow](cash-flow.md), and the invoices' under the bills'. The bills' part shows what we owe, how much of that is overdue and how much falls due in the next 30 days, a timeline of the bills due in those 30 days, and spending by category for each of the last 12 months. Its figures come in one reply from the bills area's own route, worked out with the backend's today, and the section reads them again when the day changes, as the dashboard does. If they can't be read, the bills' part says so and offers Try again (N6), and the dashboard's own part and the other parts of Money are unaffected.
 - **BL21.** Three figures head the section, each with its money in dollars and cents and each linking to the Bills table.
 
 | Figure | Beside it | Links to Bills showing |
@@ -104,11 +104,9 @@ A side panel like the page's own Contacts and Deals panels, headed Bills, with A
 
 ### Money section
 
-The section starts below the dashboard's own screen ([Dashboard](dashboard.md#dashboard-1)), so the page scrolls to it, and keeps the dashboard's 20px at each side and its 12px gaps. At 1440 by 900, all of it fits in the window once scrolled to.
+The section starts below the dashboard's own screen ([Dashboard](dashboard.md#dashboard-1)), so the page scrolls to it, and keeps the dashboard's 20px at each side and its 12px gaps. The bills' part comes under Cash flow, and at 1440 by 900 it fits in the window with the invoices' part under it once scrolled to.
 
 ```
-Money
-
 +-------------------------------------------------------------------------------------------------------------+
 | What we owe             Overdue                 Due in the next 30 days                                     |
 | $18,420.55              $2,310.00               $9,870.00                                                   |
@@ -123,7 +121,7 @@ Money
 +-----------------------------------------------+ +-----------------------------------------------------------+
 ```
 
-The heading, Money, is the dashboard's, set as a page title, and the invoices' panels come below the bills' ([Money section](dashboard.md#money-section)). Under the heading, one panel holds the three figures in a row, each laid out like the dashboard's Open pipeline figure: its label, its money in JetBrains Mono at the headline figure size, and its count in muted ink. Each is a link (BL21).
+The heading, Money, is the dashboard's, set as a page title. Cash flow comes between it and the bills' part, and the invoices' panels come below ([Money section](dashboard.md#money-section)). First, one panel holds the three figures in a row, each laid out like the dashboard's Open pipeline figure: its label, its money in JetBrains Mono at the headline figure size, and its count in muted ink. Each is a link (BL21).
 
 Below, two panels sit side by side, each 320px tall, the timeline taking about 45% of the width and the spending chart about 55%. Each has its name as a section heading. Both charts follow [Charts](visual-design.md#charts): one money axis, inside the panel at the right, faint horizontal grid lines, text in ink, and a tooltip on the raised surface.
 

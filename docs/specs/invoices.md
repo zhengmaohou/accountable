@@ -109,7 +109,7 @@ Text in the accent color on white, and white text on the accent color, are both 
 
 - **IN27.** A deal's page has an Invoices panel ([R7](records.md#record-pages)): a short linked list of the deal's invoices, newest first, each with its number or "Draft", its status chip, its total, and its balance if anything is owed. On a won deal the panel has New invoice, which opens the form with the deal chosen (IN6). On any other deal it says "Invoices can be created once this deal is won." A won deal with none says "No invoices yet."
 - **IN28.** An organization's page has an Invoices panel too: the invoices of its deals, newest first, as the deal's panel lists them, with what the organization owes in all at the top, such as "$4,200.00 owed". It shows the 10 newest, and with more it ends with "See all 14 invoices", which opens the Invoices table searched for the organization's name (T4). It has no New invoice, because an invoice starts from a deal.
-- **IN29.** Invoices adds a part to the dashboard's Money section, below the sales charts ([H10](dashboard.md#dashboard)): two panels side by side, Customers owe and Payments received. The dashboard draws the section and its heading, and these come under the bills' part of it. Customers owe leads with the balances of every issued invoice added up, with drafts, paid and void invoices left out. Beside it is how much of that is overdue, such as "$6,480.00 overdue on 5 invoices". The owed figure links to Invoices, and the overdue line to Invoices showing Overdue only. The section's figures arrive in one reply from the invoices' own route, and are read again when the day changes.
+- **IN29.** Invoices adds a part to the dashboard's Money section, below the sales charts ([H10](dashboard.md#dashboard)): two panels side by side, Customers owe and Payments received. The dashboard draws the section and its heading, and these come last in it, under Cash flow and the bills' part. Customers owe leads with the balances of every issued invoice added up, with drafts, paid and void invoices left out. Beside it is how much of that is overdue, such as "$6,480.00 overdue on 5 invoices". The owed figure links to Invoices, and the overdue line to Invoices showing Overdue only. The section's figures arrive in one reply from the invoices' own route, and are read again when the day changes.
 - **IN30.** Under the figure, a band shows how late the money is, in five blocks sized by amount: Not yet due, 1 to 30 days, 31 to 60 days, 61 to 90 days and Over 90 days. An invoice's days are today less its due date, so one due today is not yet due, and one due yesterday is 1 day late. Each block shows its name, the balances in it added up and how many invoices that is. All five always show, in that order, and an empty one keeps a small width.
 - **IN31.** Payments received shows a bar for each of the last 12 months, the current one included, by each payment's own date, with a month of none at zero and the current month marked "so far", as the sales charts do (H4). Above the bars sit this month's payments, with last month's beside them rather than a percentage change (H2). Deleting a payment takes it off the chart.
 - **IN32.** With nothing owed, Customers owe shows $0.00, and "Nothing is owed." takes the band's place. With no payments in the 12 months, the chart's place says "Payments will show here once you record some." Nothing divides by zero (H8). The section is headed Money and each panel names what it holds, so they still read right beside another area's panels under the same heading.
@@ -129,6 +129,7 @@ Text in the accent color on white, and white text on the accent color, are both 
 | | | At least 5 overdue, by different amounts, with at least one in each of the four late blocks in IN30 |
 | | | One void, replaced by a second invoice for the same deal |
 | Payments | 30 | Every method, some invoices paid in two payments, and a payment in each of the last 12 months, this month included |
+| | | Most invoices paid by their due date, and at least 3 customers who usually pay late, by different numbers of days, at least one of them by more than 30. Some of the invoices still owed are theirs, so the cash flow forecast has money coming in after the next 30 days ([CF18](cash-flow.md#sample-data)) |
 
 - **IN37.** Sample invoices and payments are put down to the made-up teammates, like every other sample record (M7). A database from before invoices gets the new tables empty (M1), so its Invoices section invites the first invoice and its Money section shows nothing owed.
 
@@ -210,8 +211,6 @@ Each Invoices panel sits below the page's own panels in its side column (R7), wi
 ### Money section
 
 ```
-Money
-
 +------------------------------------------------+ +---------------------------+
 | Customers owe                                  | | Payments received         |
 | $18,742.50      $6,480.00 overdue on 5 invoices| | $9,410.00 in October      |
@@ -220,7 +219,7 @@ Money
 +------------------------------------------------+ +---------------------------+
 ```
 
-The heading, Money, is the dashboard's, set as a page title, and the bills' part comes between it and these two panels ([Money section](dashboard.md#money-section)). Customers owe takes about 60% of the width and Payments received the rest, with a 12px gap. The owed figure and this month's payments are in JetBrains Mono at the headline figure size, with their cents. The band and the bars follow [Charts](visual-design.md#charts).
+The heading, Money, is the dashboard's, set as a page title, and Cash flow and the bills' part come between it and these two panels ([Money section](dashboard.md#money-section)). Customers owe takes about 60% of the width and Payments received the rest, with a 12px gap. The owed figure and this month's payments are in JetBrains Mono at the headline figure size, with their cents. The band and the bars follow [Charts](visual-design.md#charts).
 
 ### The three designs
 

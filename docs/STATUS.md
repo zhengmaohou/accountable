@@ -1080,6 +1080,32 @@ After the merge with `main`, a full check failed one frontend test, with the com
 
 `npm run check` passes with the fix: 7,281 tests in 10m 02s, with nothing else running on the computer, of which 5,017 backend, 1,913 frontend, 333 end-to-end and 18 speed. The new test wasn't among the seven unit tests that took a second or more: five of the four known kinds in `testing.md`, and two older tests in `crm/forms/` that this change doesn't touch, "the organization form stays open with what was typed if the save fails, and says so" at 1.2s and "adding a deal saves what's shown" at 1.0s. This section was written after that check, and nothing else has changed since it.
 
+## Cash flow: design
+
+On the `cash-flow` branch, `docs/spec.md` and the area files now describe Accountable with the cash flow chart in it, as it will be once the branch merges. The intent and its agreed decisions are in `docs/changes/cash-flow/intent.md`. One area file is new: `docs/specs/cash-flow.md`, with CF1 to CF18. The opening balance is B22 in `settings.md`. No code has changed yet, and nothing below has been built or tried.
+
+The spec makes these choices that the intent left open. The project owner has agreed the first five and the colors:
+
+- **A new area that reads two others:** `cash_flow/` reads the bills' and the invoices' tables, which the layout rules said no later area does. It's the one exception, it only reads, and nothing imports it.
+- **The switch is a tick box**, like Products' Show archived, because the app has no switch. It's off at each visit, and isn't offered without an opening balance, because the band sits on the balance line.
+- **A month opens a dialog** with what's expected in it. It's the app's first dialog that only lists things.
+- **Two figures** head the panel: the balance today, and the balance expected at the end of the third forecast month.
+- **Nothing twice:** an open deal that already has an invoice that isn't void is left out of the likely money.
+- **Colors:** Sea Green for money in, Marigold for money out, ink for the balance and Cerulean for the likely band. The dataviz validator passes the three together for telling colors apart in both modes. It fails their lightness, as it does the brand's bright colors elsewhere, and three soft shades are new.
+
+These two were smaller, and the owner hasn't been asked about them:
+
+- **Averages:** each paid invoice counts once, whatever its size or age, up to its last payment, and halves go to the later day.
+- **The sample opening balance** is $45,000.00.
+
+For the build:
+
+- **Sample data:** it has to change for the forecast to reach all three months. Run on temporary databases dated December 31, January 1 and January 15, today's sample data had nothing expected in the last two forecast months. All 18 paid sample invoices were paid 10 to 21 days early.
+- **The sample opening balance's date** counts back from the day of seeding, and `company/sample_data.py` is given only the time today.
+- **Tests that will need to follow:** `e2e/dashboard.spec.ts` checks that all of Money fits in one window, which it no longer will, `test_layout.py` holds the import rules, and `test_sample_data.py` lists the sample company.
+- **The Company settings page:** the Cash panel should fit beside the right column at 1280 by 720. Measure it.
+- **This file:** the SQL under Clear the sample data needs the two new columns set back to their defaults.
+
 ## Running Accountable
 
 Accountable runs two ways:

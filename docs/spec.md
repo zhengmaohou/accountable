@@ -6,11 +6,11 @@ The look is set by [Visual design](specs/visual-design.md#visual-design) and the
 
 ## Problem
 
-A small business keeps track of its customers and sales in spreadsheets, inboxes and people's heads. Nobody can see at a glance which companies we deal with, who our contacts are, what's in the sales pipeline, what happened last with a customer or what needs doing next. Prices live in people's heads and old emails too, so the same thing gets quoted at different prices. And what's agreed with a customer is in emails and spreadsheets, so nothing ties a quote to its deal, and nobody can see what was offered or whether the customer accepted. Once a deal is won, the billing happens somewhere else, so nobody can see what customers owe, which invoices are overdue or who has paid. Nor can anyone see which bills from suppliers are unpaid, or when they're due.
+A small business keeps track of its customers and sales in spreadsheets, inboxes and people's heads. Nobody can see at a glance which companies we deal with, who our contacts are, what's in the sales pipeline, what happened last with a customer or what needs doing next. Prices live in people's heads and old emails too, so the same thing gets quoted at different prices. And what's agreed with a customer is in emails and spreadsheets, so nothing ties a quote to its deal, and nobody can see what was offered or whether the customer accepted. Once a deal is won, the billing happens somewhere else, so nobody can see what customers owe, which invoices are overdue or who has paid. Nor can anyone see which bills from suppliers are unpaid, or when they're due. And nobody can answer the question a small business asks every week: how much cash will we have, and when?
 
 ## What Accountable is
 
-Accountable is a business management system: a sales CRM that will grow into a full Business OS, including ERP. Today it's a complete sales CRM for a small team, shared on the web: a private Salesforce that does the everyday CRM essentials really well. It also holds the business's price list, its first step beyond the CRM, and the quotes made from it, each on its deal, which a customer's yes turns into a won deal. It bills its customers: an invoice for a won deal, built from the price list, in the business's own design, with the payments recorded against it. And it holds the bills the business receives from its suppliers, so the team can see what it owes and what it spends. It should feel sharp, modern and professional, and be a pleasure to use.
+Accountable is a business management system: a sales CRM that will grow into a full Business OS, including ERP. Today it's a complete sales CRM for a small team, shared on the web: a private Salesforce that does the everyday CRM essentials really well. It also holds the business's price list, its first step beyond the CRM, and the quotes made from it, each on its deal, which a customer's yes turns into a won deal. It bills its customers: an invoice for a won deal, built from the price list, in the business's own design, with the payments recorded against it. And it holds the bills the business receives from its suppliers, so the team can see what it owes and what it spends. From the two together, it shows the cash that came in and went out, and forecasts the balance three months ahead. It should feel sharp, modern and professional, and be a pleasure to use.
 
 **Who uses it:** a small sales team, sharing one Accountable every day with their own real data. Each person signs in with their own email and password, everyone works on the same records, and each record shows who added it. They start from the sample data to look around, then clear it and type in their own records. No other systems are involved yet.
 
@@ -20,7 +20,7 @@ Accountable is a business management system: a sales CRM that will grow into a f
 
 | Section | What it's for |
 |---|---|
-| Dashboard | The landing page: how sales are going at a glance and what needs doing next, with its Money section below: what we owe and what we spend, then what customers owe and what they've paid |
+| Dashboard | The landing page: how sales are going at a glance and what needs doing next, with its Money section below: the cash flow and its forecast, then what we owe and what we spend, then what customers owe and what they've paid |
 | Organizations | The companies we do business with, each with its contacts, its deals and a combined timeline |
 | Contacts | The people we deal with, including leads and customers, each with a timeline |
 | Deals | The potential sales, each with its stage, value, close date and timeline |
@@ -44,7 +44,7 @@ Around them, a search box in the top bar finds any organization, contact, deal o
 - **Invoice:** a bill to a customer for a won deal, with lines picked from the products, the tax on top, and once issued a number, an issue date and a due date. Only a draft can be changed or deleted. A mistake on an issued one is fixed by voiding it.
 - **Payment:** money received against an issued invoice, in full or in part, with its date, amount, method and an optional reference.
 
-**One set of company settings:** the business's own details for its quotes and invoices, shared by the whole team: its name, address, email and phone, a tax label and rate, the payment terms, the prefixes for quote and invoice numbers, and how its invoices look: one of three designs, an accent color and a logo. Quotes use them for their numbers, their tax and the company's details on their PDFs, and keep the details and the tax as they were when each was sent. Invoices use them the same way, and keep them as they were when each was issued. The two share the counter that numbers them and the sums for their totals ([B15 to B17](specs/settings.md#for-quotes-and-invoices)).
+**One set of company settings:** the business's own details for its quotes and invoices, shared by the whole team: its name, address, email and phone, a tax label and rate, the payment terms, the prefixes for quote and invoice numbers, and how its invoices look: one of three designs, an accent color and a logo. Quotes use them for their numbers, their tax and the company's details on their PDFs, and keep the details and the tax as they were when each was sent. Invoices use them the same way, and keep them as they were when each was issued. The two share the counter that numbers them and the sums for their totals ([B15 to B17](specs/settings.md#for-quotes-and-invoices)). The settings also hold the opening balance that the cash flow starts from ([B22](specs/settings.md#cash)).
 
 **Not in Accountable yet:**
 
@@ -59,6 +59,8 @@ Around them, a search box in the top bar finds any organization, contact, deal o
 - Paying part of a bill, attaching a scan of one, or bills that repeat by themselves
 - Changing the bill categories
 - Accounting entries
+- Bank feeds, or matching the cash balance with a bank statement
+- What-if scenarios in the cash flow forecast, such as a big customer paying late, or bills that haven't arrived yet
 - Emailing quotes, a page where a customer accepts a quote online, or turning a quote into an invoice
 - A customer's address, or notes, on a quote
 - Finding quotes with the top bar's search
@@ -120,6 +122,15 @@ Around them, a search box in the top bar finds any organization, contact, deal o
 | What we owe | The totals of every unpaid bill |
 | Due in the next 30 days | Unpaid, with a due date of today or one of the 30 days after |
 | Spending | Bills' totals with tax, paid or not, counted in the month of each bill date |
+| Money in | The payments received, each counted by its payment date |
+| Money out | The paid bills' totals with tax, each counted by the date it was paid |
+| Opening balance | The cash the business had at the start of a given date, entered in Company settings. It can be below zero. |
+| Cash balance | The opening balance, plus the money in and less the money out since its date |
+| Forecast month | One of the three whole calendar months after the current one, on the cash flow chart |
+| Expected date | The day the forecast counts an invoice's balance or an unpaid bill on, never before tomorrow (CF7) |
+| Days late | How many days after the due date a customer pays, on average, over their paid invoices. Below zero if they usually pay early (CF8) |
+| Forecast balance | Today's cash balance, plus what's expected in and less what's expected out by a given day |
+| Likely money | Open deals' expected revenue and draft invoices' totals: likely to come, but not yet owed. It's never part of the forecast balance (CF10, CF11) |
 | Quote number | The quote prefix, then the next in the quotes' own count, such as QT-0004, taken when the quote is first saved (B15, QT5) |
 | Line | One product on a quote, with the name it had when added, a description, a quantity and a unit price. Its amount is the quantity times the unit price. |
 | Quote's value | The subtotal of its lines, before tax, as a deal's value is before tax (QT12) |
@@ -149,14 +160,14 @@ Around them, a search box in the top bar finds any organization, contact, deal o
 
 ## Quality
 
-- **Q1.** At 1,000 contacts, 500 deals, 5,000 activities, 500 products, 2,000 bills, 1,000 quotes with 5,000 lines between them and 500 invoices with 1,500 lines and 1,000 payments, in the local copy: the dashboard's data arrives in under 200ms, and so does its Money section's, from each of the two areas that fill it, a table opens in under a second, a table's search keystroke updates within 100ms, the top bar's search shows its results within 300ms of the last keystroke, and so does an invoice's preview, an invoice's PDF arrives in under a second, and dragging a card stays smooth, meaning no task longer than about 250ms, which leaves room for cards to slide apart during a drag. A quote with 100 lines updates its preview within 100ms of a keystroke, and its PDF downloads in under a second. The shared app on Render's free plan is slower, and isn't held to these figures ([deploy.md](specs/deploy.md#free-plan-limits)).
+- **Q1.** At 1,000 contacts, 500 deals, 5,000 activities, 500 products, 2,000 bills, 1,000 quotes with 5,000 lines between them and 500 invoices with 1,500 lines and 1,000 payments, in the local copy: the dashboard's data arrives in under 200ms, and so does its Money section's, from each of the three areas that fill it, a table opens in under a second, a table's search keystroke updates within 100ms, the top bar's search shows its results within 300ms of the last keystroke, and so does an invoice's preview, an invoice's PDF arrives in under a second, and dragging a card stays smooth, meaning no task longer than about 250ms, which leaves room for cards to slide apart during a drag. A quote with 100 lines updates its preview within 100ms of a keystroke, and its PDF downloads in under a second. The shared app on Render's free plan is slower, and isn't held to these figures ([deploy.md](specs/deploy.md#free-plan-limits)).
 - **Q2.** No errors in the browser's console, on any screen, at any time.
 - **Q3.** All controls can be reached by keyboard, with a visible focus ring. Animations respect the system's reduced motion setting.
 - **Q4.** Chrome is the one supported and tested browser. Safari and Firefox may work, but nobody has checked.
 
 ## Area files
 
-Each area of the product has a file in `docs/specs/` with its requirements and, where it has one, its screen. The files under Across every area describe how the whole product looks and is built. Requirement ids, such as T5 or P4, are unique across the files. Three areas' ids were agreed ahead of them, so that three people writing at once couldn't pick the same letters: QT for quotes, IN for invoices and BL for bills, such as QT1. Q and B are already Quality's and the company settings'. What one of them adds to another area's screen, such as its section of the dashboard, is numbered in its own file too.
+Each area of the product has a file in `docs/specs/` with its requirements and, where it has one, its screen. The files under Across every area describe how the whole product looks and is built. Requirement ids, such as T5 or P4, are unique across the files. Three areas' ids were agreed ahead of them, so that three people writing at once couldn't pick the same letters: QT for quotes, IN for invoices and BL for bills, such as QT1. Q and B are already Quality's and the company settings'. Cash flow's are CF. What an area adds to another area's screen, such as its section of the dashboard, is numbered in its own file too.
 
 **Product areas**
 
@@ -172,9 +183,10 @@ Each area of the product has a file in `docs/specs/` with its requirements and, 
 | [bills.md](specs/bills.md) | Bills from suppliers: each bill's fields and rules, bill numbers unique for a supplier, paid, unpaid and overdue, the table, the form, deleting, the bill page, the Bills panel on an organization's page, the dashboard's Money section, and their screens | BL1 to BL24 |
 | [quotes.md](specs/quotes.md) | Quotes: statuses, lines, amounts and tax, Prepared for, sending, accepting and declining, copying, the PDF, the Quotes section, the panels on deals and organizations, and their screens, the quote document included | QT1 to QT33 |
 | [invoices.md](specs/invoices.md) | Invoices and payments: drafts, issuing, voiding, payments and balances, the paper as a preview and a PDF in three designs, the Invoices table, the panels on a deal and an organization, the dashboard's Money section, the sample invoices, and their screens | IN1 to IN37 |
+| [cash-flow.md](specs/cash-flow.md) | The Cash flow panel at the top of the dashboard's Money section: money in and out and the balance for the last 12 months, the three-month forecast, days late, likely deals and drafts, what's behind each month, and its screen | CF1 to CF18 |
 | [dashboard.md](specs/dashboard.md) | The dashboard's figures, charts and lists, the sections other areas add below them, and its screen | H1 to H10 |
 | [running.md](specs/running.md) | The local copy and the shared app, sample data, keeping data, and the commands and first run | M1 to M8, C1 to C11 |
-| [settings.md](specs/settings.md) | The company settings: the page, each field's rules, saving, who last changed them, the sample company and the defaults, the numbers and sums quotes and invoices share, how invoices look, which is a design, an accent color and a logo, and the page's screen | B1 to B21 |
+| [settings.md](specs/settings.md) | The company settings: the page, each field's rules, saving, who last changed them, the sample company and the defaults, the numbers and sums quotes and invoices share, how invoices look, which is a design, an accent color and a logo, the opening balance, and the page's screen | B1 to B22 |
 | [deploy.md](specs/deploy.md) | The shared app on Render: `render.yaml`, building, starting, settings and the free plans' limits | W1 to W10 |
 
 **Across every area**

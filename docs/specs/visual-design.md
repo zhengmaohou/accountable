@@ -24,6 +24,9 @@ Dark mode keeps the brand skill's page and Sea Mist ink, but not its black panel
 | Line | `#CDD8DB` Sea Mist | `#45646E` | Link underlines, funnel leader lines, scrollbars, and at half strength the slot where a dragged card will land |
 | Grid | `#E4ECEE` | `#1E4350` | Chart grid lines |
 | Soft bar | `#839DA5` | `#6C858E` | The current month's bar, halfway between ink and the panel, and the Other category of bills |
+| Soft Sea Green | `#83EBD0` | `#098470` | Money expected in, on the cash flow chart, halfway between Sea Green and the panel |
+| Soft Marigold | `#FFE0A2` | `#857A43` | Money expected out, on the cash flow chart, halfway between Marigold and the panel |
+| Soft Cerulean | `#88C5D9` | `#0E5E79` | The band of likely deals and drafts on the cash flow chart, halfway between Cerulean and the panel |
 | Focus ring | `#118AB2` Cerulean | `#4CB3D6` | Focus rings, a lighter Cerulean in dark mode so it shows on every layer |
 | Primary | `#06D6A0` Sea Green, Midnight text | Same | Main buttons, including Sign in, current section, and the paid part of an invoice's balance bar, whose figures sit beside it in ink |
 | Secondary | `#FFC145` Marigold, Midnight text | Same | The initials circle, on the menu button and the local copy's sign-in screen |
@@ -115,6 +118,10 @@ Sea Green and Marigold lead, as the brand has them. Coral and Raspberry change p
 
 As with stages, these colors can't carry meaning alone: Sea Green, Marigold, Coral and the grey are all below 3:1 on a white panel. So a category's name is always beside its color, in the table, on the bill's page, in the chart's legend and in its tooltip. A category is never a filled chip, so Travel's Raspberry dot can't be taken for an Overdue chip, nor Software's Sea Green for Paid.
 
+The cash flow chart's bars take the brand's first two colors, money in Sea Green and money out Marigold, the balance is in ink, and the band of likely deals and drafts is Cerulean. The brand's third color would be Coral, but Coral against Marigold is the pair the chart validator can't pass (14.5 against 15). Sea Green, Marigold and Cerulean pass it for telling colors apart in both modes, whichever two sit together: 22.3 at the least with full color vision, and 9.9 against 8 for red-green color blindness.
+
+Expected money is in the soft tokens, which are too close to each other and to the panel to stand alone: on a white panel they're 1.42:1, 1.28:1 and 1.90:1. So each soft bar has an edge in its full color, the band has a Cerulean line along its top, at 3.96:1 in light mode and 3.43:1 in dark mode, and money in is always the left bar and money out the right. As with the categories, the legend, the tooltip and the table name each one, so its color never carries the meaning alone.
+
 ### Type
 
 The fonts are bundled through Fontsource, so nothing loads from outside the app's own address.
@@ -159,7 +166,9 @@ Numbers are always in JetBrains Mono, so columns of figures line up. The quote d
 - **Spending chart:** thin bars, one for each month, stacked by category in the category colors above, Software at the bottom and Other on top, with 2px in the panel color between segments and 4px rounded tops. Its legend sits under the panel's heading, each category as its dot and its name in ink. The current month is labeled "so far" with its total, at the top right above the bars.
 - **Money section's band:** how late the money owed is ([IN30](invoices.md#on-other-pages)), built like the pipeline band: five blocks, 76px tall, sized by amount with 2px gaps, each with its name, its amount and its count of invoices. The five take the brand's five colors in the brand's order: Not yet due in Sea Green, 1 to 30 days in Marigold, 31 to 60 days in Coral, 61 to 90 days in Cerulean and Over 90 days in Raspberry, with Midnight text on the first three and white on the last two. Each block names its days, so the color never carries the meaning alone. An empty block keeps the minimum width and shows $0.00. A block is never narrower than what it says, with its 10px of padding each side, nor than 104px, so an amount is never cut short however small its share. If the five can't fit side by side, the band wraps onto another row.
 - **Payments received:** bars like the deals-won chart's: thin bars in ink with 4px rounded tops, the current month in the soft bar color and labeled "so far", on a money axis.
-- **All charts:** one axis per chart, so revenue and deal count are never on the same one. Faint horizontal grid lines only, in the grid color. Direct labels on the current month only, which is usually the highest in the sample data. Text is in ink, never the series color, apart from Midnight text on the bright fills. Each chart has a hover tooltip, on the raised surface.
+- **Cash flow:** two thin bars side by side for each month, money in and then money out, with 2px between them and 4px rounded tops. What has happened is in full color. What's expected is in the soft color with a 2px edge in the full one. In the current month, what's expected stacks on what has happened, with 2px of the panel color between. The balance is a 2px line in ink, solid up to today's dot and dashed from it, as the revenue line's last segment is, and the dot is that line's: ink, ringed in the panel color. The line has 2px of the panel color along each side, because in dark mode ink is only 1.30:1 on Sea Green and 1.11:1 on Marigold where it crosses a bar. The band of likely deals and drafts fills the space between the dashed line and its own top, behind the bars and the line.
+- **Below zero:** only the cash flow chart can go there. Its money axis starts at $0 unless a balance is lower, and then it goes down in the same round steps, with the line at $0 in the line color so the bars still stand on something.
+- **All charts:** one axis per chart, so revenue and deal count are never on the same one. Faint horizontal grid lines only, in the grid color. Direct labels on the current month only, which is usually the highest in the sample data. On the cash flow chart that label is "Today", beside the dot. Text is in ink, never the series color, apart from Midnight text on the bright fills. Each chart has a hover tooltip, on the raised surface.
 - **Money on axes:** shortened with the currency, such as `$40k` and `$1.2M`.
 
 ### Invoice paper
@@ -212,7 +221,8 @@ Plain business English, short labels, no exclamation marks.
 | Session ended | Your session has ended. Sign in again. |
 | Local copy's sign-in | This is a local copy with made-up data. Choose who to sign in as. |
 | Who added and changed | Added by Alex Rivera on Oct 12, 2026. Last changed by Dana Whitfield on Oct 30, 2026. |
-| Company settings page | Company settings. Company. Tax. Quotes and invoices. Documents. Design. Accent color. Logo. Save settings. |
+| Company settings page | Company settings. Company. Cash. Opening balance. Balance date. Tax. Quotes and invoices. Documents. Design. Accent color. Logo. Save settings. |
+| Opening balance hint | The cash in your bank at the start of that day. |
 | Designs | Classic. Modern. Minimal. |
 | Logo hint, and no logo | PNG or JPEG, up to 1 MB. No logo. |
 | No company name saved | No company name yet. Enter one below. |
@@ -226,7 +236,7 @@ Plain business English, short labels, no exclamation marks.
 | Quote dialogs | Mark QT-0004 as sent? It can't be changed after this. To change it later, copy it to a new draft. Accept QT-0004? Decline QT-0004? This can't be undone. |
 | Quote refused | QT-0004 has been sent, so it can't be changed. Copy it to make a new draft. This deal is closed, so its quotes can't be sent. This deal already has an accepted quote, QT-0004. Give the deal an organization before sending its quote. Add a line before sending the quote. Add the company's name in Company settings first. |
 | Quotes, empty | No quotes yet. Add the first one from an open deal. No expired quotes. Quotes can be added while the deal is open. |
-| Errors | Enter a name. Choose an organization. Enter your email. Enter a price in dollars and cents, such as 49.50. Enter a rate from 0 to 100%. Clashes with the quote prefix. Neither can start with the other, ignoring capitals. Choose a supplier. Enter the bill number. The due date can't be before the bill date. Choose a category. The date paid can't be in the future. Choose a won deal. Add at least one line. That's more than the $1,200.00 still owed. Choose a darker color. This one would be hard to read on white. Choose a PNG or JPEG image. |
+| Errors | Enter a name. Choose an organization. Enter your email. Enter a price in dollars and cents, such as 49.50. Enter a rate from 0 to 100%. Clashes with the quote prefix. Neither can start with the other, ignoring capitals. Choose a supplier. Enter the bill number. The due date can't be before the bill date. Choose a category. The date paid can't be in the future. Choose a won deal. Add at least one line. That's more than the $1,200.00 still owed. Choose a darker color. This one would be hard to read on white. Choose a PNG or JPEG image. Enter the opening balance. Enter the date of the opening balance. The balance date can't be in the future. |
 | Invoice statuses | Draft. Issued. Part paid. Overdue. Paid. Void. |
 | An invoice's balance | $1,200.00 still owed. $800.00 paid of $2,000.00. 12 days overdue. Paid in full. |
 | Issue dialog | Issue this invoice? It gets the next invoice number and can't be changed after. To fix a mistake later, void it and create another. |
@@ -240,6 +250,12 @@ Plain business English, short labels, no exclamation marks.
 | One supplier's bills | Bills from Lumen Stack. Show every supplier. |
 | An organization's bills | No bills yet. See all 14 bills. |
 | Money section | Money. What we owe. Overdue. Due in the next 30 days. Bills due in the next 30 days. Spending by category. Customers owe. $6,480.00 overdue on 5 invoices. Not yet due. 1 to 30 days. 31 to 60 days. 61 to 90 days. Over 90 days. Payments received. |
+| Cash flow | Cash flow. Balance today. Expected by Jan 31, 2027. $92,300.00 with likely deals and drafts. Show likely deals and drafts. |
+| Cash flow's legend | Money in. Money out. Balance. Expected. Likely deals and drafts. |
+| Cash flow, with no opening balance | To see your cash balance, enter an opening balance in Company settings. |
+| Cash flow, empty | Cash flow will show here once you record a payment or mark a bill paid. |
+| What's expected in a month | Expected in December 2026. Expected in the rest of October 2026. Money in. Money out. Likely deals and drafts. Due Nov 20, 2026. Expected Dec 4, 2026. $20,000 at 40%. None expected. Nothing is expected in December 2026. |
+| A month's button, for screen readers | See what's expected in December 2026 |
 | Money section, beside its figures | 9 unpaid bills. 3 bills overdue. 5 bills due. No unpaid bills. None overdue. None due. |
 | Empty timeline | No bills due in the next 30 days. |
 | Empty spending chart | Spending will show here once you've added a bill. |
@@ -256,7 +272,7 @@ Plain business English, short labels, no exclamation marks.
 | Delete dialog, for a bill | Delete bill LS-20418 from Lumen Stack? It will leave its supplier's page and the dashboard's figures. This can't be undone. |
 | An organization with bills | This organization has 3 bills, so it can't be deleted. |
 
-Money always carries its currency, as in `$48,000`. A product's price also carries its cents, as in `$49.50` and `$1,250.00`, and so do a bill's money and every amount on an invoice or a payment, on their own pages and in the Money section, while deal values stay in whole dollars. Dates read `Oct 31, 2026`, and times read `Oct 31, 3:20 PM`.
+Money always carries its currency, as in `$48,000`. A product's price also carries its cents, as in `$49.50` and `$1,250.00`, and so do a bill's money and every amount on an invoice or a payment, on their own pages and in the Money section, while deal values stay in whole dollars. A balance below zero has its minus sign first, as in `-$1,250.00`. Dates read `Oct 31, 2026`, and times read `Oct 31, 3:20 PM`.
 
 ## Design reference
 
