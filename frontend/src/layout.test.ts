@@ -115,12 +115,22 @@ describe("the layout rules", () => {
     expect(importing.filter(({ target }) => ![undefined, area].includes(areaOf(target)))).toEqual([]);
   });
 
-  it("never let a later area import another, though there's no later area yet to check", () => {
-    const wrong = appCode()
-      .filter(isLaterArea)
+  it("never let a later area import another", () => {
+    const later = appCode().filter(isLaterArea);
+    expect(later).toContain("bills/queries.ts"); // The check is looking in the right place.
+    const wrong = later
       .flatMap((file) => imported(file).map((target) => ({ file, target })))
       .filter(({ file, target }) => isLaterArea(target) && areaOf(target) !== areaOf(file));
     expect(wrong).toEqual([]);
+  });
+
+  it("let bills/ import only crm/queries.ts of another area's, the company settings included", () => {
+    const shared = (target: string) => target.startsWith("components/") || target.startsWith("lib/");
+    const others = appCode()
+      .filter((file) => file.startsWith("bills/"))
+      .flatMap(imported)
+      .filter((target) => !target.startsWith("bills/") && !shared(target));
+    expect([...new Set(others)]).toEqual(["crm/queries.ts"]);
   });
 });
 

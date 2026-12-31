@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
@@ -12,6 +13,8 @@ import {
   runsBarePython,
   shorten,
   stopHookReply,
+  toolsListedIn,
+  uiCheckToolReply,
   uvGuardReply,
 } from "./agent-hooks.mjs";
 
@@ -258,6 +261,55 @@ describe("playwrightFolderGuardReply", () => {
       code: 0,
       reply: null,
     });
+
+    // The script reads the tools from ui-check's own file, which leaves this one out.
+    const scripted = {
+      tool_name: "mcp__playwright__browser_run_code_unsafe",
+      tool_input: { code: "page => page.title()" },
+    };
+    expect(denied(hook("agent-guard-playwright-folder.mjs", scripted).reply)).toBe(true);
+  });
+});
+
+describe("toolsListedIn", () => {
+  it("reads the tools a subagent's file lists", () => {
+    const file =
+      "---\nname: ui-check\ntools: Read, Grep, mcp__playwright__browser_click, mcp__playwright__browser_close\nmodel: sonnet\n---\n\nYou check.";
+    expect(toolsListedIn(file)).toEqual([
+      "Read",
+      "Grep",
+      "mcp__playwright__browser_click",
+      "mcp__playwright__browser_close",
+    ]);
+  });
+
+  it("finds the looking tools in ui-check's own file, and none that types or runs code", () => {
+    const listed = toolsListedIn(readFileSync(path.join(HERE, "../.claude/agents/ui-check.md"), "utf8"));
+    expect(listed).toContain("mcp__playwright__browser_take_screenshot");
+    expect(listed).toContain("mcp__playwright__browser_close");
+    expect(listed.filter((tool) => /run_code|type|fill_form|select_option|drag|upload/.test(tool))).toEqual([]);
+  });
+});
+
+describe("uiCheckToolReply", () => {
+  const LISTED = ["Read", "mcp__playwright__browser_click", "mcp__playwright__browser_evaluate"];
+  const browser = (name) => ({ tool_name: `mcp__playwright__browser_${name}`, tool_input: {} });
+
+  it.each(["click", "evaluate"])("lets ui-check use browser_%s, which its file lists", (name) => {
+    expect(uiCheckToolReply(browser(name), LISTED)).toBeNull();
+  });
+
+  it.each(["run_code_unsafe", "type", "fill_form", "select_option", "drag"])(
+    "stops browser_%s, which its file leaves out",
+    (name) => {
+      expect(denied(uiCheckToolReply(browser(name), LISTED))).toBe(true);
+    },
+  );
+
+  it("names the tool it stopped, and what does the same by looking", () => {
+    const reason = uiCheckToolReply(browser("run_code_unsafe"), LISTED).hookSpecificOutput.permissionDecisionReason;
+    expect(reason).toContain("browser_run_code_unsafe");
+    expect(reason).toContain("browser_click");
   });
 });
 
@@ -275,6 +327,20 @@ describe("stopHookReply", () => {
     expect(reply.decision).toBe("block");
     expect(reply.reason).toContain("npm run check:quick failed");
     expect(reply.reason).toContain("ESLint\n  2:9  error  'unused' is assigned a value but never used");
+  });
+
+  it("doesn't run the check again when one has passed on the files as they stand", () => {
+    const runCheck = vi.fn(() => ({ passed: false, output: "Would fail" }));
+
+    expect(stopHookReply({ stop_hook_active: false }, runCheck, () => true)).toBeNull();
+    expect(runCheck).not.toHaveBeenCalled();
+  });
+
+  it("runs the check when the files have changed since the last pass", () => {
+    const runCheck = vi.fn(() => ({ passed: false, output: "ESLint FAILED" }));
+
+    expect(stopHookReply({ stop_hook_active: false }, runCheck, () => false).decision).toBe("block");
+    expect(runCheck).toHaveBeenCalledOnce();
   });
 
   it("blocks only once, so the agent can always stop in the end", () => {

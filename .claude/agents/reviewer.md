@@ -37,7 +37,9 @@ If what you find to review is far bigger than one change, such as a whole app, s
 - The area files in `docs/specs/` for everything the change touches, using the index to find them. Some are long, so read them in parts
 - `docs/changes/<branch name>/intent.md` and `plan.md`, if the branch has that folder. If it doesn't, say so and check against the spec alone
 
-Read the whole of a changed file when the diff alone doesn't show enough.
+Read every file the change adds or changes to its end, tests included, and each test by its body: its name doesn't show what it checks. Read the whole of a changed file when the diff alone doesn't show enough. A new file's diff is the file, so open it with Read, a part at a time. When a command's output is too long it's saved to a file and you're shown only its start, so Read that file to its end. If the hook stops a command, open the file with Read instead.
+
+Never leave part of the change unread without saying so. If it's too big to read whole, read what you can and name the files you left in the report's Reviewed line, so the caller can send them to another pass.
 
 ## How to review
 
@@ -56,7 +58,7 @@ End with this report, and nothing after it:
 ```
 ## Review of <branch, commit or range>
 
-Reviewed: <what you compared, with the base commit>, <number> commits, <number> files, and any files not yet committed. Plan: <the plan.md you used, or that there isn't one>.
+Reviewed: <what you compared, with the base commit>, <number> commits, <number> files, and any files not yet committed. Left unread: <the changed files you didn't read to the end, or none>. Plan: <the plan.md you used, or that there isn't one>.
 
 ### Important
 

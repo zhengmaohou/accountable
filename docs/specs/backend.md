@@ -20,7 +20,7 @@ Each person's row is added the first time the backend sees their token, and upda
 
 **Who on every record**
 
-Organizations, contacts, deals, activities and products each also have:
+Organizations, contacts, deals, activities, products and bills each also have:
 
 | Column | Type | Notes |
 |---|---|---|
@@ -96,6 +96,23 @@ Stage changes get their own table because they aren't activities: they have no t
 
 The products table belongs to the price list, not the CRM, so it's in `products/tables.py` ([Layout rules](architecture.md#layout-rules)). Nothing links to it yet.
 
+**bills**
+
+| Column | Type | Notes |
+|---|---|---|
+| organization_id | foreign key | the supplier, required, and checked to exist on every save. It has no delete rule, so the database too refuses to delete an organization that has bills (D4) |
+| number | text | the supplier's own bill number, required, 50 characters at most |
+| number_key | text | the number with its case taken out, the way a product's `name_key` is. The backend sets it on every save. Unique together with `organization_id`, which is what keeps one supplier's bill numbers apart (BL3) |
+| bill_date | date | required |
+| due_date | date | required, and never before `bill_date` |
+| amount_cents | 64-bit integer | whole US cents before tax, 0 to 100,000,000,000, which is $1 billion |
+| tax_cents | 64-bit integer | whole US cents, 0 to 100,000,000,000. 0 if none is given |
+| category | text | `software`, `contractors`, `travel`, `office`, `marketing` or `other` |
+| notes | text | optional |
+| paid_on | date | the date it was paid. Blank while it's unpaid |
+
+The bills table belongs to the bills area, so it's in `bills/tables.py`. It has no column for the total or for overdue: every reply works the total out from the two amounts, and overdue comes from the due date and today, so neither can be out of step (BL5, BL8). The six categories live in one place in the backend, in their order, and a save with any other is refused.
+
 **company_settings**
 
 | Column | Type | Notes |
@@ -130,13 +147,15 @@ Notes:
 - **Migrations:** these run when the backend starts, all in one transaction, on both databases. On SQLite they run with foreign keys off, because SQLite makes most table changes by rebuilding the table, and dropping the old table with foreign keys on would run its delete rules, blanking links and deleting activities. Steps that only SQLite needs, such as those rebuilds, are skipped on Postgres, where Postgres can change a table in place. Every migration, the first ones included, runs from an empty database on both, so a new Supabase project gets the whole history.
 - **Row-level security:** on Postgres, the migrations turn on row-level security for every table, Alembic's version table included, with no policies ([Security](security.md#the-database)). SQLAlchemy has no way to say this, so it's the one place the migrations use raw SQL, and it runs only on Postgres.
 - **Row-level security check:** on Postgres, once the migrations have run, the backend reads Postgres's catalog through SQLAlchemy Core and refuses to start if any table in the `public` schema has row-level security off. It runs inside the migrations' transaction, so a start that fails it changes nothing. The message names each one, such as "Row-level security is off for these tables: notes. Turn it on in a migration." That catches a later migration that forgot, and a table added in Supabase's dashboard. The check lives in `db.py`.
-- **Indexes:** on every foreign key, `deals (stage, position)`, `activities (occurred_at)`, `activities (follow_up_date)` and `stage_changes (changed_at)`, and unique ones on `products (name_key)` and `number_counters (kind)`.
-- **Held records:** a later area's column that holds a deal or an organization (D4), such as an invoice's `deal_id`, is a foreign key with no delete rule, so the database refuses the delete too, should one ever get past the route's check.
+- **Indexes:** on every foreign key, `deals (stage, position)`, `activities (occurred_at)`, `activities (follow_up_date)` and `stage_changes (changed_at)`, and unique ones on `products (name_key)`, `number_counters (kind)` and `bills (organization_id, number_key)`. The last starts with the supplier, so it's the index on that foreign key too.
+- **Held records:** a later area's column that holds a deal or an organization (D4), such as an invoice's `deal_id`, is a foreign key with no delete rule, so the database refuses the delete too, should one ever get past the route's check. A bill's `organization_id` is the first.
+- **Unique bill numbers:** the database refuses a second bill with the same supplier and `number_key`, so two saves at once can't both get through, and the API turns that refusal into the message beside the bill number (BL3), never a 500, as it does for a product's name. Saves check first, inside the write lock, so the usual case never reaches the refusal. A number has at most 50 characters, so its key is far inside what Postgres can index.
+- **Bills' money:** `amount_cents` and `tax_cents` are whole cents in 64-bit integers, because $1 billion in cents is past what Postgres's `integer` holds. The API takes each as a whole number and refuses anything else, as it does a price. Replies carry `total_cents`, their sum, which no request can set. At $2 billion a bill at most, the totals of 45,000 bills still fit the whole numbers the browser holds exactly.
 - **Times:** stored in UTC with no time zone, on both databases, so the API always sends times with a `Z`. Otherwise the browser would read a UTC time as local.
 - **Unique product names:** the database refuses a second product with the same `name_key`, so two saves at once can't both get through, and the API turns that refusal into the message beside the name (G8), never a 500. The key is worked out in Python, so it's the same on both databases. An index on the database's own `lower(name)` would differ between them, because SQLite's `lower()` only knows the letters A to Z, and an index can't use the lowercase function `db.py` gives SQLite. Saves check the key first, inside the write lock, so the usual case never reaches the refusal. Postgres also refuses an index entry over 2,704 bytes, its own few included, and that refusal isn't a duplicate, so it would be a 500. A name has at most 200 characters (G2), and no character's key is more than 12 bytes, so a key is at most 2,400 bytes, inside the 2,690 Postgres 16 took (`INDEXED_KEY_BYTES` in `products/tables.py`).
 - **Prices:** whole cents in a 64-bit integer, as `deals.value` is for whole dollars. The API takes `unit_price_cents` as a whole number and refuses anything else, so `49.5` is refused, not rounded. The browser holds whole numbers exactly up to about 9 quadrillion, far past the limit.
 - **Search:** case is ignored the same way on both databases (K2). SQLite's own `lower()` only knows the letters A to Z, so `db.py` gives SQLite a lowercase function that knows every language, and matching uses it on both sides of the comparison.
-- **Dates:** close dates and follow-up dates are plain dates. In the frontend, always read them with date-fns `parseISO`. `new Date("2026-10-31")` reads as UTC and shows the day before in US time zones.
+- **Dates:** close dates and follow-up dates are plain dates, and so are a bill's three: its bill date, its due date and the date it was paid. In the frontend, always read them with date-fns `parseISO`. `new Date("2026-10-31")` reads as UTC and shows the day before in US time zones.
 - **Probabilities:** the six usual probabilities live in one place in the backend. The frontend reads them from `GET /api/meta`.
 
 ## Backend rules
@@ -157,11 +176,15 @@ Every add and save sets `created_by` and `updated_by` from the token, never from
 
 Saving the company settings reads the row, applies what was sent, checks the result against B4 to B7, and writes it, all in one transaction under the write lock. It sets `updated_by` and `updated_at` only if a value changed, as U10 says. The messages for their fields live in `company/schemas.py`, and `main.py` hands them to the error handler for a request to `/api/settings`.
 
+Adding or editing a bill reads the bill as it would be after the save, checks it against BL3 to BL7, including that its supplier exists and has no other bill with that number, and writes it, all in one transaction under the write lock. An edit writes only what it alters, and sets `updated_by` and `updated_at` only if something did, as U10 says. Marking a bill paid sets `paid_on` to today, the backend's today, and marking it unpaid clears it. Marking a paid bill paid again, or an unpaid one unpaid, alters nothing, so it isn't a change. The routes take today as an argument, as the stage rules do, so tests can fix it. The messages for a bill's fields live in `bills/schemas.py`.
+
+The Money section's figures come from `GET /bills/summary`, worked out in the bills area's router from the bills alone, with today's date: what we owe, what's overdue and what's due in the next 30 days, each as a total and a count, the bills due in those 30 days, and each of the last 12 months' spending by category, with the months from `months.py` (BL20 to BL23). The bills area gives `main.py` one hold, a bill's `organization_id`, with the noun `bill` (BL17).
+
 A deal's and an organization's delete check what holds the record first, inside the delete's own transaction, under the write lock, so nothing can come to hold it between the check and the delete. Each area gives `main.py` its holds in `holds.py`'s terms: the column that points at the held record, and the word for one of its records, such as `invoice`. `main.py` puts every area's on the app, and the CRM's routes read them from there, so they never name another area. Those routes' delete-impact replies list what holds the record, kind by kind, and a delete of a held record gets a 409 in the dialog's words (D4).
 
 Every write takes one lock in `db.py`, because FastAPI runs requests on separate threads and renumbering reads a column before writing it, so two quick moves could otherwise undo each other. Teammates' moves on the shared app go through the same lock. It lives in the process, so the shared app runs as one process (W6).
 
-Last activity in the list replies comes from grouped queries, one for each kind of record, not one query per row, so the lists stay quick at the Q1 limits.
+Last activity in the list replies comes from grouped queries, one for each kind of record, not one query per row, so the lists stay quick at the Q1 limits. The list of bills, and the unpaid bills the Money section adds up, are each one query that reads only the columns a list shows, not who added each bill or when. The Money section's reply takes two queries, however many bills there are.
 
 Reset and empty delete rows inside a transaction and leave the file and tables in place. This is why they're safe while the app is running, and why an emptied database isn't treated as new. Reset also writes the sample company's settings over the settings row, and empty leaves the row alone (C4).
 
@@ -191,6 +214,14 @@ All routes are under `/api` and use JSON. Every route needs a valid token in the
 | `POST /products` | Add, active |
 | `GET /products/{id}` | One product |
 | `PATCH /products/{id}` | Edit the fields sent. `active` set to false archives the product, and set to true restores it. |
+| `GET /bills` | Every bill, each with its supplier's name and its `total_cents`, by due date, earliest first. `?organization_id=7` gives that supplier's bills alone (BL19). |
+| `POST /bills` | Add, unpaid. A `due_date` left out is 30 days after the bill date (BL4), or a 422 beside `due_date` where the end of the year 9999 leaves no such day. A `tax_cents` left out is 0. |
+| `GET /bills/summary` | Everything in the dashboard's Money section, in one reply (BL20) |
+| `GET /bills/{id}` | One bill |
+| `PATCH /bills/{id}` | Edit the fields sent. The checks apply to the bill as it would be after the save (BL15). A `paid_on` that isn't in the future sets the date paid, which is how the Edit form changes it. |
+| `DELETE /bills/{id}` | Delete |
+| `POST /bills/{id}/mark-paid` | No body. Marks the bill paid today (BL9), and returns the bill. |
+| `POST /bills/{id}/mark-unpaid` | No body. Marks it unpaid, clearing the date paid, and returns the bill. |
 | `GET /search?q=` | Up to 5 organizations, contacts, deals and active products whose names hold `q`, with a count for each kind (K1 to K5). `q` is 1 to 100 characters once the spaces at its ends are gone. |
 | `GET /settings` | The company settings, with who last changed them and when (B9) |
 | `PATCH /settings` | Change the settings sent. The checks apply to the settings as they'd be after the save (B5), so while no company name is saved, a save that leaves it out is refused. |
@@ -204,13 +235,15 @@ The local copy also has these two, which need no token and which the shared app 
 
 Signing in to the shared app goes from the browser straight to Supabase Auth, so it has no route here.
 
-`DELETE /organizations/{id}` and `DELETE /deals/{id}` get a 409 while another area's records hold the record (D4), such as `{"detail": "This deal has 2 quotes and 1 invoice, so it can't be deleted."}`, and their `delete-impact` replies carry `held_by`, a list of `{"noun": "quote", "count": 2}`, empty when nothing holds the record. Contacts are never held, so theirs doesn't.
+`DELETE /organizations/{id}` and `DELETE /deals/{id}` get a 409 while another area's records hold the record (D4), such as `{"detail": "This deal has 2 quotes and 1 invoice, so it can't be deleted."}`, and their `delete-impact` replies carry `held_by`, a list of `{"noun": "quote", "count": 2}`, empty when nothing holds the record. Contacts are never held, so theirs doesn't. An organization with bills is the one held record there can be so far: its delete gets `{"detail": "This organization has 3 bills, so it can't be deleted."}`, and its `delete-impact` carries `{"noun": "bill", "count": 3}`.
 
-Each area's routes start with words of its own after `/api`, such as `/api/products` or `/api/settings`, never another area's, so `main.py` can give a field error the messages of the area whose route it reached. A later area's lists for a deal or an organization go under its own words, such as `/api/quotes?deal_id=7`, not under `/api/deals`. Routes that belong to no area, such as `/api/search`, have messages of their own or none.
+Each area's routes start with words of its own after `/api`, such as `/api/products`, `/api/bills` or `/api/settings`, never another area's, so `main.py` can give a field error the messages of the area whose route it reached. A later area's lists for a deal or an organization go under its own words, such as `/api/quotes?deal_id=7`, not under `/api/deals`. An organization's bills are `/api/bills?organization_id=7`, and the Money section's figures are `/api/bills/summary`, not part of `/api/dashboard`. Routes that belong to no area, such as `/api/search`, have messages of their own or none.
 
 Products have no delete route, so `DELETE /products/{id}` gets a 405 (G9). A product's name that's taken gets a 422 with a message beside `name`, like any other field (G2).
 
-The single-record replies for organizations, contacts, deals and products carry `created_by` and `updated_by`, each with the person's id and name, or null for a record from before sign-in, and `created_at` and `updated_at` in UTC. Timeline entries carry `created_by` the same way, and the company settings carry `updated_by` and `updated_at`, with `updated_by` null until someone saves them, and again after the clearing steps. Names follow U8. A record counts as changed since it was added when its `updated_at` differs from its `created_at`, so an add sets both from one moment, and the changes the app makes around a save, such as renumbering a column, leave the other records' `updated_at` alone as well as their `updated_by` (U10, R6). Records from before sign-in, with no one recorded, can have their two times a moment apart, so on those the record pages treat a difference under a second as no change.
+A bill number its supplier already has gets a 422 with the message beside `number` (BL3). So does a supplier that doesn't exist, beside `organization_id`, with "Choose a supplier". A `paid_on` sent as null gets "Enter the date it was paid": `mark-unpaid` is the one way to clear it. `POST /bills` takes no `paid_on`, so every bill starts unpaid, and no request can send `total_cents`. Every bill in a reply carries `organization_name`, its `total_cents` and its `paid_on`, a date or null, and the browser works out the status from that and the due date (BL8). The summary's reply carries the backend's `today`, three figures, each `total_cents` and `count`, the bills due in the next 30 days, and the 12 months, each with its label, its `total_cents` and an amount for each of the six categories.
+
+The single-record replies for organizations, contacts, deals, products and bills carry `created_by` and `updated_by`, each with the person's id and name, or null for a record from before sign-in, and `created_at` and `updated_at` in UTC. Timeline entries carry `created_by` the same way, and the company settings carry `updated_by` and `updated_at`, with `updated_by` null until someone saves them, and again after the clearing steps. Names follow U8. A record counts as changed since it was added when its `updated_at` differs from its `created_at`, so an add sets both from one moment, and the changes the app makes around a save, such as renumbering a column, leave the other records' `updated_at` alone as well as their `updated_by` (U10, R6). Records from before sign-in, with no one recorded, can have their two times a moment apart, so on those the record pages treat a difference under a second as no change.
 
 The tax rate travels as text in replies, such as `"8.875"`, without trailing zeros, so nothing on the way can round it (B7). Requests can send it as text or as a number, and the backend checks it from its digits. Python's JSON reader would make a number with a point a float, which loses digits past about the 16th, so the settings' routes use `api.ExactNumbersRoute`, which reads such a number as a `Decimal` with every digit sent. No other route uses it, so every other area's bodies are read as before.
 

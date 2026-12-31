@@ -3,6 +3,7 @@ from datetime import date, datetime
 
 import pytest
 from accountable import db
+from accountable.bills.tables import bills, number_key
 from accountable.company import documents
 from accountable.company.tables import company_settings, number_counters
 from accountable.crm.tables import activities, contacts, deals, organizations, stage_changes
@@ -15,6 +16,7 @@ from alembic.migration import MigrationContext
 from alembic.script import ScriptDirectory
 from conftest import insert_row
 from sqlalchemy import column, delete, func, insert, inspect, select, table
+from sqlalchemy.exc import IntegrityError
 
 
 def live() -> dict:
@@ -103,23 +105,78 @@ def test_each_kind_of_document_has_one_counter(database):
     assert unique[("kind",)]
 
 
+def test_one_suppliers_bill_numbers_have_a_unique_index(database):
+    unique = {tuple(index["column_names"]): index["unique"] for index in inspect(db.engine()).get_indexes(bills.name)}
+    assert unique[("organization_id", "number_key")]
+
+
 def test_every_foreign_key_has_an_index(database):
+    """One that starts with the key's columns will do, as the unique index on a bill's supplier and number does."""
     for name, built in live().items():
         indexed = set(built["indexes"].values())
         for columns, _referred, _ondelete in built["foreign_keys"]:
-            assert columns in indexed, (name, columns)
+            assert any(index[: len(columns)] == columns for index in indexed), (name, columns)
+    assert ("organization_id",) not in set(live()["bills"]["indexes"].values())  # The unique one is all it needs.
 
 
 def test_users_and_who_added_each_record_are_built(database):
     built = live()
     assert built["users"]["columns"]["id"] == ("TEXT", False)
     assert built["users"]["columns"]["email"] == ("TEXT", False)
-    for record in ("organizations", "contacts", "deals", "activities", "products"):
+    for record in ("organizations", "contacts", "deals", "activities", "products", "bills"):
         assert (("created_by",), "users", None) in built[record]["foreign_keys"], record
         assert (("updated_by",), "users", None) in built[record]["foreign_keys"], record
     assert (("created_by",), "users", None) in built["stage_changes"]["foreign_keys"]
     assert built["deals"]["columns"]["value"] == ("BIGINT", False)
     assert built["products"]["columns"]["unit_price_cents"] == ("BIGINT", False)
+
+
+def test_a_bill_is_built_with_its_supplier_required_and_its_money_in_64_bits(database):
+    built = live()["bills"]
+    assert built["columns"]["organization_id"] == ("INTEGER", False)
+    assert built["columns"]["amount_cents"] == ("BIGINT", False)
+    assert built["columns"]["tax_cents"] == ("BIGINT", False)
+    assert built["columns"]["paid_on"] == ("DATE", True)
+    # No delete rule, so the database too refuses to delete an organization that has bills (D4).
+    assert (("organization_id",), "organizations", None) in built["foreign_keys"]
+
+
+def test_the_database_refuses_to_delete_an_organization_that_has_bills(database):
+    with db.writing() as conn:
+        supplier = insert_row(conn, organizations, name="Lumen Stack")
+        insert_row(
+            conn,
+            bills,
+            organization_id=supplier,
+            number="LS-20418",
+            number_key=number_key("LS-20418"),
+            bill_date=date(2026, 10, 1),
+            due_date=date(2026, 10, 31),
+            amount_cents=125000,
+            tax_cents=0,
+            category="software",
+        )
+    with pytest.raises(IntegrityError), db.writing() as conn:
+        conn.execute(delete(organizations).where(organizations.c.id == supplier))
+
+
+def test_the_database_refuses_a_second_bill_with_a_suppliers_number(database):
+    bill = {
+        "number": "LS-20418",
+        "number_key": number_key("LS-20418"),
+        "bill_date": date(2026, 10, 1),
+        "due_date": date(2026, 10, 31),
+        "amount_cents": 125000,
+        "tax_cents": 0,
+        "category": "software",
+    }
+    with db.writing() as conn:
+        supplier = insert_row(conn, organizations, name="Lumen Stack")
+        another = insert_row(conn, organizations, name="Signal Yard")
+        insert_row(conn, bills, organization_id=supplier, **bill)
+        insert_row(conn, bills, organization_id=another, **bill)  # Two suppliers can each have the number.
+    with pytest.raises(IntegrityError), db.writing() as conn:
+        insert_row(conn, bills, organization_id=supplier, **{**bill, "number": "ls-20418"})
 
 
 def test_the_check_constraints_match(database):
@@ -446,6 +503,33 @@ def test_upgrading_from_before_the_counters_keeps_every_row_and_starts_each_coun
         assert documents.take_number(conn, "quote") == "QT-0001"
 
 
+@pytest.fixture
+def database_from_before_bills(tmp_path, monkeypatch):
+    path = tmp_path / "before-bills.db"
+    monkeypatch.setenv("ACCOUNTABLE_DB", str(path))
+    db.dispose()
+    fill_at(path, "0006")
+    yield path
+    db.dispose()
+
+
+def test_upgrading_from_before_bills_keeps_every_row_and_adds_no_bills_or_suppliers(database_from_before_bills):
+    """Sample bills, and the suppliers they're from, only go into a new database (M1)."""
+    before = everything()
+    assert bills.name not in inspect(db.engine()).get_table_names()
+    db.dispose()
+
+    assert db.prepare_database(nothing) is False
+
+    assert all(before.values())
+    assert everything() == before
+    assert [row[1] for row in everything()["organizations"]] == ["Harbor & Pine"]  # name
+    with db.reading() as conn:
+        assert conn.execute(select(func.count()).select_from(bills)).scalar_one() == 0
+        assert conn.exec_driver_sql("PRAGMA foreign_key_check").all() == []
+    assert "AUTOINCREMENT" in built_tables()["bills"]
+
+
 def test_a_new_database_starts_with_the_blank_settings_before_the_sample_data(database):
     [settings] = the_settings()
     assert {name: settings[name] for name in BLANK_SETTINGS} == BLANK_SETTINGS
@@ -462,7 +546,7 @@ def test_the_migrations_see_every_areas_tables():
     """A table is in the metadata only once its module is imported. Without its import, autogenerate would drop it."""
     env = (db.MIGRATIONS / "env.py").read_text()
     areas = sorted(path.parent.name for path in db.MIGRATIONS.parent.glob("*/tables.py"))
-    assert {"company", "crm", "products"} <= set(areas)  # The check is looking in the right place.
+    assert {"bills", "company", "crm", "products"} <= set(areas)  # The check is looking in the right place.
     for area in areas:
         assert f"from accountable.{area} import tables" in env, area
 
@@ -494,7 +578,23 @@ def test_on_postgres_prices_are_64_bit(postgres_sql):
     assert "unit_price_cents BIGINT NOT NULL" in created[: created.index(";")]
 
 
+def test_on_postgres_a_bills_money_is_64_bit(postgres_sql):
+    """Postgres's integer stops at about $21 million in cents, far short of the $1 billion allowed (BL5)."""
+    created = postgres_sql[postgres_sql.index("CREATE TABLE bills") :].split(";")[0]
+    assert "amount_cents BIGINT NOT NULL" in created
+    assert "tax_cents BIGINT NOT NULL" in created
+    assert "FOREIGN KEY(organization_id) REFERENCES organizations (id)" in created
+    assert "ON DELETE" not in created
+
+
+def test_on_postgres_one_suppliers_bill_numbers_are_unique(postgres_sql):
+    assert (
+        "CREATE UNIQUE INDEX ix_bills_organization_id_number_key ON bills (organization_id, number_key)" in postgres_sql
+    )
+
+
 def test_on_postgres_every_table_gets_row_level_security(postgres_sql):
+    assert "bills" in db.metadata.tables  # The check is looking in the right place.
     for name in ["alembic_version", *db.metadata.tables]:
         assert f"ALTER TABLE {name} ENABLE ROW LEVEL SECURITY" in postgres_sql, name
 

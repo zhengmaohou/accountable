@@ -6,11 +6,13 @@ Every change is reviewed against this policy before it merges. The reviewer repo
 
 Make a separate pass over every change for each of these:
 
-- **Bugs:** the code does what it's meant to, including when something goes wrong. Before saying what the code does with an input, follow it from the request through the framework's parsing and the checks every request passes on the way, such as `api.Request`'s on every text field, and leave out a finding that no request can reach.
+- **Bugs:** the code does what it's meant to, including when something goes wrong. Before saying what the code does with an input, follow it from the request through the framework's parsing and the checks every request passes on the way, such as `api.Request`'s on every text field, and leave out a finding that no request can reach. For a button that saves at one press, follow a second press to wherever it lands: while the first is on its way, once it's saved and the button has changed, and once the list has sorted again or the row has gone, with another record's button under the pointer.
 - **Security:** no secrets or personal data are exposed, and nobody can do what they shouldn't.
 - **Matches the spec and plan.md:** the change does what `docs/spec.md`, the area files in `docs/specs/` for everything it touches and the change's own `docs/changes/<branch name>/plan.md` say, with nothing missing and nothing extra. For each thing the spec says can't happen, or happens only one way, find the test that tries it the way it would really happen, such as from another computer or with a fetch failing. Flag a claim that no test would catch being false.
 - **Described by the spec:** flag any code that neither `docs/spec.md` nor an area file in `docs/specs/` describes. Flag any area file the change affects but left out of date, and any area file missing from the index in `docs/spec.md`.
 - **Follows STANDARDS.md:** the change follows the coding standards in `docs/STANDARDS.md`.
+
+A review isn't finished while a changed file is unread, tests included, and a test is read by its body, not its name. If the reviewer's report names files it left unread, send them to another pass before anything is fixed.
 
 ## Important
 

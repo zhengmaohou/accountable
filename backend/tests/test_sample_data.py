@@ -1,4 +1,5 @@
 import re
+import statistics
 from collections import Counter
 from datetime import date, datetime, timedelta
 from itertools import pairwise
@@ -6,11 +7,14 @@ from typing import Any
 
 import pytest
 from accountable import cli, db, sample
+from accountable.bills import sample_data as bill_samples
+from accountable.bills.tables import CATEGORIES, bills, number_key
 from accountable.company.tables import company_settings
 from accountable.crm import rules, sample_data
 from accountable.crm.tables import activities, contacts, deals, organizations, stage_changes
 from accountable.products import sample_data as product_samples
-from accountable.products.tables import name_key, products
+from accountable.products.tables import name_key as product_name_key
+from accountable.products.tables import products
 from accountable.users import TEAMMATES, users
 from sqlalchemy import select
 
@@ -34,6 +38,7 @@ def seeded(request, rows_by_day, database):
         with db.writing() as conn:
             sample_data.fill(conn, today)
             product_samples.fill(conn, today)
+            bill_samples.fill(conn, today)
         with db.reading() as conn:
             rows_by_day[today] = {
                 "today": today,
@@ -43,6 +48,7 @@ def seeded(request, rows_by_day, database):
                 "activities": rows_of(conn, activities),
                 "stage_changes": rows_of(conn, stage_changes),
                 "products": rows_of(conn, products),
+                "bills": rows_of(conn, bills),
                 "users": rows_of(conn, users),
             }
     return rows_by_day[today]
@@ -60,11 +66,12 @@ def test_activity_types_are_spread_through_the_working_day(seeded):
 
 
 def test_the_amounts(seeded):
-    assert len(seeded["organizations"]) == 24
+    assert len(seeded["organizations"]) == 29
     assert len(seeded["contacts"]) == 75
     assert len(seeded["deals"]) == 80
     assert len(seeded["activities"]) == 300
     assert len(seeded["products"]) == 12
+    assert len(seeded["bills"]) == 70
 
 
 def test_products_have_cents_and_archived_ones_and_fit_the_sample_deals(seeded):
@@ -77,7 +84,7 @@ def test_products_have_cents_and_archived_ones_and_fit_the_sample_deals(seeded):
 
 def test_product_names_are_unique_and_keyed(seeded):
     rows = seeded["products"]
-    assert all(row.name_key == name_key(row.name) for row in rows)
+    assert all(row.name_key == product_name_key(row.name) for row in rows)
     assert len({row.name_key for row in rows}) == len(rows)
 
 
@@ -231,17 +238,37 @@ def test_the_same_content_each_time(database):
                     select(products.c.name, products.c.description, products.c.unit_price_cents, products.c.active)
                 )
             ],
+            [
+                tuple(row)
+                for row in conn.execute(
+                    select(
+                        bills.c.number,
+                        bills.c.bill_date,
+                        bills.c.due_date,
+                        bills.c.amount_cents,
+                        bills.c.tax_cents,
+                        bills.c.category,
+                        bills.c.notes,
+                        bills.c.paid_on,
+                        bills.c.created_by,
+                        bills.c.updated_at,
+                    )
+                )
+            ],
         )
 
     day = date(2026, 10, 31)
     with db.writing() as conn:
         sample_data.fill(conn, day)
         product_samples.fill(conn, day)
+        bill_samples.fill(conn, day)
         first = snapshot(conn)
-        for table in (activities, stage_changes, deals, contacts, organizations, products):
+        assert len(first[-1]) == 70
+        for table in (bills, activities, stage_changes, deals, contacts, organizations, products):
             conn.execute(table.delete())
         sample_data.fill(conn, day)
         product_samples.fill(conn, day)
+        bill_samples.fill(conn, day)
         assert snapshot(conn) == first
 
 
@@ -253,7 +280,7 @@ def test_won_and_lost_columns_start_newest_first(seeded):
 
 
 TEAMMATE_IDS = {teammate.id for teammate in TEAMMATES}
-RECORDS = ("organizations", "contacts", "deals", "activities", "products")
+RECORDS = ("organizations", "contacts", "deals", "activities", "products", "bills")
 
 
 def test_the_four_made_up_teammates_with_robin_having_no_name(seeded):
@@ -285,7 +312,7 @@ def test_each_teammate_added_some_of_each_kind(seeded):
         assert {row.created_by for row in seeded[kind]} == TEAMMATE_IDS, kind
 
 
-@pytest.mark.parametrize("kind", ["organizations", "contacts", "deals", "products"])
+@pytest.mark.parametrize("kind", ["organizations", "contacts", "deals", "products", "bills"])
 def test_some_records_were_last_changed_by_another_teammate_since(seeded, kind):
     changed = [row for row in seeded[kind] if row.updated_by != row.created_by]
     assert len(changed) >= (4 if kind == "products" else 5)
@@ -299,11 +326,150 @@ def test_nothing_was_changed_before_it_was_added_or_after_today(seeded, kind):
         assert row.created_at <= row.updated_at < limit
 
 
-@pytest.mark.parametrize("kind", ["organizations", "contacts", "deals", "products"])
+@pytest.mark.parametrize("kind", ["organizations", "contacts", "deals", "products", "bills"])
 def test_records_nobody_changed_have_one_moment_for_both_times(seeded, kind):
     unchanged = [row for row in seeded[kind] if row.updated_at == row.created_at]
     assert unchanged
     assert all(row.updated_by == row.created_by for row in unchanged)
+
+
+# Bills and their suppliers (M3)
+
+SUPPLIERS = {"Lumen Stack", "Tern & Co Design", "Orchard Row Properties", "Wayfarer Travel Desk", "Signal Yard"}
+ALSO_A_CUSTOMER = "Stonebridge Accounting"
+
+
+def supplier_names(seeded) -> dict[int, str]:
+    """Each bill's supplier, by the bill's id."""
+    names = {row.id: row.name for row in seeded["organizations"]}
+    return {row.id: names[row.organization_id] for row in seeded["bills"]}
+
+
+def total(row) -> int:
+    return row.amount_cents + row.tax_cents
+
+
+def year_and_month(day: date) -> tuple[int, int]:
+    return day.year, day.month
+
+
+def test_five_suppliers_join_the_24_customers_with_no_contacts_or_deals(seeded):
+    suppliers = {row.id for row in seeded["organizations"] if row.name in SUPPLIERS}
+    assert len(suppliers) == 5
+    linked = {row.organization_id for row in [*seeded["contacts"], *seeded["deals"]]}
+    assert linked == {row.id for row in seeded["organizations"]} - suppliers
+    assert len(linked) == 24
+    assert len({row.industry for row in seeded["organizations"] if row.id in suppliers}) == 5
+
+
+def test_bills_come_from_the_five_suppliers_and_one_customer_who_is_both(seeded):
+    billed_by = Counter(supplier_names(seeded).values())
+    assert set(billed_by) == SUPPLIERS | {ALSO_A_CUSTOMER}
+    assert billed_by[ALSO_A_CUSTOMER] == 4  # One a quarter.
+    [accountant] = [row.id for row in seeded["organizations"] if row.name == ALSO_A_CUSTOMER]
+    assert any(row.organization_id == accountant for row in seeded["contacts"])
+
+
+def test_every_category_has_bills_and_each_supplier_keeps_to_one(seeded):
+    assert {row.category for row in seeded["bills"]} == set(CATEGORIES)
+    names = supplier_names(seeded)
+    kept = {(names[row.id], row.category) for row in seeded["bills"]}
+    assert len(kept) == 6
+    assert (ALSO_A_CUSTOMER, "other") in kept and ("Orchard Row Properties", "office") in kept
+
+
+def test_bill_numbers_are_unique_for_a_supplier_and_in_each_suppliers_own_style(seeded):
+    rows = seeded["bills"]
+    assert all(row.number_key == number_key(row.number) for row in rows)
+    assert len({(row.organization_id, row.number_key) for row in rows}) == len(rows)
+    names = supplier_names(seeded)
+    styles: dict[str, set[str]] = {}
+    for row in rows:
+        styles.setdefault(names[row.id], set()).add(re.sub(r"\d", "0", row.number))
+    assert all(len(shapes) == 1 for shapes in styles.values()), styles
+    assert len({next(iter(shapes)) for shapes in styles.values()}) == 6
+    assert "LS-20418" in {row.number for row in rows}  # The one the spec's examples name.
+
+
+def test_bills_are_dated_across_the_past_12_months_and_never_in_the_future(seeded):
+    today = seeded["today"]
+    rows = seeded["bills"]
+    assert all(today - timedelta(days=366) < row.bill_date <= today for row in rows)
+    assert all(row.bill_date <= row.due_date for row in rows)
+
+    months = set(months_back(today, 12))
+    names = supplier_names(seeded)
+    billed_in: dict[str, set] = {}
+    categories_in: dict[tuple[int, int], set] = {month: set() for month in months}
+    for row in rows:
+        billed_in.setdefault(names[row.id], set()).add(year_and_month(row.bill_date))
+        if year_and_month(row.bill_date) in months:
+            categories_in[year_and_month(row.bill_date)].add(row.category)
+    assert sum(months <= billed for billed in billed_in.values()) >= 3
+    assert all(len(categories) >= 3 for categories in categories_in.values()), categories_in
+    assert sum(year_and_month(row.bill_date) == year_and_month(today) for row in rows) >= 2
+
+
+def test_at_least_four_bills_are_several_times_their_suppliers_usual(seeded):
+    names = supplier_names(seeded)
+    usual = {
+        name: statistics.median(total(row) for row in seeded["bills"] if names[row.id] == name)
+        for name in set(names.values())
+    }
+    large = [row for row in seeded["bills"] if total(row) >= 3 * usual[names[row.id]]]
+    assert len(large) >= 4
+    assert len({names[row.id] for row in large}) >= 4
+
+
+def test_at_least_three_quarters_of_the_bills_are_paid_between_their_bill_date_and_today(seeded):
+    today = seeded["today"]
+    paid = [row for row in seeded["bills"] if row.paid_on is not None]
+    assert len(paid) * 4 >= len(seeded["bills"]) * 3
+    assert all(row.bill_date <= row.paid_on <= today for row in paid)
+
+
+def test_three_unpaid_bills_are_overdue_by_different_numbers_of_days(seeded):
+    today = seeded["today"]
+    unpaid = [row for row in seeded["bills"] if row.paid_on is None]
+    assert len(unpaid) >= 8
+    assert sorted((today - row.due_date).days for row in unpaid if row.due_date < today) == [4, 12, 27]
+
+
+def test_at_least_five_unpaid_bills_fall_due_in_the_next_30_days_on_four_days_or_more(seeded):
+    today = seeded["today"]
+    due_soon = [
+        row.due_date
+        for row in seeded["bills"]
+        if row.paid_on is None and today <= row.due_date <= today + timedelta(days=30)
+    ]
+    assert len(due_soon) >= 5
+    assert len(set(due_soon)) >= 4
+
+
+def test_a_bill_whose_due_date_has_passed_is_paid_apart_from_the_three_overdue(seeded):
+    today = seeded["today"]
+    assert all(row.paid_on is None for row in seeded["bills"] if row.due_date >= today)
+    assert sum(row.paid_on is None for row in seeded["bills"] if row.due_date < today) == 3
+
+
+def test_some_bills_have_tax_at_more_than_one_rate_and_rent_has_none(seeded):
+    rows = seeded["bills"]
+    taxed = [row for row in rows if row.tax_cents > 0]
+    assert taxed and len(taxed) < len(rows)
+    # In tenths of a percent, which the rounding of a bill's tax to the cent can't move.
+    rates = {round(row.tax_cents * 1000 / row.amount_cents) for row in taxed}
+    assert rates == {89, 60}  # 8.875% and 6%
+    assert all(row.tax_cents == 0 for row in rows if row.category == "office")
+    assert sum(total(row) % 100 != 0 for row in rows) >= 10
+
+
+def test_a_paid_bill_was_last_changed_when_it_was_paid_and_an_unpaid_one_never(seeded):
+    for row in seeded["bills"]:
+        if row.paid_on is None:
+            assert (row.updated_by, row.updated_at) == (row.created_by, row.created_at), row.number
+        else:
+            assert row.updated_by != row.created_by, row.number
+            assert row.created_at < row.updated_at, row.number
 
 
 # B12, as the spec lists it.

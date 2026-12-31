@@ -492,6 +492,39 @@ describe("a second button in place of Delete", () => {
   });
 });
 
+describe("a button of the area's own before Edit", () => {
+  const marked: number[] = [];
+  const marking = (row: Row) => ({
+    name: `Mark ${row.name} done`,
+    icon: <span aria-hidden="true" />,
+    onClick: () => marked.push(row.id),
+  });
+
+  function buttonsOn(name: string) {
+    const row = screen.getByRole("link", { name }).closest("tr")!;
+    return [...row.querySelectorAll("button")].map((each) => each.getAttribute("aria-label"));
+  }
+
+  it("comes first on every row, under its own whole name", () => {
+    show(ROWS, "/", { rowExtra: marking });
+    expect(buttonsOn("Bravo")).toEqual(["Mark Bravo done", "Edit Bravo", "Delete Bravo"]);
+    expect(buttonsOn("alpha")).toEqual(["Mark alpha done", "Edit alpha", "Delete alpha"]);
+  });
+
+  it("does what the area gave it, and doesn't open the row", async () => {
+    marked.length = 0;
+    show(ROWS, "/", { rowExtra: marking });
+    await user().click(screen.getByRole("button", { name: "Mark Charlie done" }));
+    expect(marked).toEqual([3]);
+    expect(address()).toBe("");
+  });
+
+  it("leaves a table without one with Edit and Delete alone", () => {
+    show(ROWS);
+    expect(buttonsOn("Bravo")).toEqual(["Edit Bravo", "Delete Bravo"]);
+  });
+});
+
 describe("rows hidden until a box shows them", () => {
   it("stay out of the table, with their count beside the box", () => {
     showHiding(SOME_LOST);

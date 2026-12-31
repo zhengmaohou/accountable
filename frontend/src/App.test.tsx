@@ -1,4 +1,4 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App, SECTIONS } from "./App";
@@ -18,6 +18,24 @@ const SETTINGS = {
   quote_prefix: "QT-",
   invoice_prefix: "INV-",
   updated_at: "2026-10-31T12:00:00Z",
+  updated_by: null,
+};
+const BILL = {
+  id: 7,
+  organization_id: 3,
+  organization_name: "Lumen Stack",
+  number: "LS-20418",
+  bill_date: "2026-10-01",
+  due_date: "2026-10-31",
+  amount_cents: 125000,
+  tax_cents: 11094,
+  total_cents: 136094,
+  category: "software",
+  notes: null,
+  paid_on: null,
+  created_at: "2026-10-12T12:00:00Z",
+  created_by: null,
+  updated_at: "2026-10-12T12:00:00Z",
   updated_by: null,
 };
 const PRODUCT = {
@@ -139,7 +157,7 @@ describe("the app, signed in", () => {
     expect(await bar.findByRole("button", { name: "Menu for Alex Rivera" })).toBeTruthy();
   });
 
-  it("links the top bar to the six sections, in order, Products last", async () => {
+  it("links the top bar to the seven sections, in order, Bills last", async () => {
     visit("/");
     render(<App />);
     await heading();
@@ -151,6 +169,7 @@ describe("the app, signed in", () => {
       ["Deals", "/deals"],
       ["Pipeline", "/pipeline"],
       ["Products", "/products"],
+      ["Bills", "/bills"],
     ]);
   });
 
@@ -170,6 +189,7 @@ describe("the app, signed in", () => {
     ["/deals", "Deals"],
     ["/pipeline", "Pipeline"],
     ["/products", "Products"],
+    ["/bills", "Bills"],
   ])("gives %s its own address", async (path, title) => {
     render(<App />);
     visit(path);
@@ -182,6 +202,7 @@ describe("the app, signed in", () => {
     ["/contacts/abc", "This contact no longer exists", "Back to Contacts"],
     ["/deals/abc", "This deal no longer exists", "Back to Deals"],
     ["/products/abc", "This product no longer exists", "Back to Products"],
+    ["/bills/abc", "This bill no longer exists", "Back to Bills"],
   ])("says %s couldn't be a record, with a link back to its section", async (path, title, back) => {
     render(<App />);
     visit(path);
@@ -195,6 +216,77 @@ describe("the app, signed in", () => {
     visit("/products/7");
     expect((await heading()).textContent).toBe("Front desk kiosk");
     expect(screen.getByText("$1,149.99")).toBeTruthy();
+  });
+
+  it("opens a bill's page at its address, with the Bills section marked", async () => {
+    mockApi({ "GET /me": ALEX, "GET /meta": META, "GET /bills/7": BILL });
+    render(<App />);
+    visit("/bills/7");
+    expect((await heading()).textContent).toBe("Bill LS-20418");
+    expect(screen.getByText("$1,360.94")).toBeTruthy();
+    expect(topBar().getByRole("link", { current: "page" }).textContent).toBe("Bills");
+  });
+
+  it("adds the Money section below the dashboard's own, which shows even when the dashboard can't be read", async () => {
+    const none = { total_cents: 0, count: 0 };
+    const summary = {
+      today: "2026-10-31",
+      owed: { total_cents: 4950, count: 1 },
+      overdue: none,
+      due_soon: none,
+      due: [],
+      months: [],
+    };
+    mockApi({ "GET /me": ALEX, "GET /meta": META, "GET /bills/summary": summary });
+    visit("/");
+    render(<App />);
+
+    const money = within(await screen.findByRole("region", { name: "Money" }));
+    expect(await money.findByText("$49.50")).toBeTruthy();
+    expect(money.getByRole("link", { name: /^What we owe/ }).getAttribute("href")).toBe("/bills?status=unpaid");
+    expect((await heading()).textContent).toBe("Dashboard");
+  });
+
+  it("adds the Bills panel to an organization's page, reading that organization's bills", async () => {
+    const organization = {
+      id: 3,
+      name: "Lumen Stack",
+      website: null,
+      industry: null,
+      notes: null,
+      contacts: [],
+      deals: [],
+      created_at: "2026-10-12T12:00:00Z",
+      created_by: null,
+      updated_at: "2026-10-12T12:00:00Z",
+      updated_by: null,
+    };
+    mockApi({
+      "GET /me": ALEX,
+      "GET /meta": META,
+      "GET /organizations/3": organization,
+      "GET /bills?organization_id=3": [BILL],
+    });
+    render(<App />);
+    visit("/organizations/3");
+
+    const panel = within(await screen.findByRole("region", { name: "Bills" }));
+    expect((await panel.findByRole("link", { name: "LS-20418" })).getAttribute("href")).toBe("/bills/7");
+    const regions = screen.getAllByRole("region").map((region) => region.getAttribute("aria-label"));
+    expect(regions.indexOf("Bills")).toBe(regions.indexOf("Deals") + 1);
+  });
+
+  it("hands the Bills table the CRM's organization form, for a supplier added from the bill form's picker", async () => {
+    mockApi({ "GET /me": ALEX, "GET /meta": META, "GET /bills": [], "GET /organizations": [] });
+    render(<App />);
+    visit("/bills");
+    expect(await screen.findByText("No bills yet. Add the first one.")).toBeTruthy();
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Add bill" })[0]);
+    fireEvent.click(await screen.findByRole("combobox", { name: "Supplier" }));
+    fireEvent.click(await screen.findByRole("option", { name: "Add supplier" }));
+
+    expect(await screen.findByRole("dialog", { name: "Add organization" })).toBeTruthy();
   });
 
   it("says an unknown address no longer exists, links to the Dashboard and keeps the top bar", async () => {
