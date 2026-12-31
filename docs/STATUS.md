@@ -1204,6 +1204,8 @@ A reviewer read the fix and found nothing wrong in the code, and two Important g
 
 `npm run check` passes with it: 7,668 tests.
 
+A second independent review, `docs/changes/cash-flow/independent-review-cp.md`, found nothing Important, so no code or test changed for it. Its one nit is that the first review still says those tests are missing. That was so when it was written, and the file is a record of the review, so it's left as it is. `npm run check` passed again with this file in the folder, on the same 7,668 tests.
+
 ## Cash flow: harness improved
 
 `docs/IMPROVE.md` was run on 2026-12-31. It used the review above, the owner's messages, the Stop hook's results, the agents' commands and ui-check's own log, from the branch's two sessions, and counted the Stop hook's runs in the earlier changes' sessions. ui-check used only the browser tools on its list and closed its browser, both of which earlier runs had to fix.
