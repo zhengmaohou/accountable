@@ -201,6 +201,12 @@ def test_an_invoice_needs_a_line(api, billing, lines):
     assert error_fields(posted(api, billing, lines=lines)) == {"lines": NO_LINES}
 
 
+@pytest.mark.parametrize("not_a_line", [3, None, "seat"], ids=repr)
+def test_a_line_that_isnt_a_line_is_refused_at_the_lines(api, billing, not_a_line):
+    """It has no box of its own for a message to go beside, so the reply names the list, as a quote's does."""
+    assert error_fields(posted(api, billing, lines=[not_a_line])) == {"lines": NO_LINES}
+
+
 def test_an_invoice_takes_100_lines_and_no_more(api, billing):
     hundred = [line(billing.seat, f"Seat {number}", 1, 100) for number in range(100)]
     draft = add_draft(api, billing, hundred)

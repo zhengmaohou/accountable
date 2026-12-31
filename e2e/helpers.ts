@@ -39,6 +39,8 @@ export const SECTIONS = [
   { path: "/deals", name: "Deals" },
   { path: "/pipeline", name: "Pipeline" },
   { path: "/products", name: "Products" },
+  { path: "/bills", name: "Bills" },
+  { path: "/quotes", name: "Quotes" },
   { path: "/invoices", name: "Invoices" },
 ];
 
@@ -145,6 +147,29 @@ export async function addProduct(request: APIRequestContext, name: string, value
     if (!reply.ok()) throw new Error(`Archiving ${name} failed: ${reply.status()} ${await reply.text()}`);
   }
   return product;
+}
+
+/**
+ * A bill from this supplier for $100.00 with no tax, dated today, so due in 30 days, unless the
+ * values say otherwise. paid: true marks it paid once it's added, since every bill is added unpaid.
+ */
+export async function addBill(
+  request: APIRequestContext,
+  organization_id: number,
+  number: string,
+  values: { paid?: boolean } & object = {},
+) {
+  const { paid = false, ...fields } = values;
+  const bill = await post<{ id: number; number: string }>(request, "/bills", {
+    organization_id,
+    number,
+    bill_date: isoDay(),
+    amount_cents: 10000,
+    category: "software",
+    ...fields,
+  });
+  if (paid) await post(request, `/bills/${bill.id}/mark-paid`, {});
+  return bill;
 }
 
 export type InvoiceLine = { product_id: number; description: string; quantity: number; unit_price_cents: number };

@@ -39,7 +39,7 @@ function timedReads(page: Page, token: string, route: string) {
 
 for (const [name, route] of [
   ["the dashboard's data", "/api/dashboard"],
-  ["the Money section's data", "/api/invoices/money"],
+  ["the Money section's data on invoices", "/api/invoices/money"],
 ]) {
   test(`${name} arrives in under 200ms`, async ({ page, sessionToken }) => {
     await page.goto("/");
@@ -52,11 +52,36 @@ for (const [name, route] of [
   });
 }
 
+test("the Money section's data on bills arrives in under 200ms", async ({ page, sessionToken }) => {
+  await page.goto("/");
+  await expect(page.getByRole("region", { name: "Money" }).getByRole("link", { name: /^What we owe/ })).toBeVisible();
+  const { readings, statuses, unpaid } = await page.evaluate(async (token) => {
+    const times: number[] = [];
+    const codes: number[] = [];
+    let count = 0;
+    for (let reading = 0; reading < 5; reading += 1) {
+      const start = performance.now();
+      const reply = await fetch("/api/bills/summary", { headers: { Authorization: `Bearer ${token}` } });
+      count = (await reply.json()).owed.count;
+      times.push(performance.now() - start);
+      codes.push(reply.status);
+    }
+    return { readings: times, statuses: codes, unpaid: count };
+  }, sessionToken);
+  // A refused read comes back fast too, so only real data counts: a quarter of the 2,000 bills are unpaid.
+  expect(statuses).toEqual([200, 200, 200, 200, 200]);
+  expect(unpaid).toBe(500);
+  console.log(`Money section data: ${median(readings).toFixed(1)}ms`);
+  expect(median(readings)).toBeLessThan(200);
+});
+
 for (const [name, path] of [
   ["Organizations", "/organizations"],
   ["Contacts", "/contacts"],
   ["Deals", "/deals"],
   ["Products", "/products"],
+  ["Bills", "/bills"],
+  ["Quotes", "/quotes"],
   ["Invoices", "/invoices"],
 ]) {
   test(`${name} opens in under a second`, async ({ page }) => {
@@ -98,6 +123,66 @@ test("a search keystroke updates within 100ms", async ({ page }) => {
   for (const text of ["7", "71", "712", "71", "7"]) readings.push(await keystrokeTime(page, text));
   console.log(`Search keystroke: ${median(readings).toFixed(1)}ms`);
   expect(median(readings)).toBeLessThan(100);
+});
+
+/** The newest quote at the limits: a draft with 100 lines, on an open deal. */
+async function longestQuote(request: APIRequestContext): Promise<number> {
+  const [newest] = await (await request.get("/api/quotes")).json();
+  return newest.id;
+}
+
+/** From a keystroke in a line's quantity to the preview showing the new total. */
+async function previewKeystrokeTime(page: Page, text: string) {
+  return page.evaluate(async (value) => {
+    const input = document.querySelector<HTMLInputElement>("#quote-line-99-quantity")!;
+    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    const preview = () => document.querySelector('[aria-label="Quote document"]')?.textContent;
+    const before = preview();
+    const start = performance.now();
+    setValue.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    while (preview() === before) {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      if (performance.now() - start > 2000) break;
+    }
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    return performance.now() - start;
+  }, text);
+}
+
+test("a keystroke in a 100-line quote updates the preview within 100ms", async ({ page, request }) => {
+  await page.goto(`/quotes/${await longestQuote(request)}`);
+  await expect(page.getByRole("group", { name: /^Line 100: / })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Quote document" }).getByRole("row")).toHaveCount(101);
+  const readings: number[] = [];
+  for (const text of ["8", "81", "812", "81", "8"]) readings.push(await previewKeystrokeTime(page, text));
+  console.log(`Preview keystroke: ${median(readings).toFixed(1)}ms`);
+  expect(median(readings)).toBeLessThan(100);
+});
+
+test("a 100-line quote's PDF arrives in under a second", async ({ page, request, sessionToken }) => {
+  const id = await longestQuote(request);
+  await page.goto(`/quotes/${id}`);
+  await expect(page.getByRole("group", { name: /^Line 100: / })).toBeVisible();
+  const { readings, replies } = await page.evaluate(
+    async ([token, address]) => {
+      const times: number[] = [];
+      const seen: string[] = [];
+      for (let reading = 0; reading < 5; reading += 1) {
+        const start = performance.now();
+        const reply = await fetch(address, { headers: { Authorization: `Bearer ${token}` } });
+        const file = await reply.blob();
+        times.push(performance.now() - start);
+        // A refusal comes back fast too, so only a real PDF of some size counts.
+        seen.push(`${reply.status} ${reply.headers.get("content-type")} ${file.size > 20_000}`);
+      }
+      return { readings: times, replies: seen };
+    },
+    [sessionToken, `/api/quotes/${id}/pdf`],
+  );
+  expect(replies).toEqual(Array(5).fill("200 application/pdf true"));
+  console.log(`100-line PDF: ${median(readings).toFixed(1)}ms`);
+  expect(median(readings)).toBeLessThan(1000);
 });
 
 test("typing at full speed loses no characters", async ({ page }) => {

@@ -25,6 +25,12 @@
   --color-grid: #e4ecee;
   --color-bar-soft: #839da5;
   --color-archived: #cdd8db;
+  /* The quote document, which shows the paper the customer gets, so these have one value
+     for both modes. backend/accountable/quotes/pdf.py draws the PDF in the same ones. */
+  --color-paper: #ffffff;
+  --color-paper-ink: #073b4c;
+  --color-paper-muted: #4a6b76;
+  --color-paper-band: #f0f4f5;
   /* The same mix Tailwind makes for bg-midnight/40. */
   --color-veil: color-mix(in oklab, var(--color-midnight) 40%, transparent);
 
@@ -139,6 +145,14 @@
   }
 
   :focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+
+  /* Chrome's calendar button takes focus inside a date box, where :focus-visible doesn't
+     reach, so the box keeps its ring while any part of it has focus (Q3). */
+  input[type="date"]:focus-within,
+  input[type="datetime-local"]:focus-within {
     outline: 2px solid var(--color-focus);
     outline-offset: 2px;
   }

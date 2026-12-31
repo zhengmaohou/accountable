@@ -6,15 +6,15 @@ Classic, Midnight and no logo, with its other settings left as they were.
 
 On Postgres, each new table gets row-level security with no policies, like every other.
 
-Revision ID: 0007
-Revises: 0006
+Revision ID: 0009
+Revises: 0008
 """
 
 import sqlalchemy as sa
 from alembic import op
 
-revision = "0007"
-down_revision = "0006"
+revision = "0009"
+down_revision = "0008"
 branch_labels = None
 depends_on = None
 

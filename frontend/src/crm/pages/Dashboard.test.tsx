@@ -333,18 +333,60 @@ describe("sections another area adds", () => {
     return <section aria-label="What we owe">Spent</section>;
   }
 
-  it("come below the dashboard's own, in their order", async () => {
+  function Counted() {
+    return <section aria-label="What's in stock">Counted</section>;
+  }
+
+  function regions() {
+    return screen.getAllByRole("region").map((region) => region.getAttribute("aria-label"));
+  }
+
+  it("come below the dashboard's own, each under its name, in their order", async () => {
     mockApi({ "GET /dashboard": figures() });
     renderApp(
       <Dashboard
         sections={[
-          { name: "owed", Section: Owed },
-          { name: "spent", Section: Spent },
+          { name: "Money", Section: Owed },
+          { name: "Stock", Section: Counted },
         ]}
       />,
     );
     await figuresShown();
-    const regions = screen.getAllByRole("region").map((region) => region.getAttribute("aria-label"));
-    expect(regions.slice(-3)).toEqual(["Recent activity", "What customers owe", "What we owe"]);
+    expect(regions().slice(-5)).toEqual(["Recent activity", "Money", "What customers owe", "Stock", "What's in stock"]);
+    expect(screen.getByRole("region", { name: "Money" }).textContent).toBe("MoneyOwed");
+  });
+
+  it("puts two areas' parts of one section under its one heading, set as a page title, in the order given", async () => {
+    mockApi({ "GET /dashboard": figures() });
+    renderApp(
+      <Dashboard
+        sections={[
+          { name: "Money", Section: Spent },
+          { name: "Stock", Section: Counted },
+          { name: "Money", Section: Owed },
+        ]}
+      />,
+    );
+    await figuresShown();
+    const headings = screen.getAllByRole("heading", { level: 2, name: "Money" });
+    expect(headings).toHaveLength(1);
+    expect(headings[0].className).toContain("text-[28px]");
+    expect(regions().slice(-6)).toEqual([
+      "Recent activity",
+      "Money",
+      "What we owe",
+      "What customers owe",
+      "Stock",
+      "What's in stock",
+    ]);
+    expect(screen.getByRole("region", { name: "Money" }).textContent).toBe("MoneySpentOwed");
+  });
+
+  it("has no section and no heading when no area adds one", async () => {
+    mockApi({ "GET /dashboard": figures() });
+    renderApp(<Dashboard />);
+    await figuresShown();
+    expect(regions().at(-1)).toBe("Recent activity");
+    expect(screen.queryByRole("heading", { level: 2, name: "Money" })).toBeNull();
   });
 });

@@ -26,7 +26,18 @@ describe("starting the app", () => {
     await user().click(await page.findByRole("button", { name: /^Alex Rivera/ }));
 
     expect(await page.findByRole("heading", { level: 1, name: "Dashboard" })).toBeTruthy();
-    expect(page.getByRole("navigation", { name: "Sections" })).toBeTruthy();
+    const sections = within(page.getByRole("navigation", { name: "Sections" })).getAllByRole("link");
+    expect(sections.map((link) => link.textContent)).toEqual([
+      "Dashboard",
+      "Organizations",
+      "Contacts",
+      "Deals",
+      "Pipeline",
+      "Products",
+      "Bills",
+      "Quotes",
+      "Invoices",
+    ]);
     const bar = within(page.getByRole("banner"));
     expect(bar.getByLabelText("Search organizations, contacts, deals and products")).toBeTruthy();
     expect(await bar.findByRole("button", { name: "Menu for Alex Rivera" })).toBeTruthy();

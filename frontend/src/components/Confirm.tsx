@@ -6,26 +6,27 @@ type Props = {
   message: string;
   confirmLabel: string;
   pending?: boolean;
-  /** Resolves when the step has finished, so a second press can't start another. */
+  /** Resolves when the work has finished, so a second press can't start it again. */
   onConfirm: () => Promise<void>;
   onClose: () => void;
 };
 
 /**
- * Asks first before a step that can't be undone and isn't a delete, such as issuing an invoice.
- * ConfirmDelete is worded and colored for deletes. This one's button is a main button.
+ * Asks first, before something that can't be undone but isn't a delete, such as marking a
+ * quote as sent or issuing an invoice. ConfirmDelete is worded and colored for deletes. This
+ * one's button is a main button.
  */
 export function Confirm({ title, message, confirmLabel, pending, onConfirm, onClose }: Props) {
-  const confirming = useRef(false);
+  const working = useRef(false);
 
   async function confirm() {
     // The button only disables once the page redraws, which a quick second press can beat.
-    if (confirming.current) return;
-    confirming.current = true;
+    if (working.current) return;
+    working.current = true;
     try {
       await onConfirm();
     } finally {
-      confirming.current = false;
+      working.current = false;
     }
   }
 
@@ -37,7 +38,7 @@ export function Confirm({ title, message, confirmLabel, pending, onConfirm, onCl
             <AlertDialog.Title className="line-clamp-2 text-[20px] leading-7 font-semibold break-words">
               {title}
             </AlertDialog.Title>
-            <AlertDialog.Description className="mt-2 min-h-10">{message}</AlertDialog.Description>
+            <AlertDialog.Description className="mt-2 min-h-10 break-words">{message}</AlertDialog.Description>
             <div className="mt-5 flex justify-end gap-2">
               <AlertDialog.Cancel className="btn btn-secondary">Cancel</AlertDialog.Cancel>
               <button type="button" className="btn btn-primary" disabled={pending} onClick={confirm}>

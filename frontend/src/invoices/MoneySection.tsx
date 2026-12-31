@@ -39,32 +39,30 @@ function monthName(key: string) {
 }
 
 /**
- * The dashboard's Money section, below the sales charts: what customers owe, how much of it is overdue
- * and how late, and the payments received in each of the last 12 months (IN29 to IN32). Its figures
+ * The invoices' part of the dashboard's Money section, below the sales charts: what customers owe, how
+ * much of it is overdue and how late, and the payments received in each of the last 12 months (IN29 to
+ * IN32). The dashboard draws the section and its heading, which the bills' part shares (H10). Its figures
  * arrive in one reply from the invoices' own route, and are read again when the day changes.
  */
 function MoneySection() {
   const money = useMoney();
   return (
-    <section aria-labelledby="money-heading" className="px-5 pt-6 pb-4">
-      <h2 id="money-heading" className="px-1 pb-2.5">
-        Money
-      </h2>
+    <div>
       <LoadFailed onPage keeping={money.data !== undefined} error={money.error} onRetry={() => money.refetch()} />
       {money.data && (
-        <div className="grid grid-cols-[minmax(0,3fr)_minmax(0,2fr)] gap-3">
+        <div className="grid grid-cols-[minmax(0,3fr)_minmax(0,2fr)] gap-3 px-5">
           <CustomersOwe money={money.data} />
           <PaymentsReceived months={money.data.months} />
         </div>
       )}
-    </section>
+    </div>
   );
 }
 
 function CustomersOwe({ money }: { money: Money }) {
   return (
     <section aria-label="Customers owe" className="panel flex min-w-0 flex-col gap-3 px-[18px] py-4">
-      <h2>Customers owe</h2>
+      <h3 className="text-[16px] leading-6 font-semibold">Customers owe</h3>
       <div className="flex items-baseline gap-4">
         <Link to="/invoices" className="num rounded text-[24px] leading-[30px] font-medium tracking-[-0.02em]">
           {price(money.owed_cents)}
@@ -114,7 +112,7 @@ function PaymentsReceived({ months }: { months: MonthPaid[] }) {
   const any = months.some((month) => month.cents > 0);
   return (
     <section aria-label="Payments received" className="panel flex min-h-[240px] min-w-0 flex-col px-[18px] py-4">
-      <h2>Payments received</h2>
+      <h3 className="text-[16px] leading-6 font-semibold">Payments received</h3>
       <div className="flex items-baseline gap-2">
         <span className="num text-[24px] leading-[30px] font-medium tracking-[-0.02em]" data-testid="paid-this-month">
           {price(thisMonth.cents)}
@@ -237,5 +235,6 @@ function PaymentsChart({ months }: { months: MonthPaid[] }) {
   );
 }
 
-// What invoices adds to the dashboard. App.tsx hands it over, so the dashboard never names this area (H10).
+// What invoices adds to the dashboard: its part of the section named Money. App.tsx hands it over, so the
+// dashboard never names this area (H10).
 export const moneySection = { name: "Money", Section: MoneySection };

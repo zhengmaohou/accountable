@@ -56,14 +56,20 @@ def _field(location: Sequence[str | int]) -> tuple[str, str]:
 
     A field inside a list is called by its whole path, such as lines.2.quantity, so the page can
     put the message beside the right line, and its message is kept under its own name, quantity.
-    Any other field is called by its name at the top of the request, as it always was.
+    Any other field is called by its name at the top of the request, as it always was. So is a
+    list whose item isn't the kind of thing it holds, such as a line that's a number: that item
+    has no field to put a message beside, so it's the list that's wrong, as lines.
     """
-    path = location[1:]
+    path = list(location[1:])
     if not path:
         return "body", "body"
     names = [part for part in path if isinstance(part, str)]
     # A body that isn't JSON at all is reported at a place in its text, which is a number with no name.
-    if names and any(isinstance(part, int) for part in path):
+    if not names:
+        return str(path[0]), str(path[0])
+    while isinstance(path[-1], int):
+        path.pop()
+    if any(isinstance(part, int) for part in path):
         return ".".join(str(part) for part in path), names[-1]
     return str(path[0]), str(path[0])
 

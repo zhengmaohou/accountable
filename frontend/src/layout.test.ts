@@ -72,7 +72,7 @@ function appCode() {
 }
 
 describe("the layout rules", () => {
-  it("hold invoices, the first later area, to building only on the first areas' queries and the CRM's deals", () => {
+  it("hold invoices to building only on the first areas' queries and the CRM's deals", () => {
     const builtOn = appCode()
       .filter((file) => areaOf(file) === "invoices")
       .flatMap(imported)
@@ -123,13 +123,43 @@ describe("the layout rules", () => {
     expect(importing.filter(({ target }) => ![undefined, area].includes(areaOf(target)))).toEqual([]);
   });
 
-  it("never let a later area import another, with invoices the first there is to check", () => {
+  it("never let a later area import another", () => {
     const later = appCode().filter(isLaterArea);
-    expect(later).toEqual(expect.arrayContaining(["invoices/queries.ts", "invoices/pages/Invoice.tsx"]));
+    // Bills, quotes and invoices are all later areas, so the check is looking in the right place and has three to keep apart.
+    expect(later).toEqual(
+      expect.arrayContaining([
+        "bills/queries.ts",
+        "quotes/queries.ts",
+        "invoices/queries.ts",
+        "invoices/pages/Invoice.tsx",
+      ]),
+    );
     const wrong = later
       .flatMap((file) => imported(file).map((target) => ({ file, target })))
       .filter(({ file, target }) => isLaterArea(target) && areaOf(target) !== areaOf(file));
     expect(wrong).toEqual([]);
+  });
+
+  it("let bills/ import only crm/queries.ts of another area's, the company settings included", () => {
+    const shared = (target: string) => target.startsWith("components/") || target.startsWith("lib/");
+    const others = appCode()
+      .filter((file) => file.startsWith("bills/"))
+      .flatMap(imported)
+      .filter((target) => !target.startsWith("bills/") && !shared(target));
+    expect([...new Set(others)]).toEqual(["crm/queries.ts"]);
+  });
+
+  it("hold quotes/ to the three files it builds on", () => {
+    const fromOtherAreas = appCode()
+      .filter((file) => areaOf(file) === "quotes")
+      .flatMap(imported)
+      .filter((target) => ![undefined, "quotes"].includes(areaOf(target)));
+    // All three, so the check is looking in the right place, and nothing more.
+    expect([...new Set(fromOtherAreas)].sort()).toEqual(["crm/deals.ts", "crm/queries.ts", "products/queries.ts"]);
+  });
+
+  it("let App.tsx hand the quotes' panels to the CRM's pages, which never import them", () => {
+    expect(imported("App.tsx")).toEqual(expect.arrayContaining(["quotes/panels.tsx", "quotes/pages/Quote.tsx"]));
   });
 });
 

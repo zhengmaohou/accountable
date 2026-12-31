@@ -111,6 +111,7 @@ test("the menu button can be reached by Tab, shows a focus ring, and its menu wo
   await expect(page.locator("tbody tr").first()).toBeVisible();
 
   const sections = page.getByRole("navigation", { name: "Sections" }).getByRole("link");
+  // However many sections there are, the search box and the menu come after the last.
   for (let index = 0; index < SECTIONS.length; index += 1) {
     await page.keyboard.press("Tab");
     await expect(sections.nth(index)).toBeFocused();
@@ -452,11 +453,21 @@ function findLowContrast(page: Page): Promise<LowContrast[]> {
   });
 }
 
+/** The quote document shows the paper the customer gets, so it's white with Midnight ink whatever the mode (L3). */
+async function expectPaper(sheet: Locator) {
+  const paper = await sheet.locator(":scope > div").evaluate((element) => {
+    const style = getComputedStyle(element);
+    return { background: style.backgroundColor, ink: style.color };
+  });
+  expect(paper).toEqual({ background: "rgb(255, 255, 255)", ink: "rgb(7, 59, 76)" });
+}
+
 for (const mode of ["light", "dark"] as const) {
   test(`text on every screen meets the contrast rules in ${mode} mode`, async ({ page, request }) => {
     test.slow();
     await page.emulateMedia({ reducedMotion: "reduce" });
     const firstId = async (route: string) => (await (await request.get(`/api${route}`)).json())[0].id;
+    const firstBill = `/bills/${await firstId("/bills")}`;
     const records = [
       `/organizations/${await firstId("/organizations")}`,
       `/contacts/${await firstId("/contacts")}`,
@@ -464,12 +475,39 @@ for (const mode of ["light", "dark"] as const) {
     ];
     const products: { id: number; active: boolean }[] = await (await request.get("/api/products")).json();
     const archived = products.find((product) => !product.active)!;
+    const quotes: { id: number; status: string }[] = await (await request.get("/api/quotes")).json();
+    const quoteWith = (status: string) => `/quotes/${quotes.find((quote) => quote.status === status)!.id}`;
+    const sheet = (page: Page) => page.getByRole("region", { name: "Quote document" });
     await addLinkedDeal(request, `Late for the ${mode} sweep`, { close_date: isoDay(-3) });
     const invoices: { id: number; status: string }[] = await (await request.get("/api/invoices")).json();
     const invoice = (status: string) => `/invoices/${invoices.find((item) => item.status === status)!.id}`;
 
     const screens: { path: string; ready: (page: Page) => Promise<void> }[] = [
       { path: "/", ready: (page) => expect(page.getByTestId("follow-up").first()).toBeVisible() },
+      {
+        // The Money section, below the dashboard's own part, with its figures, timeline and chart.
+        path: "/",
+        ready: async (page) => {
+          const money = page.getByRole("region", { name: "Money" });
+          await expect(money.getByRole("link", { name: /^What we owe/ })).toBeVisible();
+          await expect(money.getByText("Today", { exact: true })).toBeVisible();
+          await expect(money.getByRole("list", { name: "Categories" })).toBeVisible();
+        },
+      },
+      {
+        // Overdue, Unpaid and Paid chips, and the category dots' names.
+        path: "/bills",
+        ready: (page) => expect(page.locator("tbody").getByText("Paid", { exact: true }).first()).toBeVisible(),
+      },
+      { path: firstBill, ready: (page) => expect(page.getByRole("region", { name: "Notes" })).toBeVisible() },
+      {
+        path: "/bills",
+        ready: async (page) => {
+          await page.getByRole("button", { name: "Add bill" }).click();
+          await page.getByRole("dialog").getByRole("button", { name: "Save bill" }).click();
+          await expect(page.getByRole("dialog").getByText("Enter the bill number")).toBeVisible();
+        },
+      },
       ...["/organizations", "/contacts?status=lead", "/deals"].map((path) => ({
         path,
         ready: (page: Page) => expect(page.locator("tbody tr").first()).toBeVisible(),
@@ -541,6 +579,40 @@ for (const mode of ["light", "dark"] as const) {
         path: `/products/${archived.id}`,
         ready: (page) => expect(page.getByRole("button", { name: "Restore", exact: true })).toBeVisible(),
       },
+      // Every status chip, and the figures with one chosen.
+      { path: "/quotes", ready: (page) => expect(page.locator("tbody tr").first()).toBeVisible() },
+      { path: "/quotes?status=expired", ready: (page) => expect(page.locator("tbody tr")).toHaveCount(2) },
+      {
+        path: "/quotes?status=declined&q=nothing-like-this",
+        ready: (page) => expect(page.getByText("No quotes match.")).toBeVisible(),
+      },
+      // A draft, with its form, its messages and the sheet, which stays in the paper colors in both modes.
+      {
+        path: quoteWith("draft"),
+        ready: async (page) => {
+          await expect(sheet(page)).toContainText("Draft");
+          await page
+            .getByRole("group", { name: /^Line 1: / })
+            .getByLabel("Quantity")
+            .fill("0");
+          await page.getByRole("button", { name: "Save quote" }).click();
+          await expect(page.getByText("Enter a whole number from 1 to 1,000,000")).toBeVisible();
+          await expectPaper(sheet(page));
+          await page.getByRole("button", { name: "Add product" }).click();
+          await expect(page.getByRole("option").first()).toBeVisible();
+        },
+      },
+      {
+        path: quoteWith("sent"),
+        ready: async (page) => {
+          await expect(sheet(page)).toContainText("Total");
+          // Before the dialog opens, because while it's open the page behind it is hidden from roles.
+          await expectPaper(sheet(page));
+          await page.getByRole("button", { name: "Decline", exact: true }).click();
+          await expect(page.getByRole("alertdialog")).toContainText("This can't be undone.");
+        },
+      },
+      { path: quoteWith("accepted"), ready: (page) => expect(sheet(page)).toContainText("Total") },
       {
         path: "/deals",
         ready: async (page) => {

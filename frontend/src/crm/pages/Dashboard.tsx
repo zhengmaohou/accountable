@@ -209,19 +209,36 @@ function RecentActivity({ data }: { data: Figures }) {
 }
 
 /**
- * A section another area adds below the dashboard's own, such as what customers owe.
- * App.tsx hands the sections over, so the dashboard never names that area.
+ * What another area adds below the dashboard's own, such as what customers owe: the name of
+ * the section it belongs under, and its part of that section. App.tsx hands these over, so the
+ * dashboard never names that area. Two areas can give the same name, as bills and invoices
+ * both give Money, and their parts then share the one section and its heading (H10).
  */
 export type DashboardSection = { name: string; Section: ComponentType };
 
 export function Dashboard({ sections = [] }: { sections?: DashboardSection[] }) {
+  const names = [...new Set(sections.map((section) => section.name))];
   return (
     <>
       <SalesAndFollowUps />
-      {sections.map(({ name, Section }) => (
-        <Section key={name} />
+      {names.map((name) => (
+        <AddedSection key={name} name={name} parts={sections.filter((section) => section.name === name)} />
       ))}
     </>
+  );
+}
+
+/** One section below the dashboard's own: its heading, set as a page title, over each area's part in the order given. */
+function AddedSection({ name, parts }: { name: string; parts: DashboardSection[] }) {
+  return (
+    <section aria-label={name} className="pb-4">
+      <h2 className="px-6 pt-3 pb-2.5 text-[28px] leading-9 font-semibold">{name}</h2>
+      <div className="flex flex-col gap-3">
+        {parts.map(({ Section }, index) => (
+          <Section key={index} />
+        ))}
+      </div>
+    </section>
   );
 }
 

@@ -1,6 +1,7 @@
 import base64
 import re
 import shutil
+import statistics
 from collections import Counter
 from datetime import date, datetime, timedelta
 from itertools import pairwise
@@ -9,7 +10,9 @@ from typing import Any
 
 import pytest
 from accountable import cli, db, months, sample
-from accountable.company import logo, schemas, tax
+from accountable.bills import sample_data as bill_samples
+from accountable.bills.tables import CATEGORIES, bills, number_key
+from accountable.company import documents, logo, schemas, tax
 from accountable.company import sample_data as company_samples
 from accountable.company.tables import company_settings, number_counters
 from accountable.crm import rules, sample_data
@@ -18,7 +21,10 @@ from accountable.invoices import rules as invoice_rules
 from accountable.invoices import sample_data as invoice_samples
 from accountable.invoices.tables import METHODS, invoice_lines, invoice_payments, invoices
 from accountable.products import sample_data as product_samples
-from accountable.products.tables import name_key, products
+from accountable.products.tables import name_key as product_name_key
+from accountable.products.tables import products
+from accountable.quotes import sample_data as quote_samples
+from accountable.quotes.tables import quote_lines, quotes
 from accountable.users import TEAMMATES, users
 from conftest import using_database
 from sqlalchemy import select
@@ -42,6 +48,15 @@ def rows_of(conn, table):
     return conn.execute(select(table)).all()
 
 
+def fill_all_but_the_invoices(conn, today: date) -> None:
+    """In cli.fill_sample's order: the quotes after the CRM, the price list and the company, which they read."""
+    sample_data.fill(conn, today)
+    product_samples.fill(conn, today)
+    company_samples.fill(conn, datetime.combine(today, datetime.min.time()))
+    bill_samples.fill(conn, today)
+    quote_samples.fill(conn, today)
+
+
 class SeededDays:
     """Each seeding day's database, kept while this file's tests run, with the rows read from it so far."""
 
@@ -55,14 +70,12 @@ class SeededDays:
         return self.folder / f"{today}.db"
 
     def seeded(self, today: date) -> dict:
-        """The CRM's, the products' and the company's sample data for the day, filled the first time it's asked for."""
+        """Every area's sample data for the day but the invoices', filled the first time it's asked for."""
         if today not in self.rows:
             shutil.copyfile(self.migrated_file, self.database(today))
             with using_database(self.database(today)):
                 with db.writing() as conn:
-                    sample_data.fill(conn, today)
-                    product_samples.fill(conn, today)
-                    company_samples.fill(conn, datetime.combine(today, datetime.min.time()))
+                    fill_all_but_the_invoices(conn, today)
                 with db.reading() as conn:
                     self.rows[today] = {
                         "today": today,
@@ -72,6 +85,9 @@ class SeededDays:
                         "activities": rows_of(conn, activities),
                         "stage_changes": rows_of(conn, stage_changes),
                         "products": rows_of(conn, products),
+                        "bills": rows_of(conn, bills),
+                        "quotes": rows_of(conn, quotes),
+                        "quote_lines": rows_of(conn, quote_lines),
                         "users": rows_of(conn, users),
                     }
         return self.rows[today]
@@ -79,7 +95,7 @@ class SeededDays:
     def billed(self, today: date) -> dict:
         """The day's sample invoices, added to its database the first time they're asked for.
 
-        They go in apart from the rest, so that no one test waits for both.
+        They go in last, as cli.fill_sample has them, and apart from the rest, so that no one test waits for both.
         """
         if today not in self.billing:
             self.seeded(today)
@@ -119,11 +135,13 @@ def test_activity_types_are_spread_through_the_working_day(seeded):
 
 
 def test_the_amounts(seeded):
-    assert len(seeded["organizations"]) == 24
+    assert len(seeded["organizations"]) == 29
     assert len(seeded["contacts"]) == 75
     assert len(seeded["deals"]) == 80
     assert len(seeded["activities"]) == 300
     assert len(seeded["products"]) == 12
+    assert len(seeded["bills"]) == 70
+    assert len(seeded["quotes"]) == 40
 
 
 def test_products_have_cents_and_archived_ones_and_fit_the_sample_deals(seeded):
@@ -136,7 +154,7 @@ def test_products_have_cents_and_archived_ones_and_fit_the_sample_deals(seeded):
 
 def test_product_names_are_unique_and_keyed(seeded):
     rows = seeded["products"]
-    assert all(row.name_key == name_key(row.name) for row in rows)
+    assert all(row.name_key == product_name_key(row.name) for row in rows)
     assert len({row.name_key for row in rows}) == len(rows)
 
 
@@ -290,18 +308,46 @@ def test_the_same_content_each_time(database):
                     select(products.c.name, products.c.description, products.c.unit_price_cents, products.c.active)
                 )
             ],
+            [
+                tuple(row)
+                for row in conn.execute(
+                    select(
+                        bills.c.number,
+                        bills.c.bill_date,
+                        bills.c.due_date,
+                        bills.c.amount_cents,
+                        bills.c.tax_cents,
+                        bills.c.category,
+                        bills.c.notes,
+                        bills.c.paid_on,
+                        bills.c.created_by,
+                        bills.c.updated_at,
+                    )
+                )
+            ],
+            [
+                tuple(row)
+                for row in conn.execute(
+                    select(quotes.c.number, quotes.c.status, quotes.c.quote_date, quotes.c.subtotal_cents)
+                )
+            ],
+            [
+                tuple(row)
+                for row in conn.execute(
+                    select(quote_lines.c.name, quote_lines.c.quantity, quote_lines.c.unit_price_cents)
+                )
+            ],
         )
 
     day = date(2026, 10, 31)
     with db.writing() as conn:
-        sample_data.fill(conn, day)
-        product_samples.fill(conn, day)
+        fill_all_but_the_invoices(conn, day)
         first = snapshot(conn)
-        for table in (activities, stage_changes, deals, contacts, organizations, products):
-            conn.execute(table.delete())
-        sample_data.fill(conn, day)
-        product_samples.fill(conn, day)
+        assert len(first[-3]) == 70  # The bills, ahead of the quotes and their lines.
+        cli._wipe(conn)
+        fill_all_but_the_invoices(conn, day)
         assert snapshot(conn) == first
+    assert first[-2] and first[-1]
 
 
 def test_won_and_lost_columns_start_newest_first(seeded):
@@ -312,7 +358,7 @@ def test_won_and_lost_columns_start_newest_first(seeded):
 
 
 TEAMMATE_IDS = {teammate.id for teammate in TEAMMATES}
-RECORDS = ("organizations", "contacts", "deals", "activities", "products")
+RECORDS = ("organizations", "contacts", "deals", "activities", "products", "bills", "quotes")
 
 
 def test_the_four_made_up_teammates_with_robin_having_no_name(seeded):
@@ -344,7 +390,7 @@ def test_each_teammate_added_some_of_each_kind(seeded):
         assert {row.created_by for row in seeded[kind]} == TEAMMATE_IDS, kind
 
 
-@pytest.mark.parametrize("kind", ["organizations", "contacts", "deals", "products"])
+@pytest.mark.parametrize("kind", ["organizations", "contacts", "deals", "products", "bills", "quotes"])
 def test_some_records_were_last_changed_by_another_teammate_since(seeded, kind):
     changed = [row for row in seeded[kind] if row.updated_by != row.created_by]
     assert len(changed) >= (4 if kind == "products" else 5)
@@ -358,11 +404,343 @@ def test_nothing_was_changed_before_it_was_added_or_after_today(seeded, kind):
         assert row.created_at <= row.updated_at < limit
 
 
-@pytest.mark.parametrize("kind", ["organizations", "contacts", "deals", "products"])
+@pytest.mark.parametrize("kind", ["organizations", "contacts", "deals", "products", "bills", "quotes"])
 def test_records_nobody_changed_have_one_moment_for_both_times(seeded, kind):
     unchanged = [row for row in seeded[kind] if row.updated_at == row.created_at]
     assert unchanged
     assert all(row.updated_by == row.created_by for row in unchanged)
+
+
+# Bills and their suppliers (M3)
+
+SUPPLIERS = {"Lumen Stack", "Tern & Co Design", "Orchard Row Properties", "Wayfarer Travel Desk", "Signal Yard"}
+ALSO_A_CUSTOMER = "Stonebridge Accounting"
+
+
+def supplier_names(seeded) -> dict[int, str]:
+    """Each bill's supplier, by the bill's id."""
+    names = {row.id: row.name for row in seeded["organizations"]}
+    return {row.id: names[row.organization_id] for row in seeded["bills"]}
+
+
+def total(row) -> int:
+    return row.amount_cents + row.tax_cents
+
+
+def year_and_month(day: date) -> tuple[int, int]:
+    return day.year, day.month
+
+
+def test_five_suppliers_join_the_24_customers_with_no_contacts_or_deals(seeded):
+    suppliers = {row.id for row in seeded["organizations"] if row.name in SUPPLIERS}
+    assert len(suppliers) == 5
+    linked = {row.organization_id for row in [*seeded["contacts"], *seeded["deals"]]}
+    assert linked == {row.id for row in seeded["organizations"]} - suppliers
+    assert len(linked) == 24
+    assert len({row.industry for row in seeded["organizations"] if row.id in suppliers}) == 5
+
+
+def test_bills_come_from_the_five_suppliers_and_one_customer_who_is_both(seeded):
+    billed_by = Counter(supplier_names(seeded).values())
+    assert set(billed_by) == SUPPLIERS | {ALSO_A_CUSTOMER}
+    assert billed_by[ALSO_A_CUSTOMER] == 4  # One a quarter.
+    [accountant] = [row.id for row in seeded["organizations"] if row.name == ALSO_A_CUSTOMER]
+    assert any(row.organization_id == accountant for row in seeded["contacts"])
+
+
+def test_every_category_has_bills_and_each_supplier_keeps_to_one(seeded):
+    assert {row.category for row in seeded["bills"]} == set(CATEGORIES)
+    names = supplier_names(seeded)
+    kept = {(names[row.id], row.category) for row in seeded["bills"]}
+    assert len(kept) == 6
+    assert (ALSO_A_CUSTOMER, "other") in kept and ("Orchard Row Properties", "office") in kept
+
+
+def test_bill_numbers_are_unique_for_a_supplier_and_in_each_suppliers_own_style(seeded):
+    rows = seeded["bills"]
+    assert all(row.number_key == number_key(row.number) for row in rows)
+    assert len({(row.organization_id, row.number_key) for row in rows}) == len(rows)
+    names = supplier_names(seeded)
+    styles: dict[str, set[str]] = {}
+    for row in rows:
+        styles.setdefault(names[row.id], set()).add(re.sub(r"\d", "0", row.number))
+    assert all(len(shapes) == 1 for shapes in styles.values()), styles
+    assert len({next(iter(shapes)) for shapes in styles.values()}) == 6
+    assert "LS-20418" in {row.number for row in rows}  # The one the spec's examples name.
+
+
+def test_bills_are_dated_across_the_past_12_months_and_never_in_the_future(seeded):
+    today = seeded["today"]
+    rows = seeded["bills"]
+    assert all(today - timedelta(days=366) < row.bill_date <= today for row in rows)
+    assert all(row.bill_date <= row.due_date for row in rows)
+
+    months = set(months_back(today, 12))
+    names = supplier_names(seeded)
+    billed_in: dict[str, set] = {}
+    categories_in: dict[tuple[int, int], set] = {month: set() for month in months}
+    for row in rows:
+        billed_in.setdefault(names[row.id], set()).add(year_and_month(row.bill_date))
+        if year_and_month(row.bill_date) in months:
+            categories_in[year_and_month(row.bill_date)].add(row.category)
+    assert sum(months <= billed for billed in billed_in.values()) >= 3
+    assert all(len(categories) >= 3 for categories in categories_in.values()), categories_in
+    assert sum(year_and_month(row.bill_date) == year_and_month(today) for row in rows) >= 2
+
+
+def test_at_least_four_bills_are_several_times_their_suppliers_usual(seeded):
+    names = supplier_names(seeded)
+    usual = {
+        name: statistics.median(total(row) for row in seeded["bills"] if names[row.id] == name)
+        for name in set(names.values())
+    }
+    large = [row for row in seeded["bills"] if total(row) >= 3 * usual[names[row.id]]]
+    assert len(large) >= 4
+    assert len({names[row.id] for row in large}) >= 4
+
+
+def test_at_least_three_quarters_of_the_bills_are_paid_between_their_bill_date_and_today(seeded):
+    today = seeded["today"]
+    paid = [row for row in seeded["bills"] if row.paid_on is not None]
+    assert len(paid) * 4 >= len(seeded["bills"]) * 3
+    assert all(row.bill_date <= row.paid_on <= today for row in paid)
+
+
+def test_three_unpaid_bills_are_overdue_by_different_numbers_of_days(seeded):
+    today = seeded["today"]
+    unpaid = [row for row in seeded["bills"] if row.paid_on is None]
+    assert len(unpaid) >= 8
+    assert sorted((today - row.due_date).days for row in unpaid if row.due_date < today) == [4, 12, 27]
+
+
+def test_at_least_five_unpaid_bills_fall_due_in_the_next_30_days_on_four_days_or_more(seeded):
+    today = seeded["today"]
+    due_soon = [
+        row.due_date
+        for row in seeded["bills"]
+        if row.paid_on is None and today <= row.due_date <= today + timedelta(days=30)
+    ]
+    assert len(due_soon) >= 5
+    assert len(set(due_soon)) >= 4
+
+
+def test_a_bill_whose_due_date_has_passed_is_paid_apart_from_the_three_overdue(seeded):
+    today = seeded["today"]
+    assert all(row.paid_on is None for row in seeded["bills"] if row.due_date >= today)
+    assert sum(row.paid_on is None for row in seeded["bills"] if row.due_date < today) == 3
+
+
+def test_some_bills_have_tax_at_more_than_one_rate_and_rent_has_none(seeded):
+    rows = seeded["bills"]
+    taxed = [row for row in rows if row.tax_cents > 0]
+    assert taxed and len(taxed) < len(rows)
+    # In tenths of a percent, which the rounding of a bill's tax to the cent can't move.
+    rates = {round(row.tax_cents * 1000 / row.amount_cents) for row in taxed}
+    assert rates == {89, 60}  # 8.875% and 6%
+    assert all(row.tax_cents == 0 for row in rows if row.category == "office")
+    assert sum(total(row) % 100 != 0 for row in rows) >= 10
+
+
+def test_a_paid_bill_was_last_changed_when_it_was_paid_and_an_unpaid_one_never(seeded):
+    for row in seeded["bills"]:
+        if row.paid_on is None:
+            assert (row.updated_by, row.updated_at) == (row.created_by, row.created_at), row.number
+        else:
+            assert row.updated_by != row.created_by, row.number
+            assert row.created_at < row.updated_at, row.number
+
+
+# The sample quotes (M3, M4, M8)
+
+THIRTY_DAYS = timedelta(days=30)
+
+
+def lines_of(seeded) -> dict[int, list]:
+    lines: dict[int, list] = {quote.id: [] for quote in seeded["quotes"]}
+    for line in sorted(seeded["quote_lines"], key=lambda line: line.position):
+        lines[line.quote_id].append(line)
+    return lines
+
+
+def quotes_by_deal(seeded) -> dict[int, list]:
+    found: dict[int, list] = {}
+    for quote in sorted(seeded["quotes"], key=lambda quote: quote.id):
+        found.setdefault(quote.deal_id, []).append(quote)
+    return found
+
+
+def is_expired(quote, today: date) -> bool:
+    return quote.status == "sent" and quote.valid_until < today
+
+
+def recently_won(seeded) -> list:
+    """The deals won in this month or the two before."""
+    recent = months_back(seeded["today"], 3)
+    return [
+        deal
+        for deal in seeded["deals"]
+        if deal.stage == "won" and (deal.close_date.year, deal.close_date.month) in recent
+    ]
+
+
+def test_the_quotes_statuses_fill_every_figure_above_the_table(seeded):
+    today = seeded["today"]
+    shown = Counter("expired" if is_expired(quote, today) else quote.status for quote in seeded["quotes"])
+    assert shown == {"draft": 9, "sent": 13, "expired": 2, "accepted": 15, "declined": 1}
+
+
+def test_quotes_are_built_from_the_sample_products_with_some_prices_changed_by_hand(seeded):
+    listed = {product.id: product for product in seeded["products"]}
+    lines = seeded["quote_lines"]
+    assert all(line.name == listed[line.product_id].name for line in lines)
+    assert all(line.description == listed[line.product_id].description for line in lines)
+    at_list_price = [line for line in lines if line.unit_price_cents == listed[line.product_id].unit_price_cents]
+    assert len(at_list_price) > len(lines) / 2
+    assert len(lines) - len(at_list_price) >= 15
+    assert len({line.product_id for line in lines}) >= 8
+    assert any(line.unit_price_cents % 100 for line in lines)
+
+
+def test_most_quotes_have_at_least_three_lines_in_order_and_add_up(seeded):
+    lines = lines_of(seeded)
+    assert all(lines.values())
+    assert sum(len(each) >= 3 for each in lines.values()) >= 30
+    for quote in seeded["quotes"]:
+        own = lines[quote.id]
+        assert [line.position for line in own] == list(range(1, len(own) + 1))
+        assert all(1 <= line.quantity <= 1_000_000 and line.unit_price_cents >= 0 for line in own)
+        assert quote.subtotal_cents == sum(line.quantity * line.unit_price_cents for line in own)
+
+
+def test_every_proposal_and_negotiation_deal_has_a_quote_and_no_other_open_deal_does(seeded):
+    by_deal = quotes_by_deal(seeded)
+    stages = {deal.id: deal.stage for deal in seeded["deals"]}
+    being_quoted = [deal.id for deal in seeded["deals"] if deal.stage in ("proposal", "negotiation")]
+    assert len(being_quoted) == 16
+    assert all(deal in by_deal for deal in being_quoted)
+    assert {stages[deal] for deal in by_deal} == {"proposal", "negotiation", "won"}
+    on_open_deals = [quote for deal in being_quoted for quote in by_deal[deal]]
+    assert Counter(quote.status for quote in on_open_deals) == {"draft": 9, "sent": 15, "declined": 1}
+    assert sum(len(by_deal[deal]) > 1 for deal in being_quoted) >= 6
+
+
+def test_a_quotes_value_is_near_its_open_deals(seeded):
+    values = {deal.id: deal.value for deal in seeded["deals"]}
+    for quote in seeded["quotes"]:
+        if quote.status != "accepted":
+            assert 0.8 <= quote.subtotal_cents / (values[quote.deal_id] * 100) <= 1.2, quote.number
+
+
+def test_the_declined_quote_has_a_newer_one_on_its_deal(seeded):
+    [declined] = [quote for quote in seeded["quotes"] if quote.status == "declined"]
+    newer = [quote for quote in quotes_by_deal(seeded)[declined.deal_id] if quote.id > declined.id]
+    assert newer and all(quote.quote_date > declined.quote_date for quote in newer)
+    assert declined.sent_on < declined.decided_on <= seeded["today"]
+
+
+def test_every_deal_won_in_the_last_three_months_has_one_accepted_quote_at_its_value(seeded):
+    by_deal = quotes_by_deal(seeded)
+    won = recently_won(seeded)
+    assert len(won) == 15
+    for deal in won:
+        [accepted] = by_deal[deal.id]
+        assert accepted.status == "accepted"
+        assert (accepted.subtotal_cents + 50) // 100 == deal.value
+        assert accepted.quote_date <= accepted.sent_on < deal.close_date
+        assert accepted.decided_on == deal.close_date
+    assert sum(quote.status == "accepted" for quote in seeded["quotes"]) == 15
+
+
+def test_each_accepted_quote_was_accepted_by_whoever_won_its_deal_at_that_moment(seeded):
+    """M4: accepting is what moves a deal to Won, so the two can't disagree."""
+    won_moves = {change.deal_id: change for change in seeded["stage_changes"] if change.to_stage == "won"}
+    owners = {deal.id: deal.created_by for deal in seeded["deals"]}
+    for quote in seeded["quotes"]:
+        if quote.status == "accepted":
+            move = won_moves[quote.deal_id]
+            assert (quote.updated_by, quote.updated_at) == (move.created_by, move.changed_at)
+            assert move.changed_at.date() >= quote.decided_on - timedelta(days=1)
+            assert quote.created_by == owners[quote.deal_id]
+
+
+def test_some_organizations_have_quotes_on_more_than_one_deal(seeded):
+    organization_of = {deal.id: deal.organization_id for deal in seeded["deals"]}
+    deals_quoted: dict[int, set[int]] = {}
+    for quote in seeded["quotes"]:
+        deals_quoted.setdefault(organization_of[quote.deal_id], set()).add(quote.deal_id)
+    assert sum(len(quoted) > 1 for quoted in deals_quoted.values()) >= 5
+
+
+def test_quote_numbers_run_from_1_in_the_order_the_quotes_were_made(seeded):
+    in_order = sorted(seeded["quotes"], key=lambda quote: quote.id)
+    assert [quote.number for quote in in_order] == [f"QT-{number:04d}" for number in range(1, 41)]
+    assert all(before.quote_date <= after.quote_date for before, after in pairwise(in_order))
+
+
+def test_the_next_quote_carries_on_after_the_sample_ones(database):
+    with db.writing() as conn:
+        fill_all_but_the_invoices(conn, date(2027, 3, 1))
+        assert documents.take_number(conn, "quote") == "QT-0041"
+
+
+def test_quote_dates_make_sense_on_any_seeding_day(seeded):
+    today = seeded["today"]
+    for quote in seeded["quotes"]:
+        assert quote.quote_date <= today
+        assert quote.valid_until == quote.quote_date + THIRTY_DAYS
+        assert quote.created_at.date() >= quote.quote_date - timedelta(days=1)
+        if quote.status == "draft":
+            assert (quote.sent_on, quote.decided_on) == (None, None)
+        else:
+            assert quote.quote_date <= quote.sent_on <= today
+        if quote.status in ("accepted", "declined"):
+            assert quote.sent_on <= quote.decided_on <= today
+        else:
+            assert quote.decided_on is None
+
+
+def test_a_sent_quote_keeps_the_sample_company_the_tax_and_who_it_was_for(seeded):
+    """M8: as sending would have fixed them, and a draft has none of them."""
+    deals_by_id = {deal.id: deal for deal in seeded["deals"]}
+    organization_names = {row.id: row.name for row in seeded["organizations"]}
+    contact_names = {row.id: row.name for row in seeded["contacts"]}
+    company = company_samples.SAMPLE_COMPANY
+    for quote in seeded["quotes"]:
+        fixed = (
+            quote.company_name,
+            quote.company_address,
+            quote.company_email,
+            quote.company_phone,
+            quote.tax_label,
+            quote.tax_rate,
+            quote.prepared_for_organization,
+            quote.prepared_for_contact,
+        )
+        if quote.status == "draft":
+            assert fixed == (None,) * 8
+            continue
+        deal = deals_by_id[quote.deal_id]
+        assert fixed == (
+            company["company_name"],
+            company["address"],
+            company["email"],
+            company["phone"],
+            "Sales tax",
+            8875,
+            organization_names[deal.organization_id],
+            contact_names[deal.main_contact_id],
+        )
+
+
+def test_the_sample_data_is_filled_with_the_quotes_and_the_invoices_after_the_company(database, monkeypatch):
+    """Each keeps the company's name once it's sent or issued, so one filled before the company would have none."""
+    monkeypatch.setattr(db, "local_today", lambda: date(2027, 3, 1))
+    with db.writing() as conn:
+        cli.fill_sample(conn)
+        assert len(rows_of(conn, quotes)) == 40
+        assert {quote.company_name for quote in rows_of(conn, quotes)} == {None, "Plainsong Systems"}
+        assert len(rows_of(conn, invoices)) == 33
+        assert {invoice.company_name for invoice in rows_of(conn, invoices)} == {None, "Plainsong Systems"}
 
 
 # B12, as the spec lists it.
@@ -544,7 +922,8 @@ def test_sample_invoices_are_numbered_in_the_order_issued_with_no_gaps(billed):
     issued = sorted((invoice for invoice in billed.invoices if invoice.number), key=lambda invoice: invoice.number)
     assert [invoice.number for invoice in issued] == [f"INV-{number:04d}" for number in range(1, 31)]
     assert [invoice.issued_on for invoice in issued] == sorted(invoice.issued_on for invoice in issued)
-    assert [(counter.kind, counter.last_number) for counter in billed.counters] == [("invoice", 30)]
+    # The sample quotes took their own numbers first, and the invoices' count is apart from theirs (B15).
+    assert {counter.kind: counter.last_number for counter in billed.counters} == {"quote": 40, "invoice": 30}
     assert all(invoice.number is None and invoice.issued_on is None for invoice in billed.showing("draft"))
 
 

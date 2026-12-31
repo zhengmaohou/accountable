@@ -40,8 +40,12 @@ const NOTHING: Money = {
 async function show(money: Money | (() => { status?: number; body: unknown })) {
   const calls = mockApi({ "GET /invoices/money": money });
   const { Section } = moneySection;
-  renderApp(<Section />);
-  await screen.findByRole("heading", { level: 2, name: "Money" });
+  // The dashboard draws the section this part goes in, and its heading (H10).
+  renderApp(
+    <section aria-label={moneySection.name}>
+      <Section />
+    </section>,
+  );
   // The panels show once the figures arrive. A read that fails has none.
   if (typeof money !== "function") await screen.findByRole("region", { name: "Customers owe" });
   return calls;
@@ -56,11 +60,17 @@ afterEach(() => {
 });
 
 describe("the dashboard's Money section", () => {
-  it("is headed Money, with a panel that names what customers owe and one for payments received", async () => {
+  it("goes under Money, with a panel that names what customers owe and one for payments received", async () => {
     const calls = await show(MONEY);
     expect(moneySection.name).toBe("Money");
-    expect(await screen.findByRole("region", { name: "Customers owe" })).toBeTruthy();
-    expect(screen.getByRole("region", { name: "Payments received" })).toBeTruthy();
+    const money = within(screen.getByRole("region", { name: "Money" }));
+    expect(await money.findByRole("region", { name: "Customers owe" })).toBeTruthy();
+    expect(money.getByRole("region", { name: "Payments received" })).toBeTruthy();
+    // The heading over them is the dashboard's, so each panel's own is a level below it.
+    expect(money.getAllByRole("heading").map((heading) => [heading.tagName, heading.textContent])).toEqual([
+      ["H3", "Customers owe"],
+      ["H3", "Payments received"],
+    ]);
     expect(calls.map((call) => call.path)).toEqual(["/invoices/money"]); // Every figure in one reply.
   });
 
@@ -159,7 +169,7 @@ describe("the dashboard's Money section", () => {
     expect(received.getByTestId("paid-this-month").textContent).toBe("$0.00");
   });
 
-  it("says so if its figures can't be read, and keeps its heading", async () => {
+  it("says so if its figures can't be read", async () => {
     await show(() => ({ status: 500, body: { detail: "Something went wrong." } }));
     expect(await screen.findByRole("button", { name: "Try again" })).toBeTruthy();
     expect(screen.queryByRole("region", { name: "Customers owe" })).toBeNull();

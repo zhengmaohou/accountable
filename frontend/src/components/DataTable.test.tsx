@@ -492,6 +492,39 @@ describe("a second button in place of Delete", () => {
   });
 });
 
+describe("a button of the area's own before Edit", () => {
+  const marked: number[] = [];
+  const marking = (row: Row) => ({
+    name: `Mark ${row.name} done`,
+    icon: <span aria-hidden="true" />,
+    onClick: () => marked.push(row.id),
+  });
+
+  function buttonsOn(name: string) {
+    const row = screen.getByRole("link", { name }).closest("tr")!;
+    return [...row.querySelectorAll("button")].map((each) => each.getAttribute("aria-label"));
+  }
+
+  it("comes first on every row, under its own whole name", () => {
+    show(ROWS, "/", { rowExtra: marking });
+    expect(buttonsOn("Bravo")).toEqual(["Mark Bravo done", "Edit Bravo", "Delete Bravo"]);
+    expect(buttonsOn("alpha")).toEqual(["Mark alpha done", "Edit alpha", "Delete alpha"]);
+  });
+
+  it("does what the area gave it, and doesn't open the row", async () => {
+    marked.length = 0;
+    show(ROWS, "/", { rowExtra: marking });
+    await user().click(screen.getByRole("button", { name: "Mark Charlie done" }));
+    expect(marked).toEqual([3]);
+    expect(address()).toBe("");
+  });
+
+  it("leaves a table without one with Edit and Delete alone", () => {
+    show(ROWS);
+    expect(buttonsOn("Bravo")).toEqual(["Edit Bravo", "Delete Bravo"]);
+  });
+});
+
 describe("rows hidden until a box shows them", () => {
   it("stay out of the table, with their count beside the box", () => {
     showHiding(SOME_LOST);
@@ -581,36 +614,88 @@ describe("a row that leaves the table", () => {
   });
 });
 
-describe("a table whose rows have no buttons", () => {
-  it("has no Edit or Delete on its rows, and no heading for them", () => {
-    show(ROWS, "/", { onEdit: undefined, onDelete: undefined });
-    expect(document.querySelectorAll("thead th").length).toBe(COLUMNS.length);
-    for (const row of document.querySelectorAll("tbody tr")) {
-      expect(row.querySelectorAll("td").length).toBe(COLUMNS.length);
-      expect(row.querySelector("button")).toBeNull();
-    }
-    expect(document.querySelector("tbody tr a")?.getAttribute("href")).toBe("/things/2");
+describe("a table whose rows are only opened, as quotes and invoices are", () => {
+  function showPlain(rows: Row[] | undefined, address = "/", extra = {}) {
+    const onAdd = vi.fn();
+    render(
+      <MemoryRouter initialEntries={[address]}>
+        <DataTable
+          noun="thing"
+          rows={rows}
+          columns={COLUMNS}
+          defaultSort={{ id: "name", desc: false }}
+          rowId={(row) => row.id}
+          rowName={(row) => row.name}
+          rowHref={(row) => `/things/${row.id}`}
+          onAdd={onAdd}
+          {...extra}
+        />
+        <Address />
+      </MemoryRouter>,
+    );
+    return onAdd;
+  }
+
+  it("has no Edit or Delete on its rows, and no column for them", () => {
+    showPlain(ROWS);
+    expect(names()).toEqual(["alpha", "Bravo", "Charlie"]);
+    expect(document.querySelectorAll("tbody button")).toHaveLength(0);
+    expect(screen.getAllByRole("columnheader").map((heading) => heading.textContent)).toEqual([
+      "Name",
+      "City",
+      "Stage",
+      "Amount",
+    ]);
+    expect(document.querySelectorAll("tbody tr:first-child td")).toHaveLength(4);
+    expect(screen.getByRole("link", { name: "alpha" }).getAttribute("href")).toBe("/things/2");
   });
 
-  it("still has both on a table that gives them", () => {
+  it("says its own words when it's empty, on its own button", async () => {
+    const onAdd = showPlain([], "/", {
+      emptyMessage: "No things yet. Add the first one from an open deal.",
+      addLabel: "New thing",
+    });
+    expect(screen.getByText("No things yet. Add the first one from an open deal.")).toBeTruthy();
+    expect(screen.queryByText("No things yet. Add the first one.")).toBeNull();
+    await user().click(screen.getByRole("button", { name: "New thing" }));
+    expect(onAdd).toHaveBeenCalledTimes(1);
+  });
+
+  const EXPIRED = { message: "No expired things.", showAll: "Show all things" };
+
+  it("says a filter has none, with a button that shows them all", async () => {
+    showPlain([], "/?status=expired&sort=amount", { filtered: true, clearParams: ["status"], emptyFilter: EXPIRED });
+    expect(screen.getByText("No expired things.")).toBeTruthy();
+    expect(screen.queryByText("No things match.")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Clear search" })).toBeNull();
+    await user().click(screen.getByRole("button", { name: "Show all things" }));
+    expect(screen.getByTestId("address").textContent).toBe("?sort=amount");
+  });
+
+  it("says nothing matches when a search within the filter finds none, and clearing it clears the filter too", async () => {
+    showPlain(ROWS, "/?status=expired&q=zzz", { filtered: true, clearParams: ["status"], emptyFilter: EXPIRED });
+    expect(screen.getByText("No things match.")).toBeTruthy();
+    expect(screen.queryByText("No expired things.")).toBeNull();
+    await user().click(screen.getByRole("button", { name: "Clear search" }));
+    expect(screen.getByTestId("address").textContent).toBe("");
+  });
+
+  it("reads a filter with none as a search with none unless told what to say", () => {
+    showPlain([], "/?status=expired", { filtered: true, clearParams: ["status"] });
+    expect(screen.getByText("No things match.")).toBeTruthy();
+  });
+});
+
+describe("a table that gives its rows Edit and Delete", () => {
+  it("still has both on every row, under a heading of their own", () => {
     show(ROWS);
     expect(document.querySelectorAll("thead th").length).toBe(COLUMNS.length + 1);
     expect(document.querySelectorAll("tbody tr")[0].querySelectorAll("button").length).toBe(2);
   });
-});
 
-describe("the words when there are no rows yet", () => {
-  it("invite the first record by the table's noun", () => {
+  it("invites the first record by the table's noun when nothing says otherwise", () => {
     show([]);
     expect(screen.getByText("No things yet. Add the first one.")).toBeTruthy();
     expect(button("Add thing")).toBeTruthy();
-  });
-
-  it("can be the table's own, with its own button", async () => {
-    const empty = { message: "No invoices yet. Create the first one for a won deal.", addLabel: "New invoice" };
-    const { onAdd } = show([], "/", { empty });
-    expect(screen.getByText(empty.message)).toBeTruthy();
-    await user().click(button("New invoice"));
-    expect(onAdd).toHaveBeenCalledOnce();
   });
 });

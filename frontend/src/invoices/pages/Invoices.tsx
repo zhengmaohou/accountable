@@ -10,8 +10,6 @@ import type { AddressChange } from "../../lib/useAddress";
 import { useInvoices, type InvoiceRow, type InvoiceStatus } from "../queries";
 import { STATUSES, STATUS_NAMES, StatusChip } from "../StatusChip";
 
-const EMPTY = { message: "No invoices yet. Create the first one for a won deal.", addLabel: "New invoice" };
-
 const DAY_MS = 86_400_000;
 // Room for the digits a number ends in, under its issue date. A day's number is about 20,000, so both fit exactly.
 const DIGITS_ROOM = 1_000_000_000;
@@ -140,7 +138,8 @@ export function Invoices() {
         rowName={(row) => row.number ?? "Draft"}
         rowHref={(row) => `/invoices/${row.id}`}
         onAdd={startNew}
-        empty={EMPTY}
+        addLabel="New invoice"
+        emptyMessage="No invoices yet. Create the first one for a won deal."
         filters={filters}
         filtered={status !== null}
         clearParams={["status"]}

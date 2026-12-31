@@ -5,14 +5,17 @@ from pathlib import Path
 
 import pytest
 from accountable import db
+from accountable.bills.tables import bills
+from accountable.company.tables import company_settings
 from accountable.crm.tables import activities, contacts, deals
 from accountable.invoices import rules as invoice_rules
 from accountable.invoices.tables import invoice_lines, invoice_payments, invoices
 from accountable.products.tables import products
+from accountable.quotes.tables import quote_lines, quotes
 from conftest import NOW, TODAY, using_database
 from invoice_helpers import Picked, set_settings
 from limits_data import fill
-from sqlalchemy import event, func, select
+from sqlalchemy import event, func, select, update
 
 DASHBOARD_LIMIT_MS = 200
 LIST_LIMIT_MS = 400
@@ -51,15 +54,41 @@ def test_the_data_really_is_at_the_limits(full):
         assert conn.scalar(select(func.count()).select_from(deals)) == 500
         assert conn.scalar(select(func.count()).select_from(activities)) == 5000
         assert conn.scalar(select(func.count()).select_from(products)) == 500
+        assert conn.scalar(select(func.count()).select_from(bills)) == 2000
+        assert conn.scalar(select(func.count()).select_from(quotes)) == 1000
+        assert conn.scalar(select(func.count()).select_from(quote_lines)) == 5000
+        per_quote = (
+            select(func.count().label("lines")).select_from(quote_lines).group_by(quote_lines.c.quote_id).subquery()
+        )
+        assert conn.scalar(select(func.max(per_quote.c.lines))) == 100
         assert conn.scalar(select(func.count()).select_from(invoices)) == 500
         assert conn.scalar(select(func.count()).select_from(invoice_lines)) == 1500
         assert conn.scalar(select(func.count()).select_from(invoice_payments)) == 1000
         per_invoice = select(func.count()).select_from(invoice_lines).group_by(invoice_lines.c.invoice_id)
-        longest = per_invoice.order_by(func.count().desc()).limit(1)
-        assert conn.scalar(longest) == 100
+        most_lines = per_invoice.order_by(func.count().desc()).limit(1)
+        assert conn.scalar(most_lines) == 100
         statuses = dict(conn.execute(select(invoices.c.status, func.count()).group_by(invoices.c.status)).all())
         assert set(statuses) == {"draft", "issued", "paid", "void"}
         assert conn.scalar(select(func.count(invoices.c.number.distinct()))) == 500 - statuses["draft"]
+    # The 100-line quote is a draft on an open deal, the newest, so the stress tests can type in it.
+    newest = full.get("/api/quotes").json()[0]
+    longest = full.get(f"/api/quotes/{newest['id']}").json()
+    assert (newest["number"], longest["status"], longest["deal"]["open"], len(longest["lines"])) == (
+        "QT-1000",
+        "draft",
+        True,
+        100,
+    )
+    assert longest["company"]["name"]
+    assert {row["status"] for row in full.get("/api/quotes").json()} == {"draft", "sent", "accepted", "declined"}
+
+
+def test_the_bills_at_the_limits_fill_every_part_of_the_money_section(full):
+    reply = full.get("/api/bills/summary").json()
+    assert reply["owed"]["count"] == 500
+    assert reply["overdue"]["count"] > 100
+    assert len(reply["due"]) == reply["due_soon"]["count"] > 20
+    assert all(month["total_cents"] > 0 for month in reply["months"])
 
 
 def test_the_limits_data_adds_up_as_real_invoices_do(full):
@@ -80,20 +109,31 @@ def test_the_limits_data_adds_up_as_real_invoices_do(full):
     assert all(month["cents"] for month in money["months"])
 
 
-def test_the_money_section_is_quick(full):
-    elapsed = median_ms(full, "/api/invoices/money")
-    print(f"money: {elapsed:.1f}ms")
-    assert elapsed < DASHBOARD_LIMIT_MS
-
-
 def test_the_dashboard_is_quick(full):
     elapsed = median_ms(full, "/api/dashboard")
     print(f"dashboard: {elapsed:.1f}ms")
     assert elapsed < DASHBOARD_LIMIT_MS
 
 
+@pytest.mark.parametrize("path", ["/api/bills/summary", "/api/invoices/money"])
+def test_the_money_section_is_quick(full, path):
+    """Its two reads: what the business owes its suppliers, and what its customers owe it."""
+    elapsed = median_ms(full, path)
+    print(f"money section, {path}: {elapsed:.1f}ms")
+    assert elapsed < DASHBOARD_LIMIT_MS
+
+
 @pytest.mark.parametrize(
-    "path", ["/api/organizations", "/api/contacts", "/api/deals", "/api/products", "/api/invoices"]
+    "path",
+    [
+        "/api/organizations",
+        "/api/contacts",
+        "/api/deals",
+        "/api/products",
+        "/api/bills",
+        "/api/quotes",
+        "/api/invoices",
+    ],
 )
 def test_lists_are_quick(full, path):
     elapsed = median_ms(full, path)
@@ -123,6 +163,11 @@ QUERIES = {
     "/api/deals/{deal}/timeline": 1,
     "/api/products": 1,
     "/api/products/{product}": 1,
+    "/api/bills": 1,
+    "/api/bills?organization_id={organization}": 1,
+    "/api/bills/{bill}": 1,
+    # The unpaid bills, and the 12 months' bills (BL20).
+    "/api/bills/summary": 2,
     # Every kind at once (K8).
     "/api/search?q=a": 1,
     # The invoices, what's been paid on them, the drafts' lines and the settings' rate.
@@ -139,6 +184,21 @@ QUERIES = {
 }
 
 
+def statements_for(api, address: str) -> list[str]:
+    """What the database was asked while the app answered one read."""
+    statements: list[str] = []
+
+    def count(_conn, _cursor, statement, *_rest) -> None:
+        statements.append(statement)
+
+    event.listen(db.engine(), "before_cursor_execute", count)
+    try:
+        assert api.get(address).status_code == 200
+    finally:
+        event.remove(db.engine(), "before_cursor_execute", count)
+    return statements
+
+
 @pytest.mark.parametrize(("path", "most"), QUERIES.items())
 def test_a_screen_asks_the_database_only_a_few_times(api, make, path, most):
     organization = make.organization()
@@ -149,6 +209,8 @@ def test_a_screen_asks_the_database_only_a_few_times(api, make, path, most):
     make.activity(contact_id=contact)
     product = make.product()
     make.product("Archived", active=False)
+    bill = make.bill(organization)
+    make.bill(organization, "LS-2", paid_on=TODAY)
     api.post(f"/api/deals/{deal}/move", json={"stage": "qualified"})
     won = make.deal("Won", stage="won", close_date=TODAY, organization_id=organization, main_contact_id=contact)
     set_settings(company_name="Plainsong Systems")
@@ -171,16 +233,34 @@ def test_a_screen_asks_the_database_only_a_few_times(api, make, path, most):
             now=NOW,
         )
 
-    statements: list[str] = []
+    ids = {"organization": organization, "contact": contact, "deal": deal, "product": product, "bill": bill}
+    statements = statements_for(api, path.format(**ids, won=won, draft=draft, issued=issued))
+    assert len(statements) <= most, statements
 
-    def count(_conn, _cursor, statement, *_rest) -> None:
-        statements.append(statement)
 
-    event.listen(db.engine(), "before_cursor_execute", count)
-    try:
-        ids = {"organization": organization, "contact": contact, "deal": deal, "product": product}
-        address = path.format(**ids, won=won, draft=draft, issued=issued)
-        assert api.get(address).status_code == 200
-    finally:
-        event.remove(db.engine(), "before_cursor_execute", count)
+# A quote's page reads the quote with its deal, and what a draft follows, in one query, then
+# its lines. The PDF is drawn from the same two.
+QUOTE_QUERIES = {
+    "/api/quotes": 1,
+    "/api/quotes?deal_id={deal}": 1,
+    "/api/quotes?organization_id={organization}": 1,
+    "/api/quotes/new?deal_id={deal}": 1,
+    "/api/quotes/{quote}": 2,
+}
+
+
+@pytest.mark.parametrize(("path", "most"), QUOTE_QUERIES.items())
+@pytest.mark.parametrize("status", ["draft", "sent"])
+def test_a_quotes_screen_asks_the_database_only_a_few_times(api, make, path, most, status):
+    with db.writing() as conn:
+        conn.execute(update(company_settings).values(company_name="Plainsong Systems"))
+    organization = make.organization()
+    deal = make.deal(organization_id=organization)
+    line = {"product_id": make.product(), "quantity": 2, "unit_price_cents": 4950}
+    quote = api.post("/api/quotes", json={"deal_id": deal, "lines": [line]}).json()["id"]
+    if status == "sent":
+        sent = api.post(f"/api/quotes/{quote}/send", headers={"content-type": "application/json"})
+        assert sent.status_code == 200, sent.text
+
+    statements = statements_for(api, path.format(organization=organization, deal=deal, quote=quote))
     assert len(statements) <= most, statements

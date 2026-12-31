@@ -99,6 +99,25 @@ def test_a_close_date_given_in_the_request_is_kept(make, deal_row):
     assert deal_row(deal).close_date == date(2026, 10, 20)
 
 
+def test_a_value_given_with_the_stage_change_is_set(make, deal_row):
+    """As accepting a quote gives one (QT18)."""
+    deal = make.deal(stage="negotiation", value=10000)
+    move(deal, "won", value=23997)
+    assert (deal_row(deal).stage, deal_row(deal).value) == ("won", 23997)
+
+
+def test_a_value_of_nothing_is_still_a_value(make, deal_row):
+    deal = make.deal(stage="negotiation", value=10000)
+    move(deal, "won", value=0)
+    assert deal_row(deal).value == 0
+
+
+def test_a_stage_change_without_a_value_leaves_the_deals(make, deal_row):
+    deal = make.deal(stage="negotiation", value=10000)
+    move(deal, "won")
+    assert deal_row(deal).value == 10000
+
+
 def test_a_hand_set_probability_goes_when_the_stage_changes(make, deal_row):
     deal = make.deal(probability=33)
     assert deal_row(deal).probability == 33

@@ -255,6 +255,15 @@ test.describe("with a small known dataset", () => {
     await expect(page.getByText("No follow-ups due.")).toBeVisible();
     await expect(page.getByText("Nothing has happened yet.")).toBeVisible();
     await expect(section(page, "Open pipeline")).toContainText("0% of open pipeline");
+    // The Money section below has its own (BL24).
+    const money = section(page, "Money");
+    await expect(money.getByRole("link", { name: /^What we owe/ })).toHaveText("What we owe$0.00No unpaid bills");
+    await expect(money.getByRole("link", { name: /^Overdue/ })).toHaveText("Overdue$0.00None overdue");
+    await expect(money.getByRole("link", { name: /^Due in the next 30 days/ })).toHaveText(
+      "Due in the next 30 days$0.00None due",
+    );
+    await expect(money.getByText("No bills due in the next 30 days.")).toBeVisible();
+    await expect(money.getByText("Spending will show here once you've added a bill.")).toBeVisible();
     await expect(page.getByText("NaN")).toHaveCount(0);
     await expect(page.getByText("Infinity")).toHaveCount(0);
   });
@@ -296,22 +305,33 @@ test.describe("with the sample data", () => {
     await expect(funnel.locator(".recharts-tooltip-wrapper")).toContainText("reached New");
   });
 
-  test("the dashboard's own part fits 1440 by 900, and the page scrolls on to what other areas add", async ({
+  test("the dashboard's own part fills 1440 by 900, with the Money section starting at the window's foot", async ({
     page,
   }) => {
     await page.goto("/");
     await expect(page.getByTestId("revenue-this-month")).toBeVisible();
-    // The Money section comes straight after the dashboard's own part (H10), so where it starts is where that ends.
-    const added = page.getByRole("heading", { level: 2, name: "Money" }).locator("xpath=..");
-    await expect(added).toBeAttached();
-    const sizes = await page.evaluate(() => ({
-      windowHeight: window.innerHeight,
-      width: document.documentElement.scrollWidth,
-      windowWidth: window.innerWidth,
-    }));
-    const ownPartEnds = (await added.boundingBox())!.y;
-    expect(ownPartEnds).toBe(sizes.windowHeight);
+    // Both areas' parts of Money are drawn before it's measured: the bills' charts and the invoices' panels.
+    await expect(section(page, "Spending by category").getByRole("img")).toBeVisible();
+    await expect(section(page, "Payments received").getByRole("img")).toBeVisible();
+    const sizes = await page.evaluate(() => {
+      const box = (name: string) => document.querySelector(`section[aria-label="${name}"]`)!.getBoundingClientRect();
+      return {
+        windowHeight: window.innerHeight,
+        windowWidth: window.innerWidth,
+        width: document.documentElement.scrollWidth,
+        ownFoot: Math.max(box("Sales funnel").bottom, box("Recent activity").bottom),
+        moneyTop: box("Money").top,
+        moneyHeight: box("Money").height,
+        topBarFoot: document.querySelector("header")!.getBoundingClientRect().bottom,
+      };
+    });
+    expect([sizes.windowWidth, sizes.windowHeight]).toEqual([1440, 900]);
+    // What needs doing next is all in view when the page opens, and the page scrolls only to Money (H10).
+    expect(sizes.ownFoot).toBeLessThanOrEqual(sizes.windowHeight);
+    expect(Math.abs(sizes.moneyTop - sizes.windowHeight)).toBeLessThanOrEqual(1);
     expect(sizes.width).toBeLessThanOrEqual(sizes.windowWidth);
+    // And all of Money fits in the window once it's scrolled to.
+    expect(sizes.moneyHeight).toBeLessThanOrEqual(sizes.windowHeight - sizes.topBarFoot);
   });
 
   test("follow-ups and recent activity each scroll by themselves", async ({ page }) => {

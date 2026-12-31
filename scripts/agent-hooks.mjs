@@ -185,6 +185,7 @@ export function readOnlyGuardReply({ tool_name: toolName, tool_input: toolInput 
   return deny(READ_ONLY_REASON);
 }
 
+const PLAYWRIGHT_TOOL = "mcp__playwright__";
 const PLAYWRIGHT_FOLDER = ".playwright-mcp/";
 const PLAYWRIGHT_FOLDER_REASON =
   "Save files from the browser in .playwright-mcp/, which git ignores, with a path such as " +
@@ -194,6 +195,32 @@ const PLAYWRIGHT_FOLDER_REASON =
 /** True for a relative path inside .playwright-mcp/. */
 export function isInPlaywrightFolder(filename) {
   return path.posix.normalize(filename.replaceAll("\\", "/")).startsWith(PLAYWRIGHT_FOLDER);
+}
+
+/** The tools a subagent's file lists, from the tools line at its top. */
+export function toolsListedIn(definition) {
+  const [, tools = ""] = definition.match(/^tools:[ \t]*(.*)$/m) ?? [];
+  return tools
+    .split(",")
+    .map((tool) => tool.trim())
+    .filter(Boolean);
+}
+
+function unlistedToolReason(tool) {
+  return (
+    `ui-check only looks, so it uses the browser tools its file lists, and ${tool} isn't one: it can type, press and save. ` +
+    "Do the step with browser_click or browser_hover, read the page with browser_snapshot or browser_evaluate, " +
+    "and take a picture with browser_take_screenshot."
+  );
+}
+
+/**
+ * ui-check's PreToolUse hook: null lets a browser tool go ahead if ui-check's file lists it.
+ * Claude Code offers a subagent every tool of a server its file names, listed or not.
+ */
+export function uiCheckToolReply({ tool_name: toolName = "" }, listed) {
+  if (!toolName.startsWith(PLAYWRIGHT_TOOL) || listed.includes(toolName)) return null;
+  return deny(unlistedToolReason(toolName.slice(PLAYWRIGHT_TOOL.length)));
 }
 
 /** ui-check's PreToolUse hook: null lets a Playwright tool go ahead, unless it would save a file elsewhere. */
@@ -232,8 +259,12 @@ function checkFailedReason(output) {
  * returns { passed, output }. The hook blocks once at most, so it can't loop: when the
  * agent is already carrying on because of it, it lets the agent stop without checking.
  */
-export function stopHookReply({ stop_hook_active: carryingOnBecauseOfThisHook }, runCheck) {
-  if (carryingOnBecauseOfThisHook) return null;
+export function stopHookReply(
+  { stop_hook_active: carryingOnBecauseOfThisHook },
+  runCheck,
+  alreadyPassed = () => false,
+) {
+  if (carryingOnBecauseOfThisHook || alreadyPassed()) return null;
   const { passed, output } = runCheck();
   return passed ? null : { decision: "block", reason: checkFailedReason(output) };
 }
