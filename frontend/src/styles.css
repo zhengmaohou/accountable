@@ -25,6 +25,10 @@
   --color-grid: #e4ecee;
   --color-bar-soft: #839da5;
   --color-archived: #cdd8db;
+  /* Money that's expected, on the cash flow chart: halfway between the full color and the panel. */
+  --color-sea-green-soft: #83ebd0;
+  --color-marigold-soft: #ffe0a2;
+  --color-cerulean-soft: #88c5d9;
   /* The quote document, which shows the paper the customer gets, so these have one value
      for both modes. backend/accountable/quotes/pdf.py draws the PDF in the same ones. */
   --color-paper: #ffffff;
@@ -90,6 +94,9 @@
   --color-grid: #1e4350;
   --color-bar-soft: #6c858e;
   --color-archived: #3b5862;
+  --color-sea-green-soft: #098470;
+  --color-marigold-soft: #857a43;
+  --color-cerulean-soft: #0e5e79;
   --color-veil: rgb(0 0 0 / 50%);
 
   --shadow-dialog: 0 12px 40px rgb(0 0 0 / 50%);

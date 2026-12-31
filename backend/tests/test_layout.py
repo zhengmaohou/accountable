@@ -8,8 +8,10 @@ import pytest
 from accountable.main import AREAS as APP_AREAS
 
 PACKAGE = Path(__file__).resolve().parents[1] / "accountable"
-# Each business area's folder, found by its tables, so a later area is held to the rules too.
-AREAS = sorted(path.parent.name for path in PACKAGE.glob("*/tables.py"))
+# Each business area's folder, found by its routes, so a later area is held to the rules too, one with no tables included.
+AREAS = sorted(
+    {path.relative_to(PACKAGE).parts[0] for path in [*PACKAGE.glob("*/router.py"), *PACKAGE.glob("*/routers")]}
+)
 # Where the app is put together. Everything else, every area's folder included, gets
 # what it needs from the top level.
 MAY_NAME_AN_AREA = {"main.py", "cli.py", "migrations/env.py"}
@@ -21,6 +23,8 @@ FIRST_AREAS = {"company", "crm", "products"}
 # foreign keys and reads, and the CRM's rules, so a deal changes stage the one way however
 # it's asked for. Later areas never import each other, and the first ones never import them.
 BUILT_ON = {"crm": {"tables", "rules"}, "products": {"tables"}}
+# The one exception: the cash flow is worked out from what bills and invoices record, so it reads their tables too.
+ALSO_READS = {"cash_flow": {("bills", "tables"), ("invoices", "tables")}}
 
 
 def sources() -> list[Path]:
@@ -68,8 +72,11 @@ def _from_import(parts: list[str], names: list[str]) -> set[tuple[str, str]]:
     return {(area, module)} if module else {(area, name) for name in names}
 
 
-def later_area_may_import(area: str, module: str) -> bool:
-    return area in OTHERS_MAY_IMPORT or module in BUILT_ON.get(area, set())
+def later_area_may_import(own: str, area: str, module: str) -> bool:
+    """Whether the later area called own may import this module of another area."""
+    return (
+        area in OTHERS_MAY_IMPORT or module in BUILT_ON.get(area, set()) or (area, module) in ALSO_READS.get(own, set())
+    )
 
 
 @pytest.mark.parametrize(
@@ -89,20 +96,26 @@ def test_every_way_of_importing_an_area_is_seen(source, found):
 
 
 @pytest.mark.parametrize(
-    ("area", "module", "allowed"),
+    ("own", "area", "module", "allowed"),
     [
-        ("crm", "tables", True),
-        ("crm", "rules", True),
-        ("products", "tables", True),
-        ("company", "documents", True),
-        ("crm", "routers", False),
-        ("crm", "", False),
-        ("products", "router", False),
-        ("invoices", "tables", False),
+        ("quotes", "crm", "tables", True),
+        ("quotes", "crm", "rules", True),
+        ("quotes", "products", "tables", True),
+        ("quotes", "company", "documents", True),
+        ("quotes", "crm", "routers", False),
+        ("quotes", "crm", "", False),
+        ("quotes", "products", "router", False),
+        ("quotes", "invoices", "tables", False),
+        ("cash_flow", "invoices", "tables", True),
+        ("cash_flow", "bills", "tables", True),
+        ("cash_flow", "invoices", "rules", False),
+        ("cash_flow", "bills", "router", False),
+        ("cash_flow", "quotes", "tables", False),
+        ("bills", "cash_flow", "forecast", False),
     ],
 )
-def test_a_later_area_may_import_only_what_it_builds_on(area, module, allowed):
-    assert later_area_may_import(area, module) is allowed
+def test_a_later_area_may_import_only_what_it_builds_on(own, area, module, allowed):
+    assert later_area_may_import(own, area, module) is allowed
 
 
 def test_the_first_areas_import_no_other_area_but_company():
@@ -123,8 +136,23 @@ def test_a_later_area_imports_only_the_first_areas_tables_and_the_crms_rules():
         if own is not None and own not in FIRST_AREAS:
             checked.add(own)
             for area, module in imported_areas(path.read_text()):
-                assert area == own or later_area_may_import(area, module), (path, area, module)
-    assert "bills" in checked  # The check is looking in the right place.
+                assert area == own or later_area_may_import(own, area, module), (path, area, module)
+    assert {"bills", "cash_flow"} <= checked  # The check is looking in the right place.
+
+
+def test_no_area_imports_the_cash_flow():
+    """It reads other areas, so imports still go one way only if none of them reads it."""
+    for path in sources():
+        if area_of(path) not in (None, "cash_flow"):
+            assert not names(path, "cash_flow"), path
+
+
+def test_the_cash_flow_only_reads():
+    """Its one exception is for reads alone, so nothing in its folder asks for a write."""
+    own = [path for path in sources() if area_of(path) == "cash_flow"]
+    for path in own:
+        assert not re.search(r"\b(insert|update|delete|writing)\b\(", path.read_text()), path
+    assert any("db.reading()" in path.read_text() for path in own)  # The check is looking in the right place.
 
 
 def test_bills_imports_only_the_crms_tables_of_another_areas():

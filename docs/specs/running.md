@@ -33,7 +33,7 @@ Part of the [spec](../spec.md), which has the summary, the terms, the quality ru
 | | | At least 2 wins dated this month, even on the 1st |
 | Activities | 300 | All three types, at least 6 overdue follow-ups and at least 10 upcoming |
 | Products | 12 | Licenses, support plans, training days and services at prices that fit the sample deals, at least 3 of them with cents, such as $49.50, and 2 archived |
-| Bills | 70 | From the 5 suppliers and from one of the customers, an accounting firm, so one organization is both. Every category, and bill numbers in each supplier's own style |
+| Bills | 72 | From the 5 suppliers and from one of the customers, an accounting firm, so one organization is both. Every category, and bill numbers in each supplier's own style |
 | | | Dated across the past 12 months: at least 3 suppliers bill every month, every one of the 12 months has bills in at least 3 categories, and at least 2 bills are dated this month, even on the 1st |
 | | | At least 4 large ones, each several times its supplier's usual bill |
 | | | At least three quarters paid, each on a date from its bill date to today. At least 8 unpaid: at least 3 of them overdue, by different numbers of days, and at least 5 due in the next 30 days, on at least 4 different days. At least one falls due in each of the three forecast months ([CF18](cash-flow.md#sample-data)) |

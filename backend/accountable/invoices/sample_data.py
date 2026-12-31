@@ -39,6 +39,8 @@ REPLACED_AFTER_DAYS = 9
 """How long after a void invoice its replacement is issued, as a correction would be."""
 MOST_OF_A_LINE = 40
 """No line bills for more of a thing than this."""
+DAYS_LATE = {"Brightwater Solar": 45, "Ironwood Joinery": 24, "Juniper Health": 12}
+"""The customers who pay after the due date, by how long. Everyone else pays before it."""
 
 
 @dataclass(frozen=True)
@@ -158,15 +160,23 @@ def _give_roles(invoices: list[_Invoice], today: date) -> _Invoice:
     return replacement
 
 
+def _paid_off_on(invoice: _Invoice, today: date) -> date:
+    """When the last of a paid invoice came in, which can't be later than today."""
+    days_late = DAYS_LATE.get(invoice.deal.organization)
+    if days_late is None:
+        return min(invoice.issued_on + timedelta(days=9 + invoice.number % 12), today)
+    return min(invoice.due_on + timedelta(days=days_late), today)
+
+
 def _plan_payments(invoices: list[_Invoice], today: date) -> None:
     """Decides each invoice's payments: every method, some invoices paid in two payments, an overdue one
-    part paid, and a payment in each of the last 12 months (IN36)."""
+    part paid, three customers who pay late, and a payment in each of the last 12 months (IN36)."""
     for invoice in invoices:
         if invoice.role == "paid":
             if invoice.number % 4 == 0:
                 # A deposit the day the deal closed, ahead of the invoice, and the rest once it's issued.
                 invoice.payments.append((invoice.deal.close_date, 40))
-            invoice.payments.append((min(invoice.issued_on + timedelta(days=9 + invoice.number % 12), today), 100))
+            invoice.payments.append((_paid_off_on(invoice, today), 100))
         if invoice.role == "part_paid":
             invoice.payments.append((invoice.issued_on, 45))
     overdue = [invoice for invoice in invoices if invoice.role == "overdue"]

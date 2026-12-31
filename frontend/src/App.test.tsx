@@ -20,8 +20,27 @@ const SETTINGS = {
   design: "classic",
   accent_color: "#073B4C",
   logo: null,
+  opening_balance_cents: null,
+  opening_balance_on: null,
   updated_at: "2026-10-31T12:00:00Z",
   updated_by: null,
+};
+/** The cash flow of a business with nothing recorded. */
+const NO_CASH_FLOW = {
+  today: "2026-10-31",
+  balance_cents: null,
+  months: Array.from({ length: 15 }, (_month, index) => ({
+    key: `${index < 12 ? 2025 : 2026}-${String((index % 12) + 1).padStart(2, "0")}`,
+    label: "Oct",
+    in_cents: 0,
+    out_cents: 0,
+    expected_in_cents: 0,
+    expected_out_cents: 0,
+    likely_cents: 0,
+    balance_cents: null,
+    likely_balance_cents: null,
+    expected: null,
+  })),
 };
 /** Spending in each of the last 12 months, for tests that only need the Money section to draw. */
 const SPENDING = Array.from({ length: 12 }, (_month, index) => ({
@@ -304,7 +323,7 @@ describe("the app, signed in", () => {
     expect(topBar().getByRole("link", { current: "page" }).textContent).toBe("Bills");
   });
 
-  it("adds the Money section below the dashboard's own, where one area's part shows though the dashboard and the other area's can't be read", async () => {
+  it("adds the Money section below the dashboard's own, where one area's part shows though the dashboard and the other areas' can't be read", async () => {
     const none = { total_cents: 0, count: 0 };
     const summary = {
       today: "2026-10-31",
@@ -321,8 +340,9 @@ describe("the app, signed in", () => {
     const money = within(await screen.findByRole("region", { name: "Money" }));
     expect(await money.findByText("$49.50")).toBeTruthy();
     expect(money.getByRole("link", { name: "$49.50" }).getAttribute("href")).toBe("/bills?status=unpaid");
-    // The invoices' figures have no route here, so their part says so in its own place.
-    expect((await money.findByRole("alert")).textContent).toContain("Couldn't load this.");
+    // The invoices' figures and the cash flow's have no route here, so each part says so in its own place.
+    await waitFor(() => expect(money.getAllByRole("alert")).toHaveLength(2));
+    for (const alert of money.getAllByRole("alert")) expect(alert.textContent).toContain("Couldn't load this.");
     expect(money.queryByRole("region", { name: "Customers owe us" })).toBeNull();
     expect((await heading()).textContent).toBe("Dashboard");
   });
@@ -436,7 +456,7 @@ describe("the app, signed in", () => {
     expect(topBar().getByRole("link", { current: "page" }).textContent).toBe("Invoices");
   });
 
-  it("puts the invoices' part of Money and the bills' side by side under its one heading, what customers owe first", async () => {
+  it("puts the cash flow first under Money's one heading, then the invoices' part and the bills' side by side", async () => {
     const none = { total_cents: 0, count: 0 };
     const months = Array.from({ length: 12 }, (_month, index) => ({
       key: `2026-${String(index + 1).padStart(2, "0")}`,
@@ -455,6 +475,7 @@ describe("the app, signed in", () => {
         months: SPENDING,
       },
       "GET /invoices/money": { owed_cents: 0, overdue_cents: 0, overdue_count: 0, late: [], months },
+      "GET /cash-flow": NO_CASH_FLOW,
     });
     visit("/");
     render(<App />);
@@ -462,8 +483,10 @@ describe("the app, signed in", () => {
     const money = within(await screen.findByRole("region", { name: "Money" }));
     await money.findByRole("region", { name: "Spending by category" });
     await money.findByRole("region", { name: "Payments received" });
+    await money.findByRole("region", { name: "Cash flow" });
     expect(screen.getAllByRole("heading", { level: 2, name: "Money" })).toHaveLength(1);
     expect(money.getAllByRole("region").map((region) => region.getAttribute("aria-label"))).toEqual([
+      "Cash flow",
       "Customers owe us",
       "Payments received",
       "We owe suppliers",

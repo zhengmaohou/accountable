@@ -13,6 +13,7 @@ import { FormProvider, useForm, useFormContext, useWatch } from "react-hook-form
 
 import { Field, messageId } from "../components/Field";
 import { LoadFailed } from "../components/LoadFailed";
+import { MoneyInput } from "../components/MoneyInput";
 import { PageHeader } from "../components/PageHeader";
 import { SidePanel, WhoAndWhen } from "../components/RecordLayout";
 import { useNotify } from "../lib/notify";
@@ -35,6 +36,7 @@ import {
 
 const PREFIX_HINT = "Up to 10 letters, digits and hyphens.";
 const LOGO_HINT = "PNG or JPEG, up to 1 MB.";
+const CASH_HINT_ID = "settings-cash-hint";
 
 /**
  * The sample invoice drawn beside the Documents panel's choices, in the look as chosen, before anything
@@ -122,20 +124,23 @@ function SettingsForm({ settings, preview }: { settings: CompanySettings; previe
     <FormProvider {...form}>
       <form noValidate onSubmit={onSubmit} className="px-5 pb-3">
         <div className="grid grid-cols-2 items-start gap-3">
-          <SidePanel title="Company">
-            <div className="flex flex-col gap-2.5">
-              {settings.company_name === null && (
-                <p className="flex items-center gap-2">
-                  <Info size={16} aria-hidden="true" className="flex-none text-cerulean" />
-                  No company name yet. Enter one below.
-                </p>
-              )}
-              <Box field="company_name" label="Company name" />
-              <AddressBox />
-              <Box field="email" label="Email" />
-              <Box field="phone" label="Phone" />
-            </div>
-          </SidePanel>
+          <div className="flex min-w-0 flex-col gap-3">
+            <SidePanel title="Company">
+              <div className="flex flex-col gap-2.5">
+                {settings.company_name === null && (
+                  <p className="flex items-center gap-2">
+                    <Info size={16} aria-hidden="true" className="flex-none text-cerulean" />
+                    No company name yet. Enter one below.
+                  </p>
+                )}
+                <Box field="company_name" label="Company name" />
+                <AddressBox />
+                <Box field="email" label="Email" />
+                <Box field="phone" label="Phone" />
+              </div>
+            </SidePanel>
+            <CashPanel />
+          </div>
           <div className="flex min-w-0 flex-col gap-3">
             <SidePanel title="Tax">
               <div className="flex flex-col gap-2.5">
@@ -226,6 +231,46 @@ function AddressBox() {
         {...register("address")}
       />
     </Field>
+  );
+}
+
+/** The cash the balance line starts from: an amount and its date, which go together or not at all (B22). */
+function CashPanel() {
+  const {
+    register,
+    formState: { errors },
+  } = useFormContext<SettingsValues>();
+
+  /** What either box needs. The hint is about the two together, so it stays while one has a message. */
+  function box(field: "opening_balance_cents" | "opening_balance_on") {
+    const id = boxId(field);
+    const wrong = errors[field] !== undefined;
+    return {
+      id,
+      "aria-invalid": wrong,
+      "aria-describedby": wrong ? `${messageId(id)} ${CASH_HINT_ID}` : CASH_HINT_ID,
+      ...register(field),
+    };
+  }
+
+  return (
+    <SidePanel title="Cash">
+      <div className="grid grid-cols-2 items-start gap-3">
+        <Field
+          label="Opening balance"
+          htmlFor={boxId("opening_balance_cents")}
+          error={errors.opening_balance_cents?.message}
+        >
+          <MoneyInput {...box("opening_balance_cents")} />
+        </Field>
+        <Field label="Balance date" htmlFor={boxId("opening_balance_on")} error={errors.opening_balance_on?.message}>
+          <input type="date" className="input num" {...box("opening_balance_on")} />
+        </Field>
+      </div>
+      <p id={CASH_HINT_ID} className="mt-1 text-[13px] leading-[18px] text-muted">
+        The cash in your bank at the start of that day.
+      </p>
+    </SidePanel>
   );
 }
 

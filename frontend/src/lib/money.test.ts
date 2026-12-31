@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { MAX_CENTS, money, parsePrice, price, priceText, shortMoney } from "./money";
+import { MAX_CENTS, money, parsePrice, parseSignedPrice, price, priceText, shortMoney } from "./money";
 
 describe("money", () => {
   it("shows whole dollars with the currency and separators", () => {
@@ -86,5 +86,50 @@ describe("parsePrice", () => {
   it("gives back the same cents from what priceText shows", () => {
     const samples = [...Array.from({ length: 10_001 }, (_, cents) => cents), 114999, 900_719_925, MAX_CENTS];
     for (const cents of samples) expect(parsePrice(priceText(cents))).toBe(cents);
+  });
+});
+
+describe("money below zero", () => {
+  it.each([
+    [-125000, "-$1,250.00", "-1250.00"],
+    [-5, "-$0.05", "-0.05"],
+    [-100, "-$1.00", "-1.00"],
+  ])("puts the minus first: %i cents is %s, and %s for editing", (cents, shown, typed) => {
+    expect(price(cents)).toBe(shown);
+    expect(priceText(cents)).toBe(typed);
+  });
+
+  it.each([
+    [-20000, "-$20k"],
+    [-1500000, "-$1.5M"],
+    [-250, "-$250"],
+  ])("puts the minus first on an axis: %i is %s", (dollars, shown) => {
+    expect(shortMoney(dollars)).toBe(shown);
+  });
+});
+
+describe("parseSignedPrice", () => {
+  it.each([
+    ["-1250", -125000],
+    ["-$1,250.00", -125000],
+    ["$-1,250.00", -125000],
+    [" -0.05 ", -5],
+    ["$1,250.00", 125000],
+    ["0", 0],
+  ])("reads %j as %i cents, with the minus before or after the $", (typed, cents) => {
+    expect(parseSignedPrice(typed)).toBe(cents);
+  });
+
+  it("reads a typed -0 as plain zero", () => {
+    expect(Object.is(parseSignedPrice("-0"), 0)).toBe(true);
+  });
+
+  it.each(["--5", "-", "-$-5", "5-", "", "lots", "49.505"])("can't read %j", (typed) => {
+    expect(parseSignedPrice(typed)).toBeNull();
+  });
+
+  it("leaves parsePrice refusing a minus, so no other box takes one", () => {
+    expect(parsePrice("-5")).toBeNull();
+    expect(parsePrice("$-5")).toBeNull();
   });
 });

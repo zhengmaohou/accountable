@@ -3,6 +3,8 @@ import { useCallback } from "react";
 import { z } from "zod";
 
 import { api, picture } from "../lib/api";
+import { todayIso } from "../lib/dates";
+import { parseSignedPrice, priceText } from "../lib/money";
 import { KEPT_UNTIL_IT_CHANGES, useWrite, type Person } from "../lib/records";
 import { EMAIL_MESSAGE, isEmail } from "../lib/validate";
 
@@ -22,6 +24,9 @@ export type CompanySettings = {
   accent_color: string;
   /** Which logo is saved, never its bytes, or null with no logo (B20). */
   logo: LogoInfo | null;
+  /** The cash at the start of its date, in whole cents. Both are null, or neither is (B22). */
+  opening_balance_cents: number | null;
+  opening_balance_on: string | null;
   updated_at: string;
   /** Nobody, until someone saves them (B9, B13). */
   updated_by: Person | null;
@@ -97,6 +102,11 @@ export const ACCENT_COLOR_MESSAGE = "Enter a color such as #3B4CCA";
 export const TOO_LIGHT_MESSAGE = "Choose a darker color. This one would be hard to read on white";
 export const NOT_A_PICTURE_MESSAGE = "Choose a PNG or JPEG image";
 export const LOGO_TOO_BIG_MESSAGE = "Keep the logo to 1 MB or less";
+export const OPENING_BALANCE_MESSAGE = "Enter an amount in dollars and cents, such as 49.50";
+export const OPENING_BALANCE_LIMIT_MESSAGE = "Keep the opening balance between -$1 billion and $1 billion";
+export const OPENING_BALANCE_BLANK_MESSAGE = "Enter the opening balance";
+export const OPENING_BALANCE_DATE_BLANK_MESSAGE = "Enter the date of the opening balance";
+export const OPENING_BALANCE_DATE_IN_FUTURE_MESSAGE = "The balance date can't be in the future";
 
 // Digits with an optional point, and at least one digit: 8.875, 8, .5 or 5.
 const RATE_DIGITS = /^(?=\.?\d)(\d*)(?:\.(\d*))?$/;
@@ -108,6 +118,8 @@ const ACCENT_COLOR = /^#[0-9A-Fa-f]{6}$/;
 // The usual minimum for small text. The designs set text in the accent color on white, and white text on it.
 const MIN_CONTRAST = 4.5;
 const MAX_LOGO_BYTES = 1_048_576;
+// $1 billion either side of zero, in whole cents (B4).
+const MAX_OPENING_BALANCE_CENTS = 100_000_000_000;
 const LOGO_TYPES = ["image/png", "image/jpeg"];
 
 /**
@@ -174,6 +186,20 @@ export function logoFileProblem(file: File): string | undefined {
   return file.size > MAX_LOGO_BYTES ? LOGO_TOO_BIG_MESSAGE : undefined;
 }
 
+/** What's wrong with a typed opening balance, if anything. With no date it can be blank (B22). */
+function openingBalanceProblem(text: string, on: string): string | undefined {
+  if (text.trim() === "") return on === "" ? undefined : OPENING_BALANCE_BLANK_MESSAGE;
+  const cents = parseSignedPrice(text);
+  if (cents === null) return OPENING_BALANCE_MESSAGE;
+  return Math.abs(cents) > MAX_OPENING_BALANCE_CENTS ? OPENING_BALANCE_LIMIT_MESSAGE : undefined;
+}
+
+/** What's wrong with the opening balance's date, if anything. With no balance it can be blank (B22). */
+function openingBalanceDateProblem(on: string, balance: string, today: string): string | undefined {
+  if (on === "") return balance.trim() === "" ? undefined : OPENING_BALANCE_DATE_BLANK_MESSAGE;
+  return on > today ? OPENING_BALANCE_DATE_IN_FUTURE_MESSAGE : undefined;
+}
+
 /** A file chosen as the logo and not yet saved: its name, and its bytes as an address a page can show. */
 export type ChosenLogo = { name: string; address: string };
 /** What the form will do about the logo: leave the saved one, take it away, or save a chosen file (B20). */
@@ -193,12 +219,14 @@ export type SettingsValues = {
   design: Design;
   accent_color: string;
   logo: LogoChoice;
+  opening_balance_cents: string;
+  opening_balance_on: string;
 };
 
 type Problems = Partial<Record<keyof SettingsValues, string>>;
 
-/** Every field's message at once, the clash included, as the backend would give them (B4 to B6). */
-export function settingsProblems(values: SettingsValues): Problems {
+/** Every field's message at once, the clash included, as the backend would give them (B4 to B6, B22). */
+export function settingsProblems(values: SettingsValues, today: string = todayIso()): Problems {
   const email = values.email.trim();
   const problems: Problems = {
     company_name: values.company_name.trim() === "" ? COMPANY_NAME_MESSAGE : undefined,
@@ -208,6 +236,8 @@ export function settingsProblems(values: SettingsValues): Problems {
     quote_prefix: prefixProblem(values.quote_prefix, QUOTE_PREFIX_BLANK_MESSAGE),
     invoice_prefix: prefixProblem(values.invoice_prefix, INVOICE_PREFIX_BLANK_MESSAGE),
     accent_color: accentColorProblem(values.accent_color),
+    opening_balance_cents: openingBalanceProblem(values.opening_balance_cents, values.opening_balance_on),
+    opening_balance_on: openingBalanceDateProblem(values.opening_balance_on, values.opening_balance_cents, today),
   };
   const bothFine = !problems.quote_prefix && !problems.invoice_prefix;
   if (bothFine && prefixesClash(values.quote_prefix, values.invoice_prefix)) problems.invoice_prefix = CLASH_MESSAGE;
@@ -228,6 +258,8 @@ export const settingsSchema = z
     design: z.enum(["classic", "modern", "minimal"]),
     accent_color: z.string(),
     logo: z.custom<LogoChoice>(),
+    opening_balance_cents: z.string(),
+    opening_balance_on: z.string(),
   })
   .superRefine((values, context) => {
     for (const [field, message] of Object.entries(settingsProblems(values))) {
@@ -249,6 +281,8 @@ export function toForm(settings: CompanySettings): SettingsValues {
     design: settings.design,
     accent_color: settings.accent_color,
     logo: "keep",
+    opening_balance_cents: settings.opening_balance_cents === null ? "" : priceText(settings.opening_balance_cents),
+    opening_balance_on: settings.opening_balance_on ?? "",
   };
 }
 
@@ -278,5 +312,7 @@ export function toRequest(values: SettingsValues): SettingsRequest {
     design: values.design,
     accent_color: values.accent_color.trim().toUpperCase(),
     ...logoToSend(values.logo),
+    opening_balance_cents: parseSignedPrice(values.opening_balance_cents),
+    opening_balance_on: blankToNull(values.opening_balance_on),
   };
 }

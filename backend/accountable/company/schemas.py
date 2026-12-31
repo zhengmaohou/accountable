@@ -1,7 +1,8 @@
 """The company settings' request and reply models, their checks, the accent color's contrast
-against white (B19), and the messages for their fields (B4 to B7, B18 to B20)."""
+against white (B19), and the messages for their fields (B4 to B7, B18 to B20, B22)."""
 
 import re
+from datetime import date
 from decimal import Decimal
 from typing import Annotated, Any, Literal
 
@@ -31,6 +32,11 @@ CLASH_MESSAGE = "Clashes with the quote prefix. Neither can start with the other
 DESIGN_MESSAGE = "Choose a design"
 ACCENT_COLOR_MESSAGE = "Enter a color such as #3B4CCA"
 TOO_LIGHT_MESSAGE = "Choose a darker color. This one would be hard to read on white"
+BALANCE_MESSAGE = "Enter an amount in dollars and cents, such as 49.50"
+BALANCE_LIMIT_MESSAGE = "Keep the opening balance between -$1 billion and $1 billion"
+BALANCE_BLANK_MESSAGE = "Enter the opening balance"
+BALANCE_DATE_BLANK_MESSAGE = "Enter the date of the opening balance"
+BALANCE_DATE_IN_FUTURE_MESSAGE = "The balance date can't be in the future"
 
 # For a value of the wrong kind, such as a prefix sent as null or the payment terms as text.
 FIELD_MESSAGES = {
@@ -42,6 +48,8 @@ FIELD_MESSAGES = {
     "design": DESIGN_MESSAGE,
     "accent_color": ACCENT_COLOR_MESSAGE,
     "logo": logo.NOT_A_PICTURE,
+    "opening_balance_cents": BALANCE_MESSAGE,
+    "opening_balance_on": BALANCE_DATE_BLANK_MESSAGE,
 }
 
 MAX_RATE = 100
@@ -55,6 +63,8 @@ PREFIX = re.compile(r"[A-Za-z0-9-]{1,10}")
 ACCENT_COLOR = re.compile(r"#[0-9A-Fa-f]{6}")
 # The usual minimum for small text. The designs set text in the accent color on white, and white text on it.
 MIN_CONTRAST = 4.5
+# $1 billion either side of zero, in whole cents (B4).
+MAX_OPENING_BALANCE_CENTS = 1_000_000_000 * 100
 
 
 def _company_name(value: str) -> str:
@@ -162,6 +172,24 @@ def _accent_color(value: str) -> str:
     return value.upper()
 
 
+def _opening_balance(cents: int) -> int:
+    if abs(cents) > MAX_OPENING_BALANCE_CENTS:
+        raise ValueError(BALANCE_LIMIT_MESSAGE)
+    return cents
+
+
+def opening_balance_problems(cents: int | None, day: date | None, today: date) -> dict[str, str]:
+    """What's wrong with the opening balance and its date as a pair, by field: they go together, or not at all (B22)."""
+    problems = {}
+    if cents is None and day is not None:
+        problems["opening_balance_cents"] = BALANCE_BLANK_MESSAGE
+    if day is None and cents is not None:
+        problems["opening_balance_on"] = BALANCE_DATE_BLANK_MESSAGE
+    if day is not None and day > today:
+        problems["opening_balance_on"] = BALANCE_DATE_IN_FUTURE_MESSAGE
+    return problems
+
+
 CompanyName = Annotated[str, AfterValidator(_company_name)]
 TaxRate = Annotated[
     int,
@@ -172,6 +200,8 @@ PaymentTerms = Annotated[StrictInt, Field(ge=0, le=365)]
 QuotePrefix = Annotated[str, AfterValidator(_prefix(QUOTE_PREFIX_BLANK_MESSAGE))]
 InvoicePrefix = Annotated[str, AfterValidator(_prefix(INVOICE_PREFIX_BLANK_MESSAGE))]
 Design = Literal["classic", "modern", "minimal"]
+# Strict, so a fraction of a cent is refused rather than rounded, as a price's is (G3).
+OpeningBalance = Annotated[StrictInt, AfterValidator(_opening_balance)]
 
 
 def _uploaded_logo(value: Any) -> logo.Logo:
@@ -206,6 +236,8 @@ class SettingsUpdate(api.Request):
     accent_color: AccentColor | MISSING = MISSING
     # A logo to set, or null to remove the one there is.
     logo: LogoUpload | None | MISSING = MISSING
+    opening_balance_cents: OpeningBalance | None | MISSING = MISSING
+    opening_balance_on: date | None | MISSING = MISSING
 
 
 class LogoInfo(BaseModel):
@@ -230,5 +262,7 @@ class CompanySettings(BaseModel):
     design: str
     accent_color: str
     logo: LogoInfo | None
+    opening_balance_cents: int | None
+    opening_balance_on: date | None
     updated_at: api.UtcTime
     updated_by: Person | None

@@ -1,3 +1,4 @@
+from datetime import date
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Response
@@ -43,14 +44,15 @@ def _reply(row: Row) -> schemas.CompanySettings:
     )
 
 
-def _refuse_what_breaks_the_rules(saved: Row, sent: dict) -> None:
-    """The checks on the settings as they'd be after the save, which no single field can make (B5, B6)."""
+def _refuse_what_breaks_the_rules(saved: Row, sent: dict, today: date) -> None:
+    """The checks on the settings as they'd be after the save, which no single field can make (B5, B6, B22)."""
     after = {**saved._mapping, **sent}
     problems = {}
     if after["company_name"] is None:
         problems["company_name"] = schemas.COMPANY_NAME_MESSAGE
     if schemas.prefixes_clash(after["quote_prefix"], after["invoice_prefix"]):
         problems["invoice_prefix"] = schemas.CLASH_MESSAGE
+    problems |= schemas.opening_balance_problems(after["opening_balance_cents"], after["opening_balance_on"], today)
     if problems:
         raise api.FieldError(problems)
 
@@ -70,7 +72,9 @@ def get_settings() -> schemas.CompanySettings:
 
 
 @router.patch("")
-def save_settings(body: schemas.SettingsUpdate, user: CurrentUser, now: api.Now) -> schemas.CompanySettings:
+def save_settings(
+    body: schemas.SettingsUpdate, user: CurrentUser, now: api.Now, today: api.Today
+) -> schemas.CompanySettings:
     sent = body.model_dump(exclude_unset=True, exclude={"logo"})
     upload = body.logo.data if isinstance(body.logo, schemas.LogoUpload) else None
     if "logo" in body.model_fields_set:
@@ -78,7 +82,7 @@ def save_settings(body: schemas.SettingsUpdate, user: CurrentUser, now: api.Now)
     # Read, checked and written under the write lock, so two quick saves can't each pass against the old values.
     with db.writing() as conn:
         saved = _read(conn)
-        _refuse_what_breaks_the_rules(saved, sent)
+        _refuse_what_breaks_the_rules(saved, sent, today)
         altered = who.alterations(sent, saved)
         if "logo_fingerprint" in altered:
             # The same logo sent again isn't a change (B8), so its bytes are only written when it's another one.

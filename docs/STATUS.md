@@ -1142,6 +1142,29 @@ For the build, on top of what `docs/changes/cash-flow/plan.md` lists, which the 
 
 **A harness test that failed once, cause not found.** The `npm run check:quick` after that check failed one test of 6,933: `scripts/test-runs.test.mjs`, "gives the turns in the order the runs started waiting, whatever their slots". The merge changes nothing in `scripts/`. The output that was kept had the test's name but not its error. The file then passed 39 times of 39 on its own, 24 of them six at a time and 12 with all 22 cores kept busy, and the next `npm run check:quick` passed all 6,933 in 5m 41s. Nothing was changed for it. If it fails again, keep the whole output, because the error is what's missing.
 
+## Cash flow: build
+
+Built on the `cash-flow` branch, following the five phases of `docs/changes/cash-flow/plan.md`. The dashboard's Money section now starts with the cash flow, across its full width: money in and out for the last 12 months, the balance, and a forecast of the next three months from open invoices and unpaid bills.
+
+- **Backend:** a new area, `cash_flow/`, with `GET /api/cash-flow` and no tables of its own. Migration `0010` adds two blank columns to `company_settings`, for the opening balance and its date. At the limits in Q1 the route makes 7 reads, which `test_limits.py` holds it to.
+- **Frontend:** a new area, `cash-flow/`, with the panel, its chart and the dialog a month opens. Company settings has a Cash panel. At 1280 by 720 its foot is at 695 of the window's 720px, so it fits, as `e2e/settings.spec.ts` checks.
+- **Sample data:** three customers pay late, two bills are due further out, and the opening balance is $45,000.00. Seeded on 108 days on temporary databases, it met every line of CF18, and the lowest balance was $44,118.07.
+
+Where the build differs from the plan, or settled something it left open:
+
+- **The box can change the chart's scale** (the plan's first risk, with its pick). Ticking it changes no figure, but the money axis may go up to fit the band, and then the bars are drawn shorter. CF11 said the bars don't change, and now says this. The figure under "Expected by" also adds a line, which moves the chart down 18px.
+- **`sample-story`** wasn't in `main` when this was built, so Phase 4 went ahead without it. It changes the sample invoices too, so check CF18 again once both are together.
+- **Not on the plan's list of files:** `crm/pages/Dashboard.tsx` lets a part take the full width, and `lib/dates.ts` has a month's name with its year and a month's last day.
+- **`cash_flow/queries.py`** isn't given today, as the plan had it, because none of its reads need it.
+- **Two x axes on the chart.** Recharts makes the bars no wider than the closest two places on their axis, so today's point, part way along a month, shrank every bar to a sliver. The line has a hidden axis of its own. `CashFlowChart.test.tsx` holds the bars' width on three days of a month.
+- **The spec** also said there were 70 sample bills. There are 72.
+
+**Found, and left alone:** the app's form dialogs lose the keyboard's place when they close. After Add deal or Add bill is opened by keyboard and closed with Escape, the focus is on the page's body and not the button, as a throwaway end-to-end test showed. Radix only gives it back to a trigger of its own, and these dialogs have none. The cash flow's dialog gives it back itself, as CF16 needs.
+
+The unit tests for the panel, the chart and the dialog, and all the end-to-end tests, were written after the code they cover. So the page was broken on purpose, from a copy put back after: the unit tests noticed all 20 breaks, and `cash-flow`, `dashboard`, `quality` and `menu` in `e2e/` noticed 8 between them. The new checks in `failures`, `data`, `settings` and `stress` pass, but weren't seen to fail. The tests for the forecast and the sample data were seen to fail before their code was written. Of 28 breaks made there afterwards, one goes unnoticed: it makes a read fetch rows it doesn't need, and changes no figure.
+
+`npm run check` passes: 7,632 tests in 16m 34s, of which 5,228 backend, 2,039 frontend, 346 end-to-end and 19 speed. Another worktree's run shared the computer, and 50 unit tests took a second or more. One is from this change, `test_a_balance_from_long_ago_counts_everything_since`, at 1.2s. Alone it takes under 0.2s, so that was the load. This paragraph was written after that check, and nothing else has changed since it.
+
 ## Running Accountable
 
 Accountable runs two ways:
@@ -1178,7 +1201,9 @@ If it says a port is in use, Accountable is probably already running in another 
 
 Products is the price list: what the business sells, each with a unit price in dollars and cents. Archive takes a product off the list without deleting it. Tick Show archived to see archived products, and Restore puts one back. Bills holds the bills the business receives from its suppliers: who each is from, its number, its dates, its amount and tax, and a category. Mark paid, on a bill's row or its page, records that it was paid today, and Mark unpaid puts it back. The filter beside the search box shows the unpaid, the overdue or the paid ones, and each organization's page lists its bills. Below the dashboard's sales figures, the Money section shows what you owe, how much of that is overdue, the bills falling due in the next 30 days, and spending by category for the last 12 months. Quotes holds the prices offered to customers. A quote starts from an open deal: New quote on the deal's page, or in the Quotes section, which asks which deal. Add products, change each line's description, quantity or price, and the preview beside the form shows the quote as the customer will get it, with the tax from Company settings. Save quote keeps it as a draft. Mark as sent fixes it, so after that it can only be copied to a new draft, and Download PDF saves it as a file to send. When the customer says yes, Accept moves the deal to Won at the quote's value. Quotes are never deleted. The search box in the top bar finds organizations, contacts, deals and active products by any part of their name. The round button at the top right, with your initials, opens a menu with your name, the theme, Company settings and Sign out. Company settings holds the business's details for its quotes and invoices: its name, address, email and phone, the sales tax, the payment terms, and the prefixes for quote and invoice numbers. Its Documents panel sets how invoices look: one of three designs, an accent color and a logo, with a sample invoice beside them that follows each choice. The whole team shares one set. The theme can be Light, Dark, or System, which follows your computer's own setting as it changes. This browser remembers your choice.
 
-Invoices is where the business bills for a deal it has won. New invoice, there or on a won deal's page, starts a draft: choose the deal, check who it's billed to, and add lines from the price list, changing any description, quantity or price. The paper beside the form shows it as the customer will see it. Issue invoice gives it the next number and fixes it for good, and Download PDF saves it to send. Record payment takes what the customer pays, in one payment or several, until it shows as Paid. An invoice made by mistake can be voided while it has no payments. The dashboard's Money section shows what customers owe as well, under what you owe: how late it is and what has been paid each month.
+Invoices is where the business bills for a deal it has won. New invoice, there or on a won deal's page, starts a draft: choose the deal, check who it's billed to, and add lines from the price list, changing any description, quantity or price. The paper beside the form shows it as the customer will see it. Issue invoice gives it the next number and fixes it for good, and Download PDF saves it to send. Record payment takes what the customer pays, in one payment or several, until it shows as Paid. An invoice made by mistake can be voided while it has no payments. The dashboard's Money section shows what customers owe as well, beside what you owe: how late it is and what has been paid each month.
+
+Cash flow, at the top of the Money section, shows the money that came in and went out in each of the last 12 months, the balance, and what's expected in the next three from open invoices and unpaid bills. Its balance starts from the opening balance in Company settings. Tick Show likely deals and drafts to add money that's likely but not yet owed, and click this month or a later one to see what's behind its figures.
 
 ### Stop it
 
@@ -1247,7 +1272,7 @@ The first start against an empty Supabase project builds the tables and fills th
 
 #### Clear the sample data
 
-When the team is ready to type in its own records, run this in Supabase's SQL Editor. It removes every organization, contact, deal, activity, stage change, product, bill, quote, invoice and payment, and starts the counts that number quotes and invoices again at 1. The bills, the quotes and the invoices go in the same statement as the organizations and the deals, because each bill points at its supplier, and each quote and each invoice at its deal, and Postgres won't empty one without the other. It also resets the company settings, so the made-up company is gone: no company name, address, email or phone, Sales tax at 0%, payment terms of 30 days, QT- and INV- as the prefixes, the Classic design in Midnight with no logo, and nobody shown as having changed them. It leaves the people and the tables in place. It's one transaction, so if any part fails, nothing changes.
+When the team is ready to type in its own records, run this in Supabase's SQL Editor. It removes every organization, contact, deal, activity, stage change, product, bill, quote, invoice and payment, and starts the counts that number quotes and invoices again at 1. The bills, the quotes and the invoices go in the same statement as the organizations and the deals, because each bill points at its supplier, and each quote and each invoice at its deal, and Postgres won't empty one without the other. It also resets the company settings, so the made-up company is gone: no company name, address, email or phone, Sales tax at 0%, payment terms of 30 days, QT- and INV- as the prefixes, no opening balance, the Classic design in Midnight with no logo, and nobody shown as having changed them. It leaves the people and the tables in place. It's one transaction, so if any part fails, nothing changes.
 
 ```sql
 begin;
@@ -1257,6 +1282,7 @@ update company_settings set
   company_name = default, address = default, email = default, phone = default,
   tax_label = default, tax_rate = default, payment_terms_days = default,
   quote_prefix = default, invoice_prefix = default,
+  opening_balance_cents = default, opening_balance_on = default,
   design = default, accent_color = default, logo = default, logo_type = default, logo_fingerprint = default,
   updated_by = default, updated_at = now() at time zone 'utc';
 commit;

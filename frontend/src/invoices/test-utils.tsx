@@ -34,6 +34,8 @@ export const SETTINGS: CompanySettings = {
   design: "modern",
   accent_color: ACCENT,
   logo: null,
+  opening_balance_cents: null,
+  opening_balance_on: null,
   updated_at: "2026-10-01T12:00:00Z",
   updated_by: DANA,
 };

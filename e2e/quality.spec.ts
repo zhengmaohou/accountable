@@ -317,6 +317,27 @@ test("the Bills table's filter and a row's Mark paid, and the timeline's blocks,
   expect(due).toEqual([...due].sort((a, b) => a - b));
 });
 
+test("the cash flow's tick box and its four months can be reached by Tab, each with a focus ring", async ({ page }) => {
+  await page.goto("/");
+  const panel = page.getByRole("region", { name: "Cash flow" });
+  await expect(panel.getByRole("img", { name: /^Money in and out / })).toBeVisible();
+  // The last thing before Money on the page.
+  await page.getByTestId("recent-entry").last().getByRole("link").focus();
+  const reached = [...(await tabThrough(page, 5))];
+
+  const months = Array.from({ length: 4 }, (_month, ahead) =>
+    new Date(new Date().getFullYear(), new Date().getMonth() + ahead, 1).toLocaleDateString("en-US", {
+      month: "long",
+      year: "numeric",
+    }),
+  );
+  expect(reached).toEqual([
+    "INPUT Show likely deals and drafts",
+    `BUTTON See what's expected in the rest of ${months[0]}`,
+    ...months.slice(1).map((month) => `BUTTON See what's expected in ${month}`),
+  ]);
+});
+
 test("the invoice pages can be worked by Tab, each control with a focus ring", async ({ page, request }) => {
   const menu = page.getByRole("banner").getByRole("button", { name: `Menu for ${SIGNED_IN.name}` });
   const { draft, issued } = await sampleInvoices(request);
@@ -414,12 +435,15 @@ test("the Company settings form can be tabbed through in order, with a focus rin
     .getByRole("banner")
     .getByRole("button", { name: `Menu for ${SIGNED_IN.name}` })
     .focus();
-  const reached = [...(await tabThrough(page, 15))];
+  // The date is one box, though Tab stops on its month, its day, its year and its calendar.
+  const reached = [...(await tabThrough(page, 20))];
   expect(reached).toEqual([
     "INPUT Company name",
     "TEXTAREA Address",
     "INPUT Email",
     "INPUT Phone",
+    "INPUT Opening balance",
+    "INPUT Balance date",
     "INPUT Tax label",
     "INPUT Tax rate",
     "INPUT Payment terms",
@@ -445,7 +469,7 @@ async function lineFrames(page: Page) {
         const seen = new Set<string>();
         const start = performance.now();
         const sample = () => {
-          const line = document.querySelector(".recharts-line-curve");
+          const line = document.querySelector('[aria-label="Revenue won"] .recharts-line-curve');
           if (line) seen.add(line.getAttribute("stroke-dasharray") ?? "none");
           if (performance.now() - start < 2500) requestAnimationFrame(sample);
           else resolve([...seen]);
@@ -580,9 +604,12 @@ test.describe("a tab left open past midnight", () => {
   test("the Money section and the Invoices table read their figures again", async ({ page }) => {
     await openBeforeMidnight(page, "/");
     await expect(page.getByRole("region", { name: "Customers owe us" })).toBeVisible();
-    const money = page.waitForRequest((sent) => new URL(sent.url()).pathname === "/api/invoices/money");
+    await expect(page.getByRole("region", { name: "Cash flow" })).toBeVisible();
+    const readings = ["/api/invoices/money", "/api/cash-flow"].map((path) =>
+      page.waitForRequest((sent) => new URL(sent.url()).pathname === path),
+    );
     await page.clock.fastForward(PAST_MIDNIGHT);
-    await money;
+    await Promise.all(readings);
 
     await page.clock.setSystemTime(new Date().setHours(23, 58, 0, 0));
     await page.getByRole("navigation", { name: "Sections" }).getByRole("link", { name: "Invoices" }).click();

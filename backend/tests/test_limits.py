@@ -115,9 +115,9 @@ def test_the_dashboard_is_quick(full):
     assert elapsed < DASHBOARD_LIMIT_MS
 
 
-@pytest.mark.parametrize("path", ["/api/bills/summary", "/api/invoices/money"])
+@pytest.mark.parametrize("path", ["/api/cash-flow", "/api/bills/summary", "/api/invoices/money"])
 def test_the_money_section_is_quick(full, path):
-    """Its two reads: what the business owes its suppliers, and what its customers owe it."""
+    """Its three reads: the cash flow, what the business owes its suppliers, and what its customers owe it."""
     elapsed = median_ms(full, path)
     print(f"money section, {path}: {elapsed:.1f}ms")
     assert elapsed < DASHBOARD_LIMIT_MS
@@ -168,6 +168,8 @@ QUERIES = {
     "/api/bills/{bill}": 1,
     # The unpaid bills, and the 12 months' bills (BL20).
     "/api/bills/summary": 2,
+    # The settings, the money in and out by month, the invoices, the drafts' lines, the unpaid bills and the open deals.
+    "/api/cash-flow": 7,
     # Every kind at once (K8).
     "/api/search?q=a": 1,
     # The invoices, what's been paid on them, the drafts' lines and the settings' rate.

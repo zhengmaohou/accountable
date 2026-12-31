@@ -382,6 +382,24 @@ describe("sections another area adds", () => {
     expect(screen.getByRole("region", { name: "Money" }).textContent).toBe("MoneySpentOwed");
   });
 
+  it("gives a wide part a row of its own, above the parts that sit side by side", async () => {
+    mockApi({ "GET /dashboard": figures() });
+    renderApp(
+      <Dashboard
+        sections={[
+          { name: "Money", Section: Spent },
+          { name: "Money", Section: Owed },
+          { name: "Money", Section: Counted, wide: true },
+        ]}
+      />,
+    );
+    await figuresShown();
+    expect(screen.getByRole("region", { name: "Money" }).textContent).toBe("MoneyCountedSpentOwed");
+    const row = (name: string) => screen.getByRole("region", { name }).parentElement!;
+    expect(row("What we owe")).toBe(row("What customers owe"));
+    expect(row("What we owe")).not.toBe(row("What's in stock"));
+  });
+
   it("has no section and no heading when no area adds one", async () => {
     mockApi({ "GET /dashboard": figures() });
     renderApp(<Dashboard />);

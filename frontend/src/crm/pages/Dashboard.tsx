@@ -212,9 +212,10 @@ function RecentActivity({ data }: { data: Figures }) {
  * What another area adds below the dashboard's own, such as what customers owe: the name of
  * the section it belongs under, and its part of that section. App.tsx hands these over, so the
  * dashboard never names that area. Two areas can give the same name, as bills and invoices
- * both give Money, and their parts then sit side by side under the one heading (H10).
+ * both give Money, and their parts then sit side by side under the one heading (H10). A wide
+ * part, such as the cash flow, takes a row of its own above them.
  */
-export type DashboardSection = { name: string; Section: ComponentType };
+export type DashboardSection = { name: string; Section: ComponentType; wide?: boolean };
 
 export function Dashboard({ sections = [] }: { sections?: DashboardSection[] }) {
   const names = [...new Set(sections.map((section) => section.name))];
@@ -228,15 +229,29 @@ export function Dashboard({ sections = [] }: { sections?: DashboardSection[] }) 
   );
 }
 
-/** One section below the dashboard's own: its heading, set as a page title, over each area's part, side by side in the order given. */
+/**
+ * One section below the dashboard's own: its heading, set as a page title, over each area's part, in the
+ * order given. The wide ones come first, each across the page, and the rest sit side by side.
+ */
 function AddedSection({ name, parts }: { name: string; parts: DashboardSection[] }) {
+  const wide = parts.filter((part) => part.wide);
+  const beside = parts.filter((part) => !part.wide);
   return (
     <section aria-label={name} className="pb-4">
       <h2 className="px-6 pt-3 pb-2.5 text-[28px] leading-9 font-semibold">{name}</h2>
-      <div className="grid auto-cols-[minmax(0,1fr)] grid-flow-col gap-3 px-5">
-        {parts.map(({ Section }, index) => (
-          <Section key={index} />
+      <div className="flex flex-col gap-3 px-5">
+        {wide.map(({ Section }, index) => (
+          <div key={index}>
+            <Section />
+          </div>
         ))}
+        {beside.length > 0 && (
+          <div className="grid auto-cols-[minmax(0,1fr)] grid-flow-col gap-3">
+            {beside.map(({ Section }, index) => (
+              <Section key={index} />
+            ))}
+          </div>
+        )}
       </div>
     </section>
   );

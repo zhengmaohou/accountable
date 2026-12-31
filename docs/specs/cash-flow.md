@@ -37,7 +37,7 @@ Tomorrow is the earliest because money expected today or before hasn't come, and
 | An open deal | Its value times its probability, to the nearest dollar, as its expected revenue is. It has no tax, because a deal's value is before tax | Its close date plus the payment terms in Settings, and never before tomorrow |
 | A draft invoice | Its total with tax, at the settings' rate today (IN9) | As if it were issued today: today plus the payment terms and the customer's days late (CF8), and never before tomorrow |
 
-- **CF11.** The likely money is never part of the forecast. Ticking the box changes no bar, no point on the balance line and neither balance figure. The top of the band is the forecast balance plus all the likely money expected by then, so the band starts at nothing today and can only widen.
+- **CF11.** The likely money is never part of the forecast. Ticking the box changes no bar's figure, no point on the balance line and neither balance figure. The money axis may go up to fit the band, and then the same figures are drawn shorter. The top of the band is the forecast balance plus all the likely money expected by then, so the band starts at nothing today and can only widen.
 - **CF12.** No money is in the band twice. An open deal that has an invoice, as one moved back from Won can, is left out unless every invoice it has is void, because its invoices speak for it. A deal that's Won with no invoice counts nowhere, because it may have been billed somewhere else. Creating a draft for it puts it in the band, and issuing the draft moves it into the forecast. A deal at 0% adds nothing and isn't listed.
 - **CF13.** The band sits on the balance line, so with no opening balance (CF6) there's no tick box either.
 
@@ -90,7 +90,7 @@ Money
 - **Legend:** under the figures, as on the spending chart: Money in, Money out, Balance and Expected, each with a mark drawn as the chart draws it, and its name in ink. Likely deals and drafts joins them while the box is ticked.
 - **Chart:** built with Recharts, as the other charts are, and drawn as [Charts](visual-design.md#charts) says. Each month has a bar for money in and one for money out, side by side, on the one money axis the balance shares. A point on the line sits at the right-hand edge of its month, because it's the balance at the month's end. Today's balance sits part way along the current month, at today's place in it, as a dot labeled "Today". The line is solid up to it and dashed from it.
 - **Months:** named along the bottom as on the other charts. The chart is longer than a year, so three month names come twice. The year is under the first month and under each January, and the tooltip and the dialog always give it.
-- **Pressing a month:** the current month's column and the three after it take the page color behind them under the pointer, and the usual focus ring by keyboard. Each is named for screen readers, such as "See what's expected in December 2026".
+- **Pressing a month:** the current month's column and the three after it take the page color behind them under the pointer, and the usual focus ring by keyboard. Each is named for screen readers, such as "See what's expected in December 2026". Reached by keyboard, a month shows its tooltip too. Closing its dialog gives it the focus back.
 - **For screen readers:** a table of the same figures, as the other charts by month have, with a column for the likely money and the balance with it while the box is ticked.
 
 ### What's expected in a month

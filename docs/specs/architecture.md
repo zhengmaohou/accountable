@@ -248,9 +248,12 @@ frontend/src/
     test-utils.tsx                what the invoices' unit tests share: made-up settings, deals, products and invoices
   cash-flow/                      the cash flow panel, which imports no other area
     queries.ts                    the reply's type and its read
+    scale.ts                      the chart's arithmetic: its money axis, below zero included, and today's place in
+                                  its month
     CashFlow.tsx                  the panel: its figures, the tick box, its legend and its empty states
     CashFlowChart.tsx             the bars, the balance line, the forecast, the band and the buttons for the months
     ExpectedDialog.tsx            what's expected in a month (CF16)
+    test-flow.ts                  the replies its unit tests share
 frontend/dist/                    the built frontend, from npm start and Render, git-ignored
 e2e/
 data/                             the local copy's database and what it needs to sign its own tokens, created on first

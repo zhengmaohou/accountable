@@ -10,7 +10,7 @@ from accountable import db
 from accountable.company import schemas
 from accountable.company.tables import company_settings
 from accountable.users import TEAMMATES
-from conftest import SUPABASE_PERSON
+from conftest import SUPABASE_PERSON, TODAY
 from sqlalchemy import insert, select
 from sqlalchemy.exc import IntegrityError
 
@@ -35,6 +35,15 @@ COLOR_MESSAGES = {
     "light": "Choose a darker color. This one would be hard to read on white",
 }
 DESIGN_MESSAGE = "Choose a design"
+BALANCE_MESSAGES = {
+    "unreadable": "Enter an amount in dollars and cents, such as 49.50",
+    "limit": "Keep the opening balance between -$1 billion and $1 billion",
+}
+PAIR_MESSAGES = {
+    ("opening_balance_cents", "blank"): "Enter the opening balance",
+    ("opening_balance_on", "blank"): "Enter the date of the opening balance",
+    ("opening_balance_on", "future"): "The balance date can't be in the future",
+}
 
 EVERY_FIELD = {
     "company_name": "Plainsong Systems",
@@ -48,6 +57,8 @@ EVERY_FIELD = {
     "invoice_prefix": "BILL-",
     "design": "minimal",
     "accent_color": "#3B4CCA",
+    "opening_balance_cents": 4500000,
+    "opening_balance_on": "2025-11-01",
 }
 
 # What JSON can send as the rate that isn't text, and what each gets.
@@ -117,6 +128,8 @@ def test_a_database_nobody_has_saved_has_the_defaults_and_no_one_recorded(api):
         "design": "classic",
         "accent_color": "#073B4C",
         "logo": None,
+        "opening_balance_cents": None,
+        "opening_balance_on": None,
         "updated_by": None,
     }
 
@@ -430,3 +443,92 @@ def test_an_accent_color_that_isnt_text_is_refused(named, sent):
 @pytest.mark.parametrize("color, contrast", CASES["accent_colors"]["contrasts"])
 def test_the_contrast_against_white_is_worked_out_as_wcag_does(color, contrast):
     assert f"{schemas.contrast_on_white(color):.2f}" == contrast
+
+
+# The opening balance and its date (B4, B22)
+
+
+@pytest.fixture
+def balanced(named):
+    """The settings with an opening balance already saved, so either half can be sent alone."""
+    saved(named.patch(SETTINGS, json={"opening_balance_cents": 4500000, "opening_balance_on": "2025-11-01"}))
+    return named
+
+
+def opening_balance(settings: dict) -> tuple:
+    return settings["opening_balance_cents"], settings["opening_balance_on"]
+
+
+@pytest.mark.parametrize("_typed, cents", CASES["opening_balances"]["accepted"])
+def test_each_accepted_opening_balance_is_kept_to_the_cent(balanced, _typed, cents):
+    assert opening_balance(saved(balanced.patch(SETTINGS, json={"opening_balance_cents": cents}))) == (
+        cents,
+        "2025-11-01",
+    )
+    assert stored()["opening_balance_cents"] == cents
+
+
+@pytest.mark.parametrize("_typed, kind, sent", CASES["opening_balances"]["refused"])
+def test_each_refused_opening_balance_gets_its_message(balanced, _typed, kind, sent):
+    assert error_fields(balanced.patch(SETTINGS, json={"opening_balance_cents": sent})) == {
+        "opening_balance_cents": BALANCE_MESSAGES[kind]
+    }
+    assert stored()["opening_balance_cents"] == 4500000
+
+
+@pytest.mark.parametrize("sent", [4500000.0, "4500000", True, [4500000], ""], ids=repr)
+def test_an_opening_balance_that_isnt_whole_cents_is_refused_not_rounded(balanced, sent):
+    assert error_fields(balanced.patch(SETTINGS, json={"opening_balance_cents": sent})) == {
+        "opening_balance_cents": BALANCE_MESSAGES["unreadable"]
+    }
+
+
+@pytest.mark.parametrize("sent", ["2025-02-29", "yesterday", "", 7, True], ids=repr)
+def test_a_balance_date_that_isnt_a_date_is_refused(balanced, sent):
+    assert error_fields(balanced.patch(SETTINGS, json={"opening_balance_on": sent})) == {
+        "opening_balance_on": PAIR_MESSAGES["opening_balance_on", "blank"]
+    }
+
+
+@pytest.mark.parametrize("cents, day, problems", CASES["opening_balance_pairs"]["cases"])
+def test_the_opening_balance_and_its_date_go_together(named, cents, day, problems):
+    assert CASES["opening_balance_pairs"]["today"] == TODAY.isoformat()
+    reply = named.patch(SETTINGS, json={"opening_balance_cents": cents, "opening_balance_on": day})
+    if problems:
+        assert error_fields(reply) == {field: PAIR_MESSAGES[field, kind] for field, kind in problems.items()}
+        assert opening_balance(saved(named.get(SETTINGS))) == (None, None)
+    else:
+        assert opening_balance(saved(reply)) == (cents, day)
+        assert opening_balance(saved(named.get(SETTINGS))) == (cents, day)
+
+
+def test_half_of_the_opening_balance_sent_alone_is_checked_against_the_saved_half(named):
+    no_balance = {"opening_balance_cents": PAIR_MESSAGES["opening_balance_cents", "blank"]}
+    no_date = {"opening_balance_on": PAIR_MESSAGES["opening_balance_on", "blank"]}
+    assert error_fields(named.patch(SETTINGS, json={"opening_balance_cents": 0})) == no_date
+    assert error_fields(named.patch(SETTINGS, json={"opening_balance_on": "2026-01-01"})) == no_balance
+
+    saved(named.patch(SETTINGS, json={"opening_balance_cents": 0, "opening_balance_on": "2026-01-01"}))
+
+    balance_alone = saved(named.patch(SETTINGS, json={"opening_balance_cents": -5}))
+    assert opening_balance(balance_alone) == (-5, "2026-01-01")
+    date_alone = saved(named.patch(SETTINGS, json={"opening_balance_on": "2026-02-01"}))
+    assert opening_balance(date_alone) == (-5, "2026-02-01")
+    assert error_fields(named.patch(SETTINGS, json={"opening_balance_cents": None})) == no_balance
+    assert error_fields(named.patch(SETTINGS, json={"opening_balance_on": None})) == no_date
+
+
+def test_clearing_both_takes_the_opening_balance_away_and_zero_does_not(balanced):
+    zero = saved(balanced.patch(SETTINGS, json={"opening_balance_cents": 0}))
+    assert opening_balance(zero) == (0, "2025-11-01")
+    cleared = saved(balanced.patch(SETTINGS, json={"opening_balance_cents": None, "opening_balance_on": None}))
+    assert opening_balance(cleared) == (None, None)
+    assert (stored()["opening_balance_cents"], stored()["opening_balance_on"]) == (None, None)
+
+
+def test_the_opening_balance_records_who_changed_it_and_only_when_it_changes(balanced, sign_in_as):
+    dana = sign_in_as(DANA.id)
+    same = saved(dana.patch(SETTINGS, json={"opening_balance_cents": 4500000, "opening_balance_on": "2025-11-01"}))
+    assert same["updated_by"]["name"] == ALEX.name
+    changed = saved(dana.patch(SETTINGS, json={"opening_balance_cents": 4500001}))
+    assert changed["updated_by"]["name"] == DANA.name

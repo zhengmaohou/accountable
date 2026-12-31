@@ -25,6 +25,7 @@ from accountable import api, auth, cli, db, search, settings, users
 from accountable.bills import router as bills
 from accountable.bills import schemas as bills_schemas
 from accountable.bills import tables as bills_tables
+from accountable.cash_flow import router as cash_flow
 from accountable.company import router as company_settings
 from accountable.company import schemas as company_schemas
 from accountable.crm import schemas as crm_schemas
@@ -80,6 +81,8 @@ AREAS = [
     Area(routers=[bills.router], messages=bills_schemas.FIELD_MESSAGES, holds=bills_tables.HOLDS),
     Area(routers=[quotes.router], messages=quotes_schemas.FIELD_MESSAGES, holds=quotes_tables.HOLDS),
     Area(routers=[invoices.router], messages=invoices_schemas.FIELD_MESSAGES, holds=invoices_tables.HOLDS),
+    # It has no records and takes no fields, so there's nothing to search, hold or give a message for.
+    Area(routers=[cash_flow.router], messages={}),
 ]
 
 

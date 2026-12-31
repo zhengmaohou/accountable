@@ -5,7 +5,7 @@ to 555-0199 range kept for fiction, so nothing points at a real company (M5). It
 invoices have a look of their own: the Modern design, an indigo and a made-up logo.
 """
 
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 
 from sqlalchemy import Connection, update
@@ -13,6 +13,7 @@ from sqlalchemy import Connection, update
 from accountable import who
 from accountable.company.logo import Logo
 from accountable.company.tables import company_settings
+from accountable.months import last_months
 from accountable.users import TEAMMATES, add_missing_teammates
 
 SAMPLE_COMPANY = {
@@ -30,6 +31,9 @@ SAMPLE_COMPANY = {
     "accent_color": "#3B4CCA",
 }
 
+SAMPLE_OPENING_BALANCE_CENTS = 4_500_000
+"""What the company had at the start of the first of the 12 months the cash flow shows (CF18)."""
+
 SAMPLE_LOGO = Path(__file__).with_name("sample_logo.png")
 """A mark beside the company's name, in its accent color."""
 
@@ -40,8 +44,9 @@ def sample_logo() -> Logo:
     return Logo(data=SAMPLE_LOGO.read_bytes(), type="image/png")
 
 
-def fill(conn: Connection, now: datetime) -> None:
-    """Writes the sample company over the settings, its logo included, put down to Dana Whitfield at this moment (M7)."""
+def fill(conn: Connection, today: date, now: datetime) -> None:
+    """Writes the sample company over the settings, its logo and opening balance included, put down to
+    Dana Whitfield at this moment (M7)."""
     add_missing_teammates(conn)
     logo = sample_logo()
     conn.execute(
@@ -49,6 +54,8 @@ def fill(conn: Connection, now: datetime) -> None:
         .where(company_settings.c.id == 1)
         .values(
             **SAMPLE_COMPANY,
+            opening_balance_cents=SAMPLE_OPENING_BALANCE_CENTS,
+            opening_balance_on=last_months(today)[0].first_day,
             logo=logo.data,
             logo_type=logo.type,
             logo_fingerprint=logo.fingerprint,

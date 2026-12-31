@@ -536,6 +536,8 @@ BLANK_SETTINGS = {
     "logo": None,
     "logo_type": None,
     "logo_fingerprint": None,
+    "opening_balance_cents": None,
+    "opening_balance_on": None,
     "updated_by": None,
 }
 
@@ -695,6 +697,45 @@ def test_upgrading_from_before_invoices_keeps_every_row_and_gives_the_settings_t
         assert conn.exec_driver_sql("PRAGMA foreign_key_check").all() == []
 
 
+def settings_built_so_far() -> dict:
+    """The settings' one row in whatever columns this older database has."""
+    names = [found["name"] for found in inspect(db.engine()).get_columns("company_settings")]
+    older = table("company_settings", *(column(name) for name in names))
+    with db.reading() as conn:
+        return dict(conn.execute(select(older)).one()._mapping)
+
+
+@pytest.fixture
+def database_from_before_the_opening_balance(tmp_path, monkeypatch):
+    """With settings someone has saved, as the team's database has."""
+    path = tmp_path / "before-opening-balance.db"
+    monkeypatch.setenv("ACCOUNTABLE_DB", str(path))
+    db.dispose()
+    fill_at(path, "0009")
+    saved = table("company_settings", *(column(name) for name in SAVED_SETTINGS))
+    with db.writing() as conn:
+        conn.execute(update(saved).values(**SAVED_SETTINGS))
+    db.dispose()
+    yield path
+    db.dispose()
+
+
+def test_upgrading_from_before_the_opening_balance_keeps_the_settings_and_leaves_it_blank(
+    database_from_before_the_opening_balance,
+):
+    before, settings_before = everything(), settings_built_so_far()
+    assert "opening_balance_cents" not in settings_before
+    db.dispose()
+
+    assert db.prepare_database(nothing) is False
+
+    assert all(before.values())
+    assert everything() == before
+    assert settings_built_so_far() == {**settings_before, "opening_balance_cents": None, "opening_balance_on": None}
+    with db.reading() as conn:
+        assert conn.exec_driver_sql("PRAGMA foreign_key_check").all() == []
+
+
 def test_a_new_database_starts_with_the_blank_settings_before_the_sample_data(database):
     [settings] = the_settings()
     assert {name: settings[name] for name in BLANK_SETTINGS} == BLANK_SETTINGS
@@ -793,6 +834,12 @@ def test_on_postgres_the_logo_is_bytes_and_the_look_keeps_its_defaults(postgres_
     assert "ALTER TABLE company_settings ADD COLUMN logo BYTEA;" in postgres_sql
     assert "ALTER TABLE company_settings ADD COLUMN design TEXT DEFAULT 'classic' NOT NULL;" in postgres_sql
     assert "ALTER TABLE company_settings ADD COLUMN accent_color TEXT DEFAULT '#073B4C' NOT NULL;" in postgres_sql
+
+
+def test_on_postgres_the_opening_balance_is_64_bit_and_starts_blank(postgres_sql):
+    """Postgres's integer stops at about $21 million in cents, far short of the $1 billion allowed (B22)."""
+    assert "ALTER TABLE company_settings ADD COLUMN opening_balance_cents BIGINT;" in postgres_sql
+    assert "ALTER TABLE company_settings ADD COLUMN opening_balance_on DATE;" in postgres_sql
 
 
 def test_on_postgres_every_table_gets_row_level_security(postgres_sql):
