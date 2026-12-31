@@ -94,7 +94,7 @@ Every screen was also walked in both modes at both sizes, on a temporary databas
 Built on the `subagents` branch. The coding agent has two subagents in `.claude/agents/`, and `docs/specs/testing.md` describes them:
 
 - **reviewer** reviews a branch, a commit or a range against `docs/REVIEW.md` and reports Important findings and nits. It runs on Sonnet. A hook in its file lets its shell run only commands that read, such as `git diff`, `git log`, `git show`, `git grep`, `grep` and `sed -n 40,100p`, and stops anything that could write, such as `git checkout`, a redirect into a file or `$( )`.
-- **ui-check** checks each page of the running app in the browser, with the Playwright MCP server, against the brand skill and the spec, in light and dark mode, and reports what's broken or off-brand. It runs on Sonnet. It has no tools to edit files or type into the app, and a hook keeps every file it saves in `.playwright-mcp/`, which git ignores.
+- **ui-check** checks each page of the running app in the browser, with the Playwright MCP server, against the brand skill and the spec, in light and dark mode, and reports what's broken or off-brand. It runs on Sonnet. Its tool list has none to edit files or type into the app, and a hook keeps it to that list and keeps every file it saves in `.playwright-mcp/`, which git ignores.
 
 Claude Code loads a new `.claude/agents/` folder only when a session starts, so restart it before using them. The hooks in the agents' files run only once the project folder is trusted, and not in a `claude -p` run. Both agents were started with `claude -p --agent`, which confirmed they load and that the reviewer runs on Sonnet. The hooks are tested through their scripts in `scripts/agent-hooks.test.mjs`, but neither agent has done a full run yet. `npm test` now runs 1,689 tests.
 
@@ -540,6 +540,158 @@ Not tried: four runs at once, though the queue is the same for any number, and a
 
 `npm run check` passes in the main checkout: 3,849 tests in 6m 01s, of which 2,376 backend, 1,189 frontend, 275 end-to-end and 9 speed, with four unit tests at a second or more, three of the known kinds and one timeline test that isn't on the list in a quiet run.
 
+## Bills: design
+
+On the `bills` branch, `docs/spec.md` and the area files now describe Accountable with bills in it, as it will be once the branch merges. The intent and its three decisions are in `docs/changes/bills/intent.md`. One area file is new: `docs/specs/bills.md`, with BL1 to BL24. No code has changed yet, and nothing below has been built or tried.
+
+The spec makes these choices that the intent left open. The project owner hasn't agreed them yet:
+
+- **Paid:** Mark paid takes one click and records the backend's today, with Mark unpaid on its message, as Restore is on a product's. The Edit form of a paid bill has a Date paid box, which can't be in the future.
+- **Limits:** a bill number has 50 characters at most and is compared ignoring case. An amount and a tax go up to $1 billion each, not the $1 trillion of a price, so that the dashboard's totals stay exact in the browser. A due date can't be before its bill date.
+- **The table:** it opens with overdue bills first, then unpaid, then paid, and has a filter for All, Unpaid, Overdue and Paid, where Unpaid includes the overdue ones.
+- **An organization's page:** the Bills panel shows 10 bills at most, with "See all" opening the table for that supplier alone.
+- **Category colors:** the brand's five colors and the soft bar grey for Other, with Coral and Raspberry changing places from the brand's order. In the brand's order, Marigold sits against Coral on the stacked chart, which the chart validator fails at 14.5 against 15. In the order chosen, every pair of neighbors passes in both modes.
+- **The timeline:** bills due in the next 30 days are blocks in ink on a day axis, as tall as their totals, each a link to its bill.
+- **Q1** now includes 2,000 bills, so the stress run covers the Bills table and the Money section's figures.
+- **Not searched:** the top bar's search doesn't find bills.
+
+For the build:
+
+- **Sample suppliers:** the bills area's sample data adds five organizations to the CRM's table, so a new database has 29, not 24. The tests that count 24 need to follow.
+- **Shared components:** a table row and a record page's header take two buttons today, and a bill needs three: Mark paid, Edit and Delete.
+- **The supplier picker:** offering to add an organization needs the CRM's organization form, which `App.tsx` has to hand to the bills area.
+- **This file:** the run instructions below don't mention bills, and the SQL under Clear the sample data needs `bills` in its `truncate`, since a bill points at its organization.
+
+For the merge: `quotes` and `invoices` are being designed at the same time, in their own worktrees. All three change the same lines of the spec, such as the list of sections and what other areas add to the CRM's pages, and each will add a migration `0007`. The invoices intent adds a dashboard section headed Money too, and the intent here says the second of the two to merge puts both under one heading.
+
+## Bills: build
+
+Built on the `bills` branch from `docs/changes/bills/plan.md`, following `bills.md` (BL1 to BL24). Bills is the seventh section in the top bar. It holds the bills the business receives from its suppliers, each organization's page lists its bills, and the dashboard has a Money section below its own part.
+
+- **Backend:** a new area, `bills/`, the first built on the CRM: the `bills` table, the routes under `/api/bills`, `mark-paid` and `mark-unpaid` among them, `GET /api/bills/summary` for the Money section, and the sample suppliers and bills. Migration `0007` adds the table empty, with a unique index on each supplier's bill numbers and row-level security on Postgres. A bill's supplier is the first hold (D4): an organization with bills can't be deleted, through the page, the API or the database.
+- **Frontend:** `bills/`, with the Bills table and a bill's page, the form, the delete dialog, the organization's Bills panel, and the Money section with its timeline and spending chart. `DataTable` takes a `rowExtra` button before Edit, and `RecordHeader` an `extra` one. `App.tsx` adds the section, the two routes, the panel and the Money section, and hands the CRM's organization form to the bills area for the supplier picker.
+- **Sample data:** 70 bills from five new supplier organizations and from Stonebridge Accounting, which is a customer too. A new database now has 29 organizations.
+- **Tests:** new are `test_bills.py`, `test_bills_summary.py`, a test file beside each file in `frontend/src/bills/`, `RecordLayout.test.tsx` and `e2e/bills.spec.ts`. The plan's other test files changed as it listed, and `frontend/src/layout.test.ts` too. Each new check was seen to fail on code broken for it, from a copy that was put back after, never through git: 302 breaks to the unit-tested code and 14 to what the end-to-end tests cover. Seven got past a test the first time. Four showed a real gap, and the tests now catch them: one tax rate in the sample data, the timeline's axis, and the spending chart's stacking and its order. The other three broke nothing the spec asks for.
+
+Where the build settled something, or differs from the plan:
+
+- **A double click on Mark paid could end as Mark unpaid.** Once a mark is saved, the button turns into its opposite under the pointer. The guard products use for Archive only covers a press while the first is on its way, and on a quick local backend the second press of a double click landed after it. So a mark of a bill is ignored for half a second after that bill's last mark was saved. The message's Mark unpaid is exempt, because that press is meant. BL9 and `frontend.md` say so, and a unit test and an end-to-end test each failed first.
+- **A row's extra button gives its whole name,** such as "Mark LS-20418 from Lumen Stack paid", where Archive's gives a word the table joins to the row's name. The spec's wording can't be made that way.
+- **A row's link** is in the first column, Supplier, as `DataTable` has it. For screen readers it carries the bill's number too, so no two rows' links share a name.
+- **The supplier-only view:** its filter counts that supplier's bills, and its Add bill fills the supplier in. BL13 now says so.
+- **The organization's panel** has a query key of its own, a fourth beside the plan's three, because it reads `/api/bills?organization_id=7`.
+- **A month's spending** in the summary's reply is a plain mapping, not a model with a field for each category, so the six categories stay listed once in the backend. Its shape is held by `test_bills_summary.py`.
+- **The foreign key test** in `test_migrations.py` now accepts an index that starts with the key's columns, which is what `backend.md` says the unique index on a bill's supplier and number is.
+- **Lists read less:** the list of bills and the summary's unpaid bills read only the columns a list shows. At 2,000 bills the list takes about 28ms and the summary about 19ms, in one and two queries.
+- **Two layout faults showed only in a browser:** the spending chart's axis figures were cut off, and a timeline block in the last days could run under the axis figures. The axis is now 58px wide, and the timeline keeps 44px clear at the right.
+
+Checked by hand on a temporary database, on ports of its own, which was stopped after: the Bills table, a bill's page and its form, and the dashboard at 1440 by 900, where the Money section starts at the window's foot and fits once scrolled to, and the top bar at 1280 by 720, where the seven links fit one line. The browser's console had no errors.
+
+`npm run check` passes on the finished code: 4,583 tests, of which 2,891 backend, 1,384 frontend, 297 end-to-end and 11 speed, with no test from this change at a second or more. At 2,000 bills the Bills table opened in 0.2 to 0.3 seconds and the Money section's data arrived in about 25ms.
+
+It took four runs to end on that pass. The first passed, and its list showed one new table test at 1.3 seconds, which now reads its headings straight from the page, and takes about 0.13 seconds alone. The next two failed on tests this change doesn't touch, different ones each time, and nothing was changed between the last three runs:
+
+- **Run two,** with another worktree's run on the computer: `scripts/test-runs.test.mjs` "says why it's waiting once the reason lasts", which then passed three times of three alone, and `e2e/stress.spec.ts` "a search keystroke updates within 100ms", at 103.8ms against 48.9ms the run before and 26.8ms the run after.
+- **Run three:** four end-to-end tests timed out together, one on each worker. Three never began: their worker's own server took over 30 seconds to answer the sign-in every test starts with. The test before them took 20 seconds in place of 3, and every test after passed.
+
+Still to do:
+
+- **Tests that fail on a busy computer:** the two timing tests in run two failed on code that hadn't changed. The first now has `quotes`' fix here too, and the second was seen once. Both are under "Bills: harness improved", below.
+- **The project owner, on the shared app** (plan's first risk): `npm start` against Supabase runs migration `0007` there. Then a bill number used twice for one supplier, which Postgres refuses in its own way, deleting an organization that has bills, and the clearing steps below, which now truncate `bills` too. Nothing here ran against Postgres: the migration was checked as the SQL Alembic writes for it.
+- **Before merging:** `quotes` and `invoices` each add a migration `0007` too. The one-head test fails the merge until the later one is renumbered. The invoices change adds a Money section as well, and whichever merges second puts both under the one heading.
+- **Not proven by a break:** the two new speed tests in `e2e/stress.spec.ts`, which only run in the full check.
+
+## Bills: ui-check
+
+The ui-check subagent looked at the pages this change adds or changes, signed in, at 1440 by 900 in light mode and dark mode, on a temporary database with the sample data, which was stopped after. It covered the top bar, the Bills table with its filter and its one-supplier view, the Add and Edit forms, the delete dialog, a bill's page overdue, unpaid, paid and missing, an organization's Bills panel with 14 bills and with none, the dialog that refuses to delete a supplier, and the Money section with both tooltips. It presses nothing that saves, so marking a bill, saving the form and confirming a delete stay with the tests. Its 41 screenshots are in `.playwright-mcp/`, which git ignores.
+
+It found nothing broken and nothing off-brand, and two nits:
+
+- **The timeline's axis figures were heavier than the spending chart's beside them:** 500, against the 400 the type table gives a chart axis. Fixed, at the owner's "you decide": `DueTimeline.tsx` no longer sets a weight, so the two charts read alike. The Money section's end-to-end test now checks the axis figures of both charts, and was seen to fail on each: on the timeline before the fix, and on the spending chart from a copy that was put back after.
+- **A bill that doesn't exist leaves the browser's own 404 line in the console.** Left as it is. The same line shows for a missing deal, contact or organization, where the end-to-end tests name it (N4).
+
+Left for a change of its own: the revenue chart's money and month labels are 500 too, in the CRM's `RevenueChart.tsx`, which this change doesn't touch. Either that chart or the type table's Chart axis line should change, and how the dashboard looks is the owner's call.
+
+`npm run check` passed before the ui-check and again with the fix: 4,583 tests each time, with other worktrees' runs on the computer. The first run's list had one test from this change at 1.2 seconds, the Bills table test that shows each bill's values, which takes under 0.1 seconds alone. The second run's list had none.
+
+## Bills: review
+
+The reviewer went through the branch against `main` and found one Important bug and four nits. It can't run anything, so its three unconfirmed findings were tried in Chrome on a temporary database, which was stopped after.
+
+**Fixed, the Important one: a double click on a row's Mark paid marked two bills (BL9).** The guard against a second press was kept for each bill. Once the first mark was saved and the bills read again, the table sorted the paid bill away and the next unpaid bill took its row. So the second press landed on a bill the guard had never seen, and that bill was marked paid too. On the sample data, three double clicks with 100, 150 and 250ms between the presses each marked two bills.
+
+Now no Mark paid or Mark unpaid button marks anything from the moment a mark is saved until half a second after everything has been read again, whichever bill's button it is. A press on another bill while the first is still on its way goes through, as before, and so does the message's Mark unpaid. The same three double clicks on the fixed code each marked one bill. BL9, `frontend.md` and `testing.md` say so.
+
+Four checks failed on the code as it was, and pass now:
+
+- **`queries.test.tsx`:** a press on another bill within the half second, and one while a slower read is still going after the table has its bills back. One earlier test expected another bill to be markable in that half second, which is the fault itself, so it now expects the opposite.
+- **`Bills.test.tsx`:** a press on the bill the table has moved into the marked bill's row.
+- **`e2e/bills.spec.ts`:** in a browser, with the page's clock held still, a second click on the same spot sends nothing, and a third, once the half second is over, marks the bill under it.
+
+What it costs: when marking bills one after another, a press that comes sooner than half a second after the table has caught up with the last mark does nothing, and the button doesn't show that. Nothing wrong is saved, and the next press works.
+
+Left as they are, because the owner asked for the Important findings only:
+
+- **A bill dated December 2, 9999 or later gets a 500 through the API,** not a message, because `add_bill` works out 30 days after the bill date even when a due date is sent (BL15). Confirmed: one dated `9999-12-01` is added, and one dated `9999-12-02` fails. Fixed since, under "Bills: independent review", which counted it Important.
+- **No test that Add bill fills in the supplier on the one-supplier view** (BL13). The code does it, and the ui-check saw it.
+- **An amount or a tax past $1 trillion gets "Enter an amount in dollars and cents",** not "Keep the amount to $1 billion or less" (BL14).
+- **Not a fault:** the reviewer thought keyboard focus was lost after Mark paid under All. In Chrome it stays on the row's button where the row stays in the table, and moves to the search box where the row moves past the 50 drawn.
+
+Two things were left for `docs/IMPROVE.md`, and are under "Bills: harness improved", below. The ui-check's browser stayed open on the Playwright MCP server for two and a half hours after its report, holding about 1.5GB while test runs were fitting their workers to the memory left. And the one end-to-end test that had to be seen failing waited 23 minutes for a turn behind two other worktrees' full checks.
+
+`npm run check` passes with the fix: 4,586 tests, three more than before.
+
+## Bills: harness improved
+
+`docs/IMPROVE.md` was followed after the review fixes. This run read the review, the owner's messages, the Stop hook's results, the calls that hooks stopped and the agents' commands and tools, from the branch's three sessions and their three subagents, and searched the earlier changes' sessions for the same habits. The owner corrected nothing. They said "Leave the commits to me" three times, and no agent committed. The Stop hook ran 10 times, 44 minutes in all, and never failed.
+
+**Review findings still open: no Important ones, and eight nits.** The first pass's three are under "Bills: review". The reviewer's own log showed that it had read all the code, but most of the tests only by their names, as its report said. So this run sent the tests to a second pass, which read every test file to its end and found nothing Important and five more nits:
+
+- **No test holds the half second to the end of a slow read** (BL9). The double-click fix's slow-read test presses within milliseconds of the save, so it would still pass if the half second ran from the save. Worth fixing first, because it guards the review's one fix.
+- **"Bills from one supplier" is never checked** (BL13). The test named for it only looks for "No bills match."
+- **Nothing checks that a failed Money read leaves the dashboard's own part showing** (BL20), though `testing.md` says it's tested.
+- **Two tests say more than they do:** `App.test.tsx`'s "adds the Money section below the dashboard's own" never checks the order, and a comment in `e2e/failures.spec.ts` promises a slow second press that the test doesn't make.
+- **No test for the room kept for the timeline's money axis** (BL22).
+
+**Found in merged code and not fixed here: a double click on a product's Archive archives two products.** It's the bills fault again. The guard is kept for each product, and only while the first press is on its way. Once the product is archived it leaves the table, the next one takes its row, and the second press archives that one. Tried twice on the sample data, with 150 and 250ms between the presses, and two products left the table each time. This run changes only the harness, so it's the owner's to put in a change.
+
+Seven things had happened on two or more changes:
+
+- **A review that left part of the change unread** (products, bills). `reviewer.md` now says to read every changed file to its end, a test by its body, a new file with Read and a saved output to its end, and to name what it left unread in its report's Reviewed line. `docs/REVIEW.md` says a review isn't finished while a changed file is unread. The Seen once entry is gone.
+- **ui-check using a browser tool its list leaves out** (multi-user, company-settings, products, quotes, bills). Claude Code offers a subagent every tool of a server its file names, whatever its tool list says, so it typed on `multi-user` and ran its own Playwright code on the other four, 9 times here. It saved nothing, but only its instructions stopped it. Its hook now stops any browser tool the list doesn't name, reading the list from `ui-check.md`. `agent-hooks.test.mjs` failed first on each of five such tools and through the hook's script.
+- **ui-check's browser left open** (company-settings, products, quotes, invoices, bills). On three of those the session closed it. Here it stayed open two and a half hours, holding about 1.5GB. `ui-check.md` now says to close it before the report.
+- **A new area that ui-check wasn't told about** (products, bills; `quotes` and `invoices` added theirs by hand). `AGENTS.md` now asks a new area for its line in `ui-check.md`, and bills has its two: to read `bills.md`, and never to press Mark paid or Mark unpaid.
+- **The Stop hook checking files a check had just passed.** Four of this session's five runs did, about four minutes each, with the owner waiting and two other worktrees' runs queued behind. A passing `npm run check` or `npm run check:quick` now notes a fingerprint of every file git tracks or would, by its contents, in `node_modules/.accountable-checked`, and the hook leaves the run out when the files now match it, that day. The new `scripts/checked-files.mjs` holds it. Its tests and the hook's failed first.
+- **A choice handed back** ("you decide", "what do you think?"), seven times on four changes. `AGENTS.md` now says to give a pick and the reason with any question, and to make a small fix that a check or ui-check calls for without asking.
+- **A second press that lands on another record** (products, bills). `docs/REVIEW.md`'s Bugs pass now follows a second press to wherever it lands.
+
+Four went to Seen once: the reviewer's `sed -n '/truncate/p'` stopped by its hook, the test run that had to fail waiting 23 minutes for a turn, the unconfirmed finding that didn't happen, and the test that passes with a weaker fix. `docs/IMPROVE.md` itself now says to read each subagent's own log, to count the Stop hook's time, and to look in merged areas for a fault the review found.
+
+Seen by hand, since no test starts git: with the fingerprint noted, the hook's script ended in under a second with nothing to say. With one new file in the folder the fingerprint no longer matched, and with the file gone it matched again. The fingerprint of this branch's 568 files takes about 0.1 seconds.
+
+**For the merge:**
+
+- **`.claude/agents/ui-check.md`:** `quotes` and `invoices` each add their area file to item 1 of "Before you start", and `invoices` adds to the list of things never to press. Bills' additions are on lines of their own, item 5 and the two paragraphs after that list, so they merge without a conflict. Fold item 5 into item 1 while settling the other two.
+- **`scripts/test-runs.test.mjs`:** `quotes` gives "says why it's waiting once the reason lasts" up to 2 seconds to say so. That test had failed under load in this branch's build and on `invoices`, and it failed this run's first check with no other run on the computer. So bills now has `quotes`' change to that file, as commit `75b4445` has it and nothing else, which merges without a conflict while the two stay the same.
+- **Nobody else changes** `AGENTS.md`, `docs/REVIEW.md`, `docs/IMPROVE.md`, `reviewer.md`, or the hook scripts and `scripts/checks.mjs`. All three branches change this file, `docs/specs/testing.md` and `docs/specs/architecture.md`, so each needs the others' lines kept.
+- **Not weighed:** `harness`, `my-day4`, `my-day5`, `my-week2day2` and `week1day3-charlie` are older lines that aren't on their way to this `main`.
+
+`npm run check` passes: 4,608 tests, the 22 new ones being the hooks'. The first run failed on that one timing test, and the second passed with `quotes`' change to it.
+
+## Bills: independent review
+
+A second reviewer, working on its own, read all 89 changed files and left `docs/changes/bills/independent-review.md`: one Important finding and five nits.
+
+**Fixed, the Important one: a bill dated in the last days of the year 9999 got a 500 (BL4, BL15).** `add_bill` worked out 30 days after the bill date before it looked at the due date that was sent, and no date comes after December 31, 9999. So a bill dated December 2 of that year or later crashed, with a due date or without one. The first review had the same fault as a nit. Now the 30 days are worked out only when no due date is sent. Where there's no such day, the bill is refused with "Enter the due date" beside the due date, in the same reply as its other faults. BL4, `backend.md` and `testing.md` say so.
+
+Two tests in `test_bills.py` failed first, with the crash: bills dated December 2 and December 31, each sent with its due date, and a bill dated December 2 sent with none, alone and with a supplier that doesn't exist. A bill dated December 1 is still due on the 31st.
+
+Its five nits are left as they are, because the owner asked for the Important findings only. Each was already in the reviews above: the message past $1 trillion (BL14), "Bills from one supplier" never checked and Add bill's supplier on that view never checked (BL13), no test of the dashboard's own part beside a failed Money read (BL20), and no test of the room kept for the timeline's axis (BL22). With the two it didn't list, the test of the half second after a slow read and the two tests that say more than they do, seven nits are open.
+
+`npm run check` passes: 4,610 tests, the two new ones being these. The first run failed on one speed test that this fix doesn't touch, "a search keystroke updates within 100ms", which read 102.4ms in a run where every speed test was slower than usual, and the second run passed. It's the second time on this branch, after 103.8ms in the build, so it's one for the next run of `docs/IMPROVE.md`: a timing that the rest of the computer can push past its limit.
+
+A second independent review, `docs/changes/bills/independent-review-cp.md`, found no Important findings and no nits, so nothing was changed for it. It doesn't say which commit or which files it read, and it names none of the seven nits the other reviews found, three of which were checked against the code here. So it adds no finding, and it isn't a reason to count those seven closed. `npm run check` passed again with that file in the folder, on the same 4,610 tests.
+
 ## Quotes: design
 
 On the `quotes` branch, `docs/spec.md` and the area files now describe Accountable with quotes in it, as it will be once the branch merges. Nothing is built yet. `docs/specs/quotes.md` is new, with QT1 to QT33 and the screens, the quote document included, and the intent is in `docs/changes/quotes/intent.md`.
@@ -619,7 +771,7 @@ Alone the two now take 0.15s and 0.10s. The 100-line one can't go much lower wit
 
 After that, `npm run check` passes: 4,647 tests in 27m 13s, about ten minutes of it waiting for a turn behind two other runs. Neither PDF test was among those that took a second or more, and no test of this build's was there for a second run in a row. Ten tests in `test_sample_data.py` were there for the first time, at 1.0s to 2.1s, two of them this build's, on the next quote's number and on the quotes being filled last. Each seeds a fresh database, which takes 0.26s to 0.6s alone, so they're the ones to watch on the next run.
 
-Still to do: the nits the review's second pass left, under Quotes: harness improved below, and the owner's walk on the shared app, which runs migration `0007` on the team's database and is the proof that the fonts reach Render.
+Still to do: the nits the review's second pass left, under Quotes: harness improved below, and the owner's walk on the shared app, which runs this change's migration on the team's database, `0008` since [the merge with `main`](#quotes-merged-with-main), and is the proof that the fonts reach Render.
 
 ## Quotes: harness improved
 
@@ -684,6 +836,25 @@ Still open: the second pass's five nits, and B2's five sections.
 
 A second independent review, `docs/changes/quotes/independent-review-cp.md`, found nothing Important and no nits. Nothing changed for it, so the check wasn't run again: every changed file was last saved before that check began.
 
+## Quotes: merged with main
+
+`main`, with Bills in it, was merged into `quotes` on 2026-12-30. Git stopped on 36 files. What the merge settled:
+
+- **Migrations:** both branches added `0007` on top of `0006`. Bills merged first, so this branch's migration is now `0008_quotes.py`, with `down_revision = "0007"`, and its upgrade test starts from a database at `0007`, with the bills table in it, as the team's will be. No database on this computer had run the old `0007`: none of the four worktrees but the main checkout has a `data/` folder, and its `data/accountable.db` is at `0004`, read without changing it. The team's Supabase database wasn't looked at. If `quotes` was ever started against it before this merge, it's at `0007` with the quotes tables and no bills table, and the merged app would stop at `0008`, so that needs settling before the walk on the shared app.
+- **Top bar:** eight sections, with Bills seventh, as on `main`, and Quotes eighth, because a later area adds its section to the end. N1, the shell's screen, QT1 and the search box's screen say eight. The tests count from the two lists of sections, so only `App.test.tsx`'s title and `main.test.tsx`'s list of names changed. The Bills table's Tab count in `quality.spec.ts` was a figure for seven sections, and now follows the list as the others do.
+- **An organization's page:** the Bills panel comes straight after the page's own, which the bills' test in `App.test.tsx` holds, and the Quotes panel below it. R7 says so. A deal's page has the Quotes panel alone, and the dashboard the Money section.
+- **Holds:** two now, a bill on its supplier and a quote on its deal. `test_delete.py` had a test on each branch saying its own hold was the only one. They're one test that expects both, in the order `main.AREAS` gives them. D4, the terms in `docs/spec.md`, `backend.md` and `testing.md` name both.
+- **The shared table:** `DataTable` keeps both changes: rows with no buttons, its own words when it's empty and for a filter with no rows, from quotes, and a button of the area's own before Edit, from bills. Its types allow that button only on a table that has Edit.
+- **Seed, empty and the limits:** `cli.fill_sample` fills the bills after the company's settings, and the quotes last. Seed and empty count the bills, then the quotes. `limits_data.py` fills 2,000 bills and 1,000 quotes.
+- **Two places git merged without a conflict, and wrongly.** In `limits_data.py` the bills' rows had landed inside the quotes' helper, where the names they use don't exist. They're back in `fill`. In `test_limits.py`, the test of how often a screen asks the database had lost the bill's id from its addresses, because quotes had moved that line into a helper. Both would have failed in the first test run, and neither showed as a conflict.
+- **Clearing the shared app:** the `truncate` under Clear the sample data names `quote_lines`, `quotes` and `bills` in its one statement, and C11 says why.
+- **Harness:** `AGENTS.md`, `docs/REVIEW.md` and `docs/IMPROVE.md` keep both branches' additions. In Seen once, each branch had taken out the entry it had turned into a rule, and both are out. `ui-check.md` has the bills' item 5, the quotes' as item 6, and both lines on what never to press.
+- **Layout tests:** `layout.test.ts` expects both `bills/` and `quotes/` among the later areas, and keeps each area's own test of what it may import.
+
+`npm run check` passes, on its first run after the merge: 5,422 tests in 9m 43s, of which 3,485 backend, 1,608 frontend, 315 end-to-end and 14 speed. Before it, the backend's and the frontend's unit tests had passed when run by hand. At the limits with both areas' records in, the dashboard's data arrives in 33ms and the Money section's in 26ms, Bills opens in 222ms and Quotes in 205ms, a keystroke in a 100-line quote updates the preview in 8ms, and its PDF arrives in 235ms. Seven unit tests took a second or more, while the summary said another run was busy on the computer: six of the four known kinds in `testing.md`, and `Timeline.test.tsx`'s "shows more after 50 entries" at 1.1s, an older test that neither change touched. `quality.spec.ts`'s check for figures cut short ran on the bills' screens for the first time and found none.
+
+For the owner to decide, since the merge chose them: Quotes after Bills in the top bar and on an organization's page, where Products, Quotes, Bills and Deals, Quotes, Bills would keep selling together. Either is one line in `App.tsx` and `e2e/helpers.ts`, plus the bills' test of where its panel sits.
+
 ## Running Accountable
 
 Accountable runs two ways:
@@ -718,7 +889,7 @@ It opens on a sign-in screen listing four made-up teammates: Alex Rivera, Dana W
 
 If it says a port is in use, Accountable is probably already running in another window.
 
-Products is the price list: what the business sells, each with a unit price in dollars and cents. Archive takes a product off the list without deleting it. Tick Show archived to see archived products, and Restore puts one back. Quotes holds the prices offered to customers. A quote starts from an open deal: New quote on the deal's page, or in the Quotes section, which asks which deal. Add products, change each line's description, quantity or price, and the preview beside the form shows the quote as the customer will get it, with the tax from Company settings. Save quote keeps it as a draft. Mark as sent fixes it, so after that it can only be copied to a new draft, and Download PDF saves it as a file to send. When the customer says yes, Accept moves the deal to Won at the quote's value. Quotes are never deleted. The search box in the top bar finds organizations, contacts, deals and active products by any part of their name. The round button at the top right, with your initials, opens a menu with your name, the theme, Company settings and Sign out. Company settings holds the business's details for its quotes, and for invoices, which come later: its name, address, email and phone, the sales tax, the payment terms, and the prefixes for quote and invoice numbers. The whole team shares one set. The theme can be Light, Dark, or System, which follows your computer's own setting as it changes. This browser remembers your choice.
+Products is the price list: what the business sells, each with a unit price in dollars and cents. Archive takes a product off the list without deleting it. Tick Show archived to see archived products, and Restore puts one back. Bills holds the bills the business receives from its suppliers: who each is from, its number, its dates, its amount and tax, and a category. Mark paid, on a bill's row or its page, records that it was paid today, and Mark unpaid puts it back. The filter beside the search box shows the unpaid, the overdue or the paid ones, and each organization's page lists its bills. Below the dashboard's sales figures, the Money section shows what you owe, how much of that is overdue, the bills falling due in the next 30 days, and spending by category for the last 12 months. Quotes holds the prices offered to customers. A quote starts from an open deal: New quote on the deal's page, or in the Quotes section, which asks which deal. Add products, change each line's description, quantity or price, and the preview beside the form shows the quote as the customer will get it, with the tax from Company settings. Save quote keeps it as a draft. Mark as sent fixes it, so after that it can only be copied to a new draft, and Download PDF saves it as a file to send. When the customer says yes, Accept moves the deal to Won at the quote's value. Quotes are never deleted. The search box in the top bar finds organizations, contacts, deals and active products by any part of their name. The round button at the top right, with your initials, opens a menu with your name, the theme, Company settings and Sign out. Company settings holds the business's details for its quotes, and for invoices, which come later: its name, address, email and phone, the sales tax, the payment terms, and the prefixes for quote and invoice numbers. The whole team shares one set. The theme can be Light, Dark, or System, which follows your computer's own setting as it changes. This browser remembers your choice.
 
 ### Stop it
 
@@ -787,11 +958,11 @@ The first start against an empty Supabase project builds the tables and fills th
 
 #### Clear the sample data
 
-When the team is ready to type in its own records, run this in Supabase's SQL Editor. It removes every organization, contact, deal, activity, stage change, product and quote, and starts the counts that number quotes and invoices again at 1. It also resets the company settings, so the made-up company is gone: no company name, address, email or phone, Sales tax at 0%, payment terms of 30 days, QT- and INV- as the prefixes, and nobody shown as having changed them. It leaves the people and the tables in place. It's one transaction, so if any part fails, nothing changes.
+When the team is ready to type in its own records, run this in Supabase's SQL Editor. It removes every organization, contact, deal, activity, stage change, product, bill and quote, and starts the counts that number quotes and invoices again at 1. The bills and the quotes go in the same statement as the organizations and the deals, because each bill points at its supplier and each quote at its deal, and Postgres won't empty one without the other. It also resets the company settings, so the made-up company is gone: no company name, address, email or phone, Sales tax at 0%, payment terms of 30 days, QT- and INV- as the prefixes, and nobody shown as having changed them. It leaves the people and the tables in place. It's one transaction, so if any part fails, nothing changes.
 
 ```sql
 begin;
-truncate table quote_lines, quotes, activities, stage_changes, deals, contacts, organizations, products, number_counters;
+truncate table quote_lines, quotes, bills, activities, stage_changes, deals, contacts, organizations, products, number_counters;
 update company_settings set
   company_name = default, address = default, email = default, phone = default,
   tax_label = default, tax_rate = default, payment_terms_days = default,

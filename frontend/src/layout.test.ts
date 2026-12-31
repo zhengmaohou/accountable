@@ -116,16 +116,25 @@ describe("the layout rules", () => {
   });
 
   it("never let a later area import another", () => {
-    // Quotes is the only later area so far, so this has nothing to catch until invoices or bills arrive.
-    expect(AREAS.filter((area) => !FIRST_AREAS.includes(area))).toContain("quotes");
-    const wrong = appCode()
-      .filter(isLaterArea)
+    const later = appCode().filter(isLaterArea);
+    // Bills and quotes are both later areas, so the check is looking in the right place and has two to keep apart.
+    expect(later).toEqual(expect.arrayContaining(["bills/queries.ts", "quotes/queries.ts"]));
+    const wrong = later
       .flatMap((file) => imported(file).map((target) => ({ file, target })))
       .filter(({ file, target }) => isLaterArea(target) && areaOf(target) !== areaOf(file));
     expect(wrong).toEqual([]);
   });
 
-  it("hold quotes/, the first later area, to the three files it builds on", () => {
+  it("let bills/ import only crm/queries.ts of another area's, the company settings included", () => {
+    const shared = (target: string) => target.startsWith("components/") || target.startsWith("lib/");
+    const others = appCode()
+      .filter((file) => file.startsWith("bills/"))
+      .flatMap(imported)
+      .filter((target) => !target.startsWith("bills/") && !shared(target));
+    expect([...new Set(others)]).toEqual(["crm/queries.ts"]);
+  });
+
+  it("hold quotes/ to the three files it builds on", () => {
     const fromOtherAreas = appCode()
       .filter((file) => areaOf(file) === "quotes")
       .flatMap(imported)

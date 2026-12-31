@@ -21,6 +21,7 @@ import { createRequire } from "node:module";
 import { availableParallelism, freemem, tmpdir, totalmem } from "node:os";
 import path from "node:path";
 
+import { filesAsTheyStand, notePass } from "./checked-files.mjs";
 import { ROOT, localEnv, runSync, setup, start, stop } from "./setup.mjs";
 import { TURNS, chooseWorkers, workerPorts } from "./test-plan.mjs";
 import { duration, readPlaywright, readPytest, readVitest, summarize } from "./test-report.mjs";
@@ -274,10 +275,11 @@ async function startRun(mostWorkers) {
   return { startedAt, thisRun, folder, report, text, env };
 }
 
-function finishRun({ startedAt, folder }, finished, { othersBusy = false } = {}) {
+function finishRun({ startedAt, folder }, finished, { othersBusy = false, checked = null } = {}) {
   rmSync(folder, { recursive: true, force: true });
   const summary = summarize(finished, performance.now() - startedAt, { othersBusy });
   console.log(summary.text);
+  if (summary.passed && checked) notePass(checked);
   process.exit(summary.passed ? 0 : 1);
 }
 
@@ -303,6 +305,8 @@ function watchForOtherRuns(thisRun) {
 export async function runChecks({ withCodeChecks, withBrowserTests, failuresOnly = false }) {
   const started = await startRun(withBrowserTests ? chooseBrowserWorkers() : 0);
   const { thisRun, report, text, env } = started;
+  // What a pass will have been a pass of: the files as they are when the checks begin.
+  const checked = withCodeChecks ? filesAsTheyStand() : null;
 
   // Another run's tests slow these down, and the summary says so beside the slow ones.
   const stopWatching = watchForOtherRuns(thisRun);
@@ -311,7 +315,7 @@ export async function runChecks({ withCodeChecks, withBrowserTests, failuresOnly
   const othersBusy = await stopWatching();
   if (withBrowserTests) finished.push(...(await runBrowserTests(thisRun, env, report, text)));
 
-  finishRun(started, finished, { othersBusy });
+  finishRun(started, finished, { othersBusy, checked });
 }
 
 /** npm run e2e: only the end-to-end tests that Playwright's args pick, such as a file or -g, on servers and a database of their own. */

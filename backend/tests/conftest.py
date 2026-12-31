@@ -58,6 +58,7 @@ def _check_database_path() -> None:
 _check_database_path()
 
 from accountable import auth, db, settings, users
+from accountable.bills.tables import bills, number_key
 from accountable.crm import rules
 from accountable.crm.tables import activities, contacts, deals, organizations
 from accountable.products.tables import name_key, products
@@ -140,6 +141,21 @@ class Make:
         row = {"unit_price_cents": 4950, **values}
         with db.writing() as conn:
             return insert_row(conn, products, name=name, name_key=name_key(name), **row)
+
+    def bill(self, organization_id: int, number: str = "LS-20418", **values: Any) -> int:
+        """Unpaid, for $100.00 with no tax, due on TODAY, by nobody, unless told otherwise."""
+        row = {
+            "bill_date": date(2026, 10, 1),
+            "due_date": TODAY,
+            "amount_cents": 10000,
+            "tax_cents": 0,
+            "category": "software",
+            **values,
+        }
+        with db.writing() as conn:
+            return insert_row(
+                conn, bills, organization_id=organization_id, number=number, number_key=number_key(number), **row
+            )
 
 
 @pytest.fixture

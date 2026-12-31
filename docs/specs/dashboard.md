@@ -23,13 +23,13 @@ This month's figures sit beside last month's rather than showing a percentage ch
 - **H7.** **Recent activity** lists the 10 newest activities and stage changes, leaving out anything dated in the future. Each links to its contact or deal.
 - **H8.** Every chart and list has a designed empty state, and nothing divides by zero.
 - **H9.** Each of the five questions in the [Problem](../spec.md#problem) can be answered within two clicks of the dashboard: which companies we deal with, who our contacts are, what's in the pipeline, what happened last with a customer and what needs doing next.
-- **H10.** Other areas can add sections below the dashboard's own, such as what customers owe, in the order `App.tsx` gives them. The dashboard's own part still fills the window, so the page scrolls to them. None do yet.
+- **H10.** Other areas can add sections below the dashboard's own, such as what customers owe, in the order `App.tsx` gives them. The dashboard's own part still fills the window, so the page scrolls to them. The bills area adds the one there is so far, Money, with what we owe, the bills due in the next 30 days and spending by category ([BL20 to BL24](bills.md#the-dashboards-money-section)). H1 to H9 are about the dashboard's own part, so its summary line and figures don't count bills.
 
 ## Screens
 
 ### Dashboard
 
-Everything fits on one screen at 1440 by 900 with no page scrolling, so what needs doing next is always in view. Sections other areas add (H10) come below that screen. The page only scrolls on windows under 760px tall. Follow-ups and Recent activity each scroll by themselves.
+Everything of the dashboard's own fits on one screen at 1440 by 900, so what needs doing next is always in view when the page opens. Sections other areas add (H10) come below that screen, and the page scrolls to them: the Money section is the first, and its screen is in [bills.md](bills.md#money-section). With no such section, the page only scrolls on windows under 760px tall. Follow-ups and Recent activity each scroll by themselves.
 
 The revenue chart is the one bold thing on this screen: a large figure over a solid Sea Green area that runs to the panel's edges. Everything around it stays quiet.
 

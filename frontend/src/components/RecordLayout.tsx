@@ -7,15 +7,30 @@ import { formatDate } from "../lib/dates";
 import type { Authorship, Person } from "../lib/records";
 import { PageHeader } from "./PageHeader";
 
-/** A record page's second button, in place of Delete, such as Archive. */
+/** A record page's button of the area's own: one in place of Delete, such as Archive, or an extra one before Edit. */
 export type HeaderAction = { label: string; icon: ReactNode; onClick: () => void; pending?: boolean };
 
 /** A page gives Delete or another button, never both. */
 type SecondButton = { onDelete: () => void; action?: never } | { action: HeaderAction; onDelete?: never };
 
-type HeaderProps = SecondButton & { title: string; chips?: ReactNode; onEdit: () => void };
+type HeaderProps = SecondButton & {
+  title: string;
+  chips?: ReactNode;
+  /** A button before Edit, such as a bill's Mark paid. The header doesn't know what it does. */
+  extra?: HeaderAction;
+  onEdit: () => void;
+};
 
-export function RecordHeader({ title, chips, onEdit, onDelete, action }: HeaderProps) {
+function HeaderButton({ label, icon, onClick, pending }: HeaderAction) {
+  return (
+    <button type="button" className="btn btn-secondary bg-panel" disabled={pending} onClick={onClick}>
+      {icon}
+      {label}
+    </button>
+  );
+}
+
+export function RecordHeader({ title, chips, extra, onEdit, onDelete, action }: HeaderProps) {
   const second: HeaderAction = action ?? {
     label: "Delete",
     icon: <Trash2 size={15} aria-hidden="true" />,
@@ -25,14 +40,9 @@ export function RecordHeader({ title, chips, onEdit, onDelete, action }: HeaderP
     <PageHeader title={title}>
       {chips}
       <div className="ml-auto flex flex-none gap-2">
-        <button type="button" className="btn btn-secondary bg-panel" onClick={onEdit}>
-          <Pencil size={15} aria-hidden="true" />
-          Edit
-        </button>
-        <button type="button" className="btn btn-secondary bg-panel" disabled={second.pending} onClick={second.onClick}>
-          {second.icon}
-          {second.label}
-        </button>
+        {extra && <HeaderButton {...extra} />}
+        <HeaderButton label="Edit" icon={<Pencil size={15} aria-hidden="true" />} onClick={onEdit} />
+        <HeaderButton {...second} />
       </div>
     </PageHeader>
   );

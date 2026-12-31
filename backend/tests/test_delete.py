@@ -2,6 +2,7 @@ from datetime import date
 
 import pytest
 from accountable import db, holds, main
+from accountable.bills.tables import bills
 from accountable.crm.tables import activities, contacts, deals, organizations, stage_changes
 from accountable.holds import Hold
 from accountable.quotes.tables import quotes
@@ -123,7 +124,7 @@ def test_a_won_deal_stays_counted_after_its_organization_and_contact_go(api, mak
     assert dashboard["deals_won_this_month"] == 1
 
 
-# Only quotes hold a deal so far, and nothing holds an organization, so these stand in for the
+# Only bills hold an organization so far, and only quotes hold a deal, so these stand in for the
 # other areas' records, such as a deal's invoices: a deal's activities, and an organization's
 # contacts and deals.
 STAND_IN_HOLDS = [
@@ -138,10 +139,58 @@ def held(local_app):
     local_app.dependency_overrides[holds.app_holds] = lambda: STAND_IN_HOLDS
 
 
-def test_quotes_hold_their_deal_and_nothing_holds_an_organization_yet():
-    every_hold = [hold for area in main.AREAS for hold in area.holds]
-    assert [(hold.link, hold.noun, hold.held) for hold in every_hold] == [(quotes.c.deal_id, "quote", deals)]
-    assert main.app.state.holds == every_hold
+def where(hold: Hold) -> tuple[str, str, str]:
+    return hold.link.table.name, hold.link.name, hold.noun
+
+
+def test_a_bills_supplier_and_a_quotes_deal_are_the_only_holds_the_areas_give():
+    both = [("bills", "organization_id", "bill"), ("quotes", "deal_id", "quote")]
+    assert [where(hold) for area in main.AREAS for hold in area.holds] == both
+    assert [where(hold) for hold in main.app.state.holds] == both
+    assert [hold.held for hold in main.app.state.holds] == [organizations, deals]
+
+
+def test_an_organization_with_bills_cant_be_deleted_until_they_are_deleted_or_moved(api, make):
+    """Through the app as it's put together, with no stand-in holds (BL17)."""
+    supplier = make.organization("Lumen Stack")
+    other = make.organization("Signal Yard")
+    deleted, moved, last = [make.bill(supplier, f"LS-{number}") for number in range(3)]
+
+    impact = api.get(f"/api/organizations/{supplier}/delete-impact").json()
+    assert impact == {"contacts": 0, "deals": 0, "held_by": [{"noun": "bill", "count": 3}]}
+    refused = api.delete(f"/api/organizations/{supplier}")
+    assert (refused.status_code, refused.json()) == (
+        409,
+        {"detail": "This organization has 3 bills, so it can't be deleted."},
+    )
+    assert count(bills) == 3
+
+    assert api.delete(f"/api/bills/{deleted}").status_code == 204
+    assert api.patch(f"/api/bills/{moved}", json={"organization_id": other}).status_code == 200
+    refused = api.delete(f"/api/organizations/{supplier}")
+    assert (refused.status_code, refused.json()["detail"]) == (
+        409,
+        "This organization has 1 bill, so it can't be deleted.",
+    )
+
+    assert api.delete(f"/api/bills/{last}").status_code == 204
+    assert api.get(f"/api/organizations/{supplier}/delete-impact").json()["held_by"] == []
+    assert api.delete(f"/api/organizations/{supplier}").status_code == 204
+    # The bill that moved now holds its new supplier.
+    assert api.delete(f"/api/organizations/{other}").status_code == 409
+    assert api.get(f"/api/bills/{moved}").json()["organization_name"] == "Signal Yard"
+
+
+def test_a_bill_holds_only_its_own_supplier_and_never_a_deal(api, make):
+    supplier = make.organization("Lumen Stack")
+    customer = make.organization("Harbor & Pine")
+    deal = make.deal(organization_id=customer)
+    make.bill(supplier)
+
+    assert api.get(f"/api/deals/{deal}/delete-impact").json()["held_by"] == []
+    assert api.delete(f"/api/deals/{deal}").status_code == 204
+    assert api.delete(f"/api/organizations/{customer}").status_code == 204
+    assert api.get(f"/api/organizations/{supplier}").status_code == 200
 
 
 def a_quote(api, deal: int) -> dict:

@@ -21,7 +21,7 @@ import {
 const ONE_START_MS = 120_000;
 test.describe.configure({ mode: "serial", timeout: ONE_START_MS });
 
-const SCREENS = ["/", "/organizations", "/contacts", "/deals", "/pipeline", "/products", "/quotes"];
+const SCREENS = ["/", "/organizations", "/contacts", "/deals", "/pipeline", "/products", "/bills", "/quotes"];
 const TEAMMATES = ["Alex Rivera", "Dana Whitfield", "Theo Brandt", "robin@accountable.example"];
 
 let folder: ReturnType<typeof makeCopyFolder>;
@@ -133,12 +133,33 @@ test("npm run seed with the app running brings back the sample data and keeps th
   await page.reload();
   await expect(page.getByText("No organizations match.")).toBeVisible();
 
+  // The 24 customers, and the 5 suppliers the sample bills are from.
   await goto(page, "/organizations");
-  await expect(page.locator("tbody tr")).toHaveCount(24);
+  await expect(page.locator("tbody tr")).toHaveCount(29);
 
   await goto(page, "/products");
   await expect(page.locator("tbody tr")).toHaveCount(10);
   await expect(page.getByRole("checkbox", { name: "Show archived (2)" })).not.toBeChecked();
+
+  // The sample bills fill the Bills table and every part of the dashboard's Money section.
+  await goto(page, "/bills");
+  await expect(page.getByText("1-50 of 70")).toBeVisible();
+  const filter = page.getByRole("group", { name: "Filter by status" });
+  await expect(filter.getByRole("button", { name: /^All/ })).toHaveText("All70");
+  await expect(filter.getByRole("button", { name: /^Overdue/ })).toHaveText("Overdue3");
+  await goto(page, "/bills?q=stonebridge");
+  await expect(page.locator("tbody tr")).toHaveCount(4);
+
+  await goto(page, "/");
+  const money = page.getByRole("region", { name: "Money" });
+  await expect(money.getByRole("link", { name: /^What we owe/ })).toContainText(/\d+ unpaid bills$/);
+  await expect(money.getByRole("link", { name: /^Overdue/ })).toContainText("3 bills overdue");
+  await expect(money.getByRole("link", { name: /^Due in the next 30 days/ })).toContainText(/\d+ bills due$/);
+  const due = await money.getByRole("region", { name: "Bills due in the next 30 days" }).getByRole("link").count();
+  expect(due).toBeGreaterThanOrEqual(5);
+  const spent = await money.getByRole("table").locator("tbody tr td:last-child").allTextContents();
+  expect(spent).toHaveLength(12);
+  expect(spent).not.toContain("$0.00");
 
   // The sample quotes are numbered from 1 again, so the newest is the 40th.
   await goto(page, "/quotes");
@@ -166,10 +187,14 @@ test("npm run empty with the app running keeps the teammates and leaves every sc
   await expect(page.getByText("No contacts yet. Add the first one.")).toBeVisible();
   await goto(page, "/products");
   await expect(page.getByText("No products yet. Add the first one.")).toBeVisible();
+  await goto(page, "/bills");
+  await expect(page.getByText("No bills yet. Add the first one.")).toBeVisible();
   await goto(page, "/quotes");
   await expect(page.getByText("No quotes yet. Add the first one from an open deal.")).toBeVisible();
   await goto(page, "/");
   await expect(page.getByText("No follow-ups due.")).toBeVisible();
+  await expect(page.getByText("No unpaid bills")).toBeVisible();
+  await expect(page.getByText("No bills due in the next 30 days.")).toBeVisible();
   await goto(page, "/pipeline");
   await expect(page.getByText("No deals yet. Add the first one.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Add deal to New" })).toBeVisible();
@@ -187,7 +212,9 @@ test("an emptied database stays empty after a restart", async ({ page }) => {
   await expect(page.getByText("No deals yet. Add the first one.")).toBeVisible();
 });
 
-test("from an empty database, the first organization, contact, deal and product can be added", async ({ page }) => {
+test("from an empty database, the first organization, contact, deal, product and bill can be added", async ({
+  page,
+}) => {
   await openSignedIn(page, "/organizations");
   await page.getByRole("button", { name: "Add organization" }).first().click();
   await page.getByRole("dialog").getByLabel("Name").fill("First Co");
@@ -220,4 +247,18 @@ test("from an empty database, the first organization, contact, deal and product 
   await page.getByRole("dialog").getByLabel("Unit price").fill("49.50");
   await page.getByRole("dialog").getByRole("button", { name: "Save product" }).click();
   await expect(page.getByRole("row", { name: /^First product/ })).toContainText("$49.50");
+
+  await goto(page, "/bills");
+  await page.getByRole("button", { name: "Add bill" }).first().click();
+  await chooseInPicker(page, "Supplier", "First Co");
+  await page.getByRole("dialog").getByLabel("Bill number").fill("FIRST-1");
+  await page.getByRole("dialog").getByLabel("Amount").fill("1,250");
+  await page.getByRole("dialog").getByLabel("Category").selectOption("Office");
+  await page.getByRole("dialog").getByRole("button", { name: "Save bill" }).click();
+  await expect(page.getByRole("row", { name: /^First Co bill FIRST-1/ })).toContainText("$1,250.00");
+
+  await goto(page, "/");
+  await expect(page.getByRole("region", { name: "Money" }).getByRole("link", { name: /^What we owe/ })).toContainText(
+    "$1,250.00",
+  );
 });

@@ -179,6 +179,17 @@ def test_a_products_description_isnt_searched(api, make):
     assert search(api, "harbor")["products"]["count"] == 0
 
 
+def test_a_bills_number_and_notes_find_nothing_and_its_supplier_is_found_as_an_organization(api, make):
+    """Bills aren't in the search (K1): the Bills table has a search of its own."""
+    supplier = make.organization("Lumen Stack")
+    make.bill(supplier, "HARBOR-20418", notes="Harbor mooring fees", category="travel")
+    found = search(api, "harbor")
+    assert list(found) == ["organizations", "contacts", "deals", "products"]
+    assert all(group == {"count": 0, "results": []} for group in found.values())
+    assert search(api, "travel")["organizations"]["count"] == 0
+    assert names(api, "lumen") == ["Lumen Stack"]
+
+
 def test_products_show_five_with_the_count_of_all_in_order(api, make):
     for name in ["Pro seat", "Basic seat", "Seat pack", "Extra seat", "Team seat", "Annual seat"]:
         make.product(name)

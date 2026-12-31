@@ -4,7 +4,7 @@ Part of the [spec](../spec.md), which has the summary, the terms, the quality ru
 
 ## Quotes
 
-- **QT1.** A quote holds the prices offered to a customer on one deal: lines from the price list, each with a quantity and a price, added up, with the tax from the company settings. Quotes is the seventh section in the top bar, after Products ([N1](shell.md#app-shell)). Each quote has its own page, and the pages of deals and organizations list their quotes (QT32, QT33).
+- **QT1.** A quote holds the prices offered to a customer on one deal: lines from the price list, each with a quantity and a price, added up, with the tax from the company settings. Quotes is the eighth section in the top bar, after Bills ([N1](shell.md#app-shell)). Each quote has its own page, and the pages of deals and organizations list their quotes (QT32, QT33).
 - **QT2.** A quote is a draft, sent, accepted or declined. Statuses only move forward, and nothing moves a quote back, so a mistake on a sent quote is fixed by copying it (QT21).
 
 | Status | Can become | By |

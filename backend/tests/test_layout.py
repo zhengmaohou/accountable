@@ -116,12 +116,31 @@ def test_the_first_areas_import_no_other_area_but_company():
 
 
 def test_a_later_area_imports_only_the_first_areas_tables_and_the_crms_rules():
-    """There's no later area yet, so this checks nothing until quotes, invoices or bills arrive."""
+    """bills/ is the first later area, so this has files to check."""
+    checked = set()
     for path in sources():
         own = area_of(path)
         if own is not None and own not in FIRST_AREAS:
+            checked.add(own)
             for area, module in imported_areas(path.read_text()):
                 assert area == own or later_area_may_import(area, module), (path, area, module)
+    assert "bills" in checked  # The check is looking in the right place.
+
+
+def test_bills_imports_only_the_crms_tables_of_another_areas():
+    """Less than a later area may: a bill's supplier is all it needs of the CRM, and it needs nothing of the
+    price list or the company settings."""
+    imported = set()
+    for path in sources():
+        if area_of(path) == "bills":
+            imported |= {found for found in imported_areas(path.read_text()) if found[0] != "bills"}
+    assert imported == {("crm", "tables")}
+
+
+def test_no_first_area_imports_bills():
+    for path in sources():
+        if area_of(path) in FIRST_AREAS:
+            assert not names(path, "bills"), path
 
 
 def test_each_area_has_routes_of_its_own_words():
@@ -129,6 +148,7 @@ def test_each_area_has_routes_of_its_own_words():
     so no two areas' routes may start with the same word."""
     starts = [area.route_starts for area in APP_AREAS]
     assert "products" in starts[1]  # The check is looking in the right place.
+    assert starts[3] == {"bills"}
     for one, area in enumerate(starts):
         for other in starts[one + 1 :]:
             assert area.isdisjoint(other)

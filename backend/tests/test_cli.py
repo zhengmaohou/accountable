@@ -35,6 +35,7 @@ def with_records(make):
     deal = make.deal(organization_id=organization, main_contact_id=contact)
     make.activity(deal_id=deal)
     product = make.product()
+    make.bill(organization)
     with db.writing() as conn:
         dates = {"quote_date": TODAY, "valid_until": TODAY}
         quote = insert_row(
@@ -55,7 +56,7 @@ EMPTY = {table.name: 0 for table in WIPED}
 
 def test_every_table_but_the_people_and_the_settings_is_wiped():
     # The check is looking in the right place.
-    assert {"stage_changes", "products", "number_counters", "quotes", "quote_lines"} <= set(EMPTY)
+    assert {"stage_changes", "products", "number_counters", "bills", "quotes", "quote_lines"} <= set(EMPTY)
     assert {"users", "company_settings"}.isdisjoint(EMPTY)
 
 
@@ -63,7 +64,8 @@ def test_the_wipe_sees_every_areas_tables():
     """A table is in the metadata only once its module is imported, and the wipe goes by the metadata."""
     source = (db.ROOT / "backend" / "accountable" / "cli.py").read_text()
     areas = sorted(path.parent.name for path in (db.ROOT / "backend" / "accountable").glob("*/tables.py"))
-    assert {"company", "crm", "products", "quotes"} <= set(areas)  # The check is looking in the right place.
+    # The check is looking in the right place.
+    assert {"bills", "company", "crm", "products", "quotes"} <= set(areas)
     for area in areas:
         assert f"from accountable.{area} import tables" in source, area
 
@@ -73,7 +75,7 @@ def test_shows_what_will_be_lost_and_needs_yes(with_records, monkeypatch, capsys
     answer(monkeypatch, "yes\n")
     assert cli.main([command]) == 0
     output = capsys.readouterr().out
-    assert "1 organization, 1 contact, 1 deal, 1 activity, 1 product, 1 quote." in output
+    assert "1 organization, 1 contact, 1 deal, 1 activity, 1 product, 1 bill, 1 quote." in output
     assert "can't be undone" in output
 
 
@@ -82,7 +84,8 @@ def test_counts_read_naturally_when_there_are_several(make, monkeypatch, capsys)
     make.organization()
     answer(monkeypatch, "no\n")
     cli.main(["empty"])
-    assert "2 organizations, 0 contacts, 0 deals, 0 activities, 0 products, 0 quotes." in capsys.readouterr().out
+    counted = "2 organizations, 0 contacts, 0 deals, 0 activities, 0 products, 0 bills, 0 quotes."
+    assert counted in capsys.readouterr().out
 
 
 def test_seed_replaces_everything_with_the_sample_data(with_records, monkeypatch):
@@ -90,13 +93,16 @@ def test_seed_replaces_everything_with_the_sample_data(with_records, monkeypatch
     answer(monkeypatch, "yes\n")
     cli.main(["seed"])
     after = counts()
-    assert (after["organizations"], after["contacts"], after["deals"], after["activities"], after["products"]) == (
-        24,
-        75,
-        80,
-        300,
-        12,
-    )
+    assert {
+        name: after[name] for name in ("organizations", "contacts", "deals", "activities", "products", "bills")
+    } == {
+        "organizations": 29,
+        "contacts": 75,
+        "deals": 80,
+        "activities": 300,
+        "products": 12,
+        "bills": 70,
+    }
     assert after["quotes"] == 40
     assert after["quote_lines"] >= 120
     # Each count starts again at 1, and the sample quotes take theirs from there, so the next carries on (M8).
@@ -107,8 +113,9 @@ def test_seed_replaces_everything_with_the_sample_data(with_records, monkeypatch
 
 
 def test_empty_removes_every_record(with_records, monkeypatch):
+    """Bills go before the organizations they hold, and quotes before their deals, or the database would refuse (D4)."""
     before = counts()
-    assert (before["quotes"], before["quote_lines"]) == (1, 1)
+    assert (before["bills"], before["quotes"], before["quote_lines"]) == (1, 1, 1)
     answer(monkeypatch, "yes\n")
     cli.main(["empty"])
     assert counts() == EMPTY
@@ -202,7 +209,7 @@ def test_seed_before_the_first_start_builds_the_database(tmp_path, monkeypatch, 
     monkeypatch.setenv("ACCOUNTABLE_DB", str(path))
     db.dispose()
     assert cli.main(["seed"]) == 0
-    assert (counts()["deals"], counts()["products"], counts()["quotes"]) == (80, 12, 40)
+    assert (counts()["deals"], counts()["products"], counts()["bills"], counts()["quotes"]) == (80, 12, 70, 40)
     assert everyone() == {teammate.id for teammate in users.TEAMMATES}
     assert "Sample data added" in capsys.readouterr().out
     db.dispose()

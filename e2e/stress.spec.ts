@@ -37,11 +37,35 @@ test("the dashboard's data arrives in under 200ms", async ({ page, sessionToken 
   expect(median(readings)).toBeLessThan(200);
 });
 
+test("the Money section's data arrives in under 200ms", async ({ page, sessionToken }) => {
+  await page.goto("/");
+  await expect(page.getByRole("region", { name: "Money" }).getByRole("link", { name: /^What we owe/ })).toBeVisible();
+  const { readings, statuses, unpaid } = await page.evaluate(async (token) => {
+    const times: number[] = [];
+    const codes: number[] = [];
+    let count = 0;
+    for (let reading = 0; reading < 5; reading += 1) {
+      const start = performance.now();
+      const reply = await fetch("/api/bills/summary", { headers: { Authorization: `Bearer ${token}` } });
+      count = (await reply.json()).owed.count;
+      times.push(performance.now() - start);
+      codes.push(reply.status);
+    }
+    return { readings: times, statuses: codes, unpaid: count };
+  }, sessionToken);
+  // A refused read comes back fast too, so only real data counts: a quarter of the 2,000 bills are unpaid.
+  expect(statuses).toEqual([200, 200, 200, 200, 200]);
+  expect(unpaid).toBe(500);
+  console.log(`Money section data: ${median(readings).toFixed(1)}ms`);
+  expect(median(readings)).toBeLessThan(200);
+});
+
 for (const [name, path] of [
   ["Organizations", "/organizations"],
   ["Contacts", "/contacts"],
   ["Deals", "/deals"],
   ["Products", "/products"],
+  ["Bills", "/bills"],
   ["Quotes", "/quotes"],
 ]) {
   test(`${name} opens in under a second`, async ({ page }) => {

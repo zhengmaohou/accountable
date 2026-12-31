@@ -67,6 +67,14 @@ export type RowAction = {
   onClick: () => void;
 };
 
+/** A row's button of the area's own, before Edit, such as a bill's Mark paid. The table doesn't know what it does. */
+export type RowExtra = {
+  /** Its whole name for screen readers, such as "Mark LS-20418 from Lumen Stack paid". */
+  name: string;
+  icon: ReactNode;
+  onClick: () => void;
+};
+
 /** Rows that stay out of the table until a box beside the search shows them, such as archived products. */
 export type HiddenRows<T> = {
   which: (row: T) => boolean;
@@ -81,13 +89,14 @@ export type HiddenRows<T> = {
 };
 
 /**
- * A table gives each row Edit, and Delete or another button, never both. Or no buttons at
- * all, where a row is only opened, as a quote is (QT29).
+ * A table gives each row Edit, and Delete or another button, never both, and before them a
+ * button of the area's own if it has one. Or no buttons at all, where a row is only opened,
+ * as a quote is (QT29).
  */
 type RowButtons<T> =
-  | { onEdit: (row: T) => void; onDelete: (row: T) => void; rowAction?: never }
-  | { onEdit: (row: T) => void; rowAction: (row: T) => RowAction; onDelete?: never }
-  | { onEdit?: never; onDelete?: never; rowAction?: never };
+  | { onEdit: (row: T) => void; onDelete: (row: T) => void; rowAction?: never; rowExtra?: (row: T) => RowExtra }
+  | { onEdit: (row: T) => void; rowAction: (row: T) => RowAction; onDelete?: never; rowExtra?: (row: T) => RowExtra }
+  | { onEdit?: never; onDelete?: never; rowAction?: never; rowExtra?: never };
 
 /** What a filter with no rows says, such as "No expired quotes.", and the button that shows every row (QT31). */
 export type EmptyFilter = { message: string; showAll: string };
@@ -355,11 +364,28 @@ type TableRowProps<T extends RowData> = {
   cells: Map<string, TableColumn<T>>;
   href: string;
   name: string;
-  /** Edit and the row's second button, or nothing for a table whose rows are only opened. */
-  buttons: { onEdit: () => void; second: RowAction } | null;
+  /** The area's own button if it has one, Edit and the row's second button, or nothing for a table whose rows are only opened. */
+  buttons: { extra?: RowExtra; onEdit: () => void; second: RowAction } | null;
   /** Called if this row leaves the table while it has focus, so focus is never left on nothing (Q3). */
   onLeaveWithFocus: () => void;
 };
+
+/** One of a row's icon buttons. A click on it doesn't open the row. */
+function RowButton({ name, onClick, children }: { name: string; onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      aria-label={name}
+      className="icon-btn"
+      onClick={(event) => {
+        event.stopPropagation();
+        onClick();
+      }}
+    >
+      {children}
+    </button>
+  );
+}
 
 function TableRow<T extends RowData>({ row, cells, href, name, buttons, onLeaveWithFocus }: TableRowProps<T>) {
   const navigate = useNavigate();
@@ -399,44 +425,33 @@ function TableRow<T extends RowData>({ row, cells, href, name, buttons, onLeaveW
       })}
       {buttons && (
         <td className="rounded-r-[10px] pr-1 text-right whitespace-nowrap">
-          <button
-            type="button"
-            aria-label={`Edit ${name}`}
-            className="icon-btn"
-            onClick={(event) => {
-              event.stopPropagation();
-              buttons.onEdit();
-            }}
-          >
+          {buttons.extra && (
+            <RowButton name={buttons.extra.name} onClick={buttons.extra.onClick}>
+              {buttons.extra.icon}
+            </RowButton>
+          )}
+          <RowButton name={`Edit ${name}`} onClick={buttons.onEdit}>
             <Pencil size={16} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            aria-label={`${buttons.second.label} ${name}`}
-            className="icon-btn"
-            onClick={(event) => {
-              event.stopPropagation();
-              buttons.second.onClick();
-            }}
-          >
+          </RowButton>
+          <RowButton name={`${buttons.second.label} ${name}`} onClick={buttons.second.onClick}>
             {buttons.second.icon}
-          </button>
+          </RowButton>
         </td>
       )}
     </tr>
   );
 }
 
-/** A row's Edit and second button, or nothing for a table whose rows are only opened. */
+/** A row's buttons: the area's own if it has one, Edit and the second. Or nothing for a table whose rows are only opened. */
 function rowButtons<T>(
   row: T,
-  { onEdit, onDelete, rowAction }: Pick<RowButtons<T>, "onEdit" | "onDelete" | "rowAction">,
+  { onEdit, onDelete, rowAction, rowExtra }: Pick<RowButtons<T>, "onEdit" | "onDelete" | "rowAction" | "rowExtra">,
 ) {
   if (!onEdit) return null;
   const second = rowAction
     ? rowAction(row)
     : { label: "Delete", icon: <Trash2 size={16} aria-hidden="true" />, onClick: () => onDelete!(row) };
-  return { onEdit: () => onEdit(row), second };
+  return { extra: rowExtra?.(row), onEdit: () => onEdit(row), second };
 }
 
 export function DataTable<T extends RowData>({
@@ -454,6 +469,7 @@ export function DataTable<T extends RowData>({
   emptyMessage,
   emptyFilter,
   onEdit,
+  rowExtra,
   onDelete,
   rowAction,
   filters,
@@ -586,7 +602,7 @@ export function DataTable<T extends RowData>({
 
   const cells = new Map(columns.map((column) => [column.id, column]));
 
-  const buttonsFor = (row: T) => rowButtons(row, { onEdit, onDelete, rowAction });
+  const buttonsFor = (row: T) => rowButtons(row, { onEdit, onDelete, rowAction, rowExtra });
 
   const hiddenNote: HiddenNote | null =
     hidden && !shown && hiddenCount > 0
@@ -650,7 +666,7 @@ export function DataTable<T extends RowData>({
                   );
                 })}
                 {onEdit && (
-                  <th scope="col" className="w-[84px]">
+                  <th scope="col" className={rowExtra ? "w-[116px]" : "w-[84px]"}>
                     <span className="sr-only">Actions</span>
                   </th>
                 )}

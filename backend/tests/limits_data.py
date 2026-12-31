@@ -1,4 +1,4 @@
-"""Fills a database to the Q1 limits: 1,000 contacts, 500 deals, 5,000 activities, 500 products,
+"""Fills a database to the Q1 limits: 1,000 contacts, 500 deals, 5,000 activities, 500 products, 2,000 bills,
 and 1,000 quotes with 5,000 lines between them, one of them a draft with 100 lines.
 
 Run on its own, it replaces everything in the ACCOUNTABLE_DB database, for the
@@ -17,6 +17,7 @@ CONTACTS = 1000
 DEALS = 500
 ACTIVITIES = 5000
 PRODUCTS = 500
+BILLS = 2000
 QUOTES = 1000
 QUOTE_LINES = 5000
 LONGEST_QUOTE = 100
@@ -35,6 +36,7 @@ STAGE_SHARE = (
 def fill(conn: Connection, today: date) -> None:
     """Every record is put down to one of the made-up teammates, as in the sample data."""
     from accountable import sample, users, who
+    from accountable.bills.tables import CATEGORIES, bills, number_key
     from accountable.company import sample_data as company_sample_data
     from accountable.crm import rules
     from accountable.crm.tables import activities, contacts, organizations
@@ -143,6 +145,29 @@ def fill(conn: Connection, today: date) -> None:
         for number in range(PRODUCTS)
     ]
     product_ids = conn.scalars(insert(products).returning(products.c.id, sort_by_parameter_order=True), listed).all()
+
+    # A quarter are unpaid: most of those overdue, and the newest due in the next 30 days.
+    rows = []
+    for number in range(BILLS):
+        billed_on = today - timedelta(days=number % 400)
+        due = billed_on + timedelta(days=30)
+        rows.append(
+            {
+                "organization_id": organization_ids[number % ORGANIZATIONS],
+                "number": f"BILL-{number:05d}",
+                "number_key": number_key(f"BILL-{number:05d}"),
+                "bill_date": billed_on,
+                "due_date": due,
+                "amount_cents": 4950 + number * 13_757 % 900_000,
+                "tax_cents": number * 211 % 9000,
+                "category": CATEGORIES[number % len(CATEGORIES)],
+                "notes": f"Bill number {number}" if number % 3 == 0 else None,
+                "paid_on": None if number % 4 == 0 else min(due, today),
+                **who.added(users.teammate(number), now),
+            }
+        )
+    conn.execute(insert(bills), rows)
+
     _fill_quotes(conn, today, deal_ids, [{**product, "id": id} for product, id in zip(listed, product_ids)])
 
 
