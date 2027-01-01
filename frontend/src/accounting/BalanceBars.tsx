@@ -6,7 +6,7 @@ import { StackSegment } from "../components/charts/StackSegment";
 import { useSize } from "../components/charts/useSize";
 import { formatDate } from "../lib/dates";
 import { price } from "../lib/money";
-import { FIGURES, barTotal, barsOf, type Column, type Segment } from "./figures";
+import { FIGURES, barsOf, figuresOf, type Column, type Figure } from "./figures";
 import type { Stop } from "./queries";
 
 export const BARS = {
@@ -20,41 +20,45 @@ export const BARS = {
 
 const PLOT = BARS.height - BARS.top - BARS.bottom;
 
-/** What a segment is called in the tooltip, saying why when it has moved from its own side (Z13). */
-function nameOf({ figure, moved }: Segment) {
-  if (!moved) return figure.label;
-  return `${figure.label} (${figure.key === "profit" ? "a loss" : "below zero"})`;
+/** Figures in the tooltip, each with its swatch and its amount as its column shows it. */
+function TipFigures({ figures, stop }: { figures: Figure[]; stop: Stop }) {
+  return (
+    <ul className="mt-1 text-ink">
+      {figures.map(({ key, label, color }) => (
+        <li key={key} className="flex items-center justify-between gap-4">
+          <span className="flex items-center gap-2">
+            <span aria-hidden="true" className="size-2.5 rounded-full" style={{ background: color }} />
+            {label}
+            {stop.figures[key] < 0n && (key === "profit" ? " (a loss)" : " (below zero)")}
+          </span>
+          <span className="num">{price(stop.figures[key])}</span>
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 type TipProps = { active?: boolean; payload?: { payload: Column }[] };
 
-/** The bar pointed at: its day, each segment and the bar's height. */
+/**
+ * The bar pointed at: its day, then its column's figures and total, so they add up. A figure
+ * drawn here from the other side, being below zero, comes after the total (Z13).
+ */
 function Tip({ active, payload }: TipProps) {
   const column = payload?.[0]?.payload;
   if (!active || !column || column.segments.length === 0) return null;
+  const { side, stop, segments } = column;
+  const moved = segments.filter((segment) => segment.moved).map((segment) => segment.figure);
   return (
     <ChartTooltip
       label={
         <>
-          <span className="block">{formatDate(column.on)}</span>
-          <ul className="mt-1 text-ink">
-            {column.segments.map((segment) => (
-              <li key={segment.figure.key} className="flex items-center justify-between gap-4">
-                <span className="flex items-center gap-2">
-                  <span
-                    aria-hidden="true"
-                    className="size-2.5 rounded-full"
-                    style={{ background: segment.figure.color }}
-                  />
-                  {nameOf(segment)}
-                </span>
-                <span className="num">{price(segment.amount)}</span>
-              </li>
-            ))}
-          </ul>
+          <span className="block">{formatDate(stop.on)}</span>
+          <TipFigures figures={figuresOf(side).filter((figure) => stop.figures[figure.key] !== 0n)} stop={stop} />
           <span className="mt-1 flex justify-between gap-4 font-semibold text-ink">
-            Total <span className="num">{price(barTotal(column.segments))}</span>
+            Total <span className="num">{price(stop.totals[side])}</span>
           </span>
+          {moved.length > 0 && <TipFigures figures={moved} stop={stop} />}
         </>
       }
     />

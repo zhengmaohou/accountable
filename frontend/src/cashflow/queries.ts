@@ -1,8 +1,8 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 
 import { api } from "../lib/api";
 import type { CentsSum } from "../lib/money";
-import { useToday } from "../lib/useToday";
+import { useDaily } from "../lib/useDaily";
 
 export type MonthKind = "past" | "current" | "forecast";
 
@@ -105,16 +105,14 @@ function readCashFlow(reply: CashFlowReply): CashFlow {
 }
 
 /**
- * Keyed by the day, so it's read again when the day changes (Y19), keeping the chart
- * from the day before on screen until the new one arrives.
+ * Read again when the day changes (Y19), keeping the chart from the day before on screen
+ * until a new one arrives.
  */
 export function useCashFlow() {
-  const today = useToday();
   return useQuery({
-    queryKey: ["cash-flow", today],
+    ...useDaily<CashFlowReply>(["cash-flow"]),
     queryFn: () => api<CashFlowReply>("/cash-flow"),
     select: readCashFlow,
-    placeholderData: keepPreviousData,
   });
 }
 
@@ -177,9 +175,8 @@ function readExpected(reply: ExpectedReply): Expected {
 
 /** A month's list, read as its dialog opens (Y17). */
 export function useExpected(month: string) {
-  const today = useToday();
   return useQuery({
-    queryKey: ["cash-flow", "expected", month, today],
+    ...useDaily<ExpectedReply>(["cash-flow", "expected", month]),
     queryFn: () => api<ExpectedReply>(`/cash-flow/expected?month=${encodeURIComponent(month)}`),
     select: readExpected,
   });

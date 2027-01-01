@@ -96,7 +96,7 @@ export function segmentsOf(stop: Stop, side: Side): Segment[] {
   return [...all.filter((segment) => !segment.moved), ...all.filter((segment) => segment.moved)];
 }
 
-/** A bar's height in money: everything in it, each as a positive amount (Z13). */
+/** A bar's height in money: everything in it, each as a positive amount (Z11). */
 export function barTotal(segments: Segment[]): bigint {
   return segments.reduce((sum, { amount }) => sum + (amount < 0n ? -amount : amount), 0n);
 }
@@ -117,7 +117,7 @@ export function fitted(values: number[], height: number, least: number): number[
   }
 }
 
-export type Column = { side: Side; on: string; segments: Segment[]; drawn: number[] };
+export type Column = { side: Side; stop: Stop; segments: Segment[]; drawn: number[] };
 
 /** Enough for the axis to settle. */
 const ROUNDS = 8;
@@ -131,7 +131,7 @@ export function barsOf(stops: Stop[], plotHeight: number): { top: number; column
   const days = stops.map((stop) =>
     SIDES.map(({ side }) => {
       const segments = segmentsOf(stop, side);
-      return { side, on: stop.on, segments, total: Number(barTotal(segments)) };
+      return { side, stop, segments, total: Number(barTotal(segments)) };
     }),
   );
   const most = (day: (typeof days)[number]) => Math.max(...day.map((column) => column.segments.length));
@@ -147,9 +147,9 @@ export function barsOf(stops: Stop[], plotHeight: number): { top: number; column
   }
   const least = (LEAST_HEIGHT * top) / plotHeight;
   const columns = days.map((day) =>
-    day.map(({ side, on, segments, total }) => ({
+    day.map(({ side, stop, segments, total }) => ({
       side,
-      on,
+      stop,
       segments,
       drawn: fitted(
         segments.map((segment) => segment.value),

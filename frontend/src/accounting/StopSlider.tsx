@@ -49,7 +49,7 @@ export function StopSlider({ stops, index, today, onChoose }: Props) {
       <div aria-hidden="true" className="relative mt-1.5 h-[18px] text-[13px] leading-[18px] text-muted">
         {stops.map((stop, place) => (
           <span key={stop.on} className="absolute" style={labelPlace(place, last)}>
-            {place === last ? "Today" : format(parseISO(stop.on), "MMM")}
+            {stop.on === today ? "Today" : format(parseISO(stop.on), "MMM")}
           </span>
         ))}
       </div>

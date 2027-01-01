@@ -140,6 +140,18 @@ describe("reading the cash flow", () => {
     expect(row().getByText("Cash today")).toBeTruthy();
   });
 
+  it("keeps the chart when the day changes and the new day's read fails", async () => {
+    vi.setSystemTime(new Date(2026, 10, 5, 23, 59));
+    let failing = false;
+    show(() => (failing ? FAILED : { body: cashFlowReply() }));
+    await row().findByText("Cash today");
+    failing = true;
+    vi.setSystemTime(new Date(2026, 10, 6, 0, 1));
+    act(() => window.dispatchEvent(new Event("focus")));
+    expect(await screen.findByText("Couldn't refresh this, so it may be out of date.")).toBeTruthy();
+    expect(row().getByText("Cash today")).toBeTruthy();
+  });
+
   it("reads it again when the day changes", async () => {
     vi.setSystemTime(new Date(2026, 10, 5, 23, 59));
     const { calls } = show(cashFlowReply());
