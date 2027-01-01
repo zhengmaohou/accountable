@@ -73,7 +73,7 @@ function appCode() {
 
 describe("the layout rules", () => {
   it("find every area", () => {
-    expect(AREAS).toEqual(["bills", "cashflow", "crm", "invoices", "products", "quotes"]);
+    expect(AREAS).toEqual(["accounting", "bills", "cashflow", "crm", "invoices", "products", "quotes"]);
   });
 
   it("read where each import leads", () => {
@@ -147,13 +147,12 @@ describe("the cash flow", () => {
 });
 
 describe("the Accounting section", () => {
-  // It has no queries.ts until its reports read the books, so the list of areas doesn't find it.
   it("imports no area", () => {
     const importing = appCode()
       .filter((file) => file.startsWith("accounting/"))
       .flatMap((file) => imported(file).map((target) => ({ file, target })));
     expect(importing.map(({ target }) => target)).toContain("components/PageHeader.tsx"); // Looking in the right place.
-    expect(importing.filter(({ target }) => areaOf(target) !== undefined)).toEqual([]);
+    expect(importing.filter(({ target }) => ![undefined, "accounting"].includes(areaOf(target)))).toEqual([]);
   });
 });
 

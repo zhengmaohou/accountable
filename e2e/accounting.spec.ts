@@ -19,7 +19,7 @@ test.beforeEach(resetToSampleData);
 
 const PAGES = [
   ["Profit and loss", "/accounting/profit-and-loss", "It will show revenue, expenses by category"],
-  ["Balance sheet", "/accounting/balance-sheet", "It will show what the business owns"],
+  ["Balance sheet", "/accounting/balance-sheet", "What the business owns"],
   ["Journal", "/accounting/journal", "It will list every journal entry"],
   ["Aged balances", "/accounting/aged-balances", "It will show what customers owe"],
 ];

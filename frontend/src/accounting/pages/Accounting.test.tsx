@@ -12,11 +12,6 @@ const PAGES = [
     "This report is coming soon. It will show revenue, expenses by category, and the profit or loss, month by month.",
   ],
   [
-    "/accounting/balance-sheet",
-    "Balance sheet",
-    "This report is coming soon. It will show what the business owns, what it owes and the owner's equity on a date you choose.",
-  ],
-  [
     "/accounting/journal",
     "Journal",
     "This report is coming soon. It will list every journal entry, with its debits and credits and the invoice, payment or bill it came from.",
@@ -38,6 +33,9 @@ function open(path: string) {
   return { calls, router };
 }
 
+// The links, including the built report's, which the tests below don't open, as it reads the books.
+const ALL = REPORTS.map((report) => [report.name, report.path]);
+
 const links = () => within(screen.getByRole("navigation", { name: "Reports" })).getAllByRole("link");
 
 describe("the Accounting pages", () => {
@@ -53,9 +51,8 @@ describe("the Accounting pages", () => {
 
   it.each(PAGES)("at %s, link to all four in order, with %s marked as current", (path, name) => {
     open(path);
-    expect(links().map((link) => [link.textContent, link.getAttribute("href")])).toEqual(
-      PAGES.map(([address, report]) => [report, address]),
-    );
+    expect(links().map((link) => [link.textContent, link.getAttribute("href")])).toEqual(ALL);
+    expect(ALL.map(([report]) => report)).toEqual(["Profit and loss", "Balance sheet", "Journal", "Aged balances"]);
     expect(links().filter((link) => link.getAttribute("aria-current") === "page")).toEqual([
       screen.getByRole("link", { name }),
     ]);
