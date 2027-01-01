@@ -59,3 +59,15 @@ Fixed, and looked at again at 1440 by 900 in light by the builder, not by ui-che
 - Nit 1: the waiting line is above the "Added by" and "Last changed by" lines.
 
 Left as they are, since ui-check judged that they were there before this change: off-brand 2 and nit 2.
+
+## Second run, on January 1, 2027, with the books, the balance sheet and Aged balances merged in
+
+Checked: accepted quotes with no invoice, with a deal that isn't won, and with a draft, an issued and a void invoice, one sent, one declined and one draft quote, and two draft invoices, an issued and a void one, all in light and dark at 1440 by 900. Four of them at 1280 by 720 in light too. Screenshots: `.playwright-mcp/quote-to-invoice-final/`, which git ignores.
+
+Broken: none. Off-brand: none.
+
+Nit: an invoice's number in its page title is in Instrument Sans, where a quote's is in JetBrains Mono. Left: it was there before this change, as the first run said.
+
+Looked right: the buttons, the links both ways, V32's line and the tax note are as the spec has them, and the draft's Bill to, lines, quantities and prices match its quote's. There were no console errors, and nothing loaded from outside the computer.
+
+Not checked, because ui-check saves nothing: pressing Create invoice, the refusals, a failed read and the note going once issued. The unit and end-to-end tests cover these.

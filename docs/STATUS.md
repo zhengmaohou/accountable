@@ -13,9 +13,9 @@ Before any of that, the unit tests were made quick enough. The untouched branch 
 
 Looked at in a browser with ui-check, and what it found that this change caused is fixed; its last report is `docs/changes/quote-to-invoice/ui-check.md`.
 
-Still to do: the end-to-end and speed tests haven't been run, `e2e/quote-to-invoice.spec.ts` included.
+The full `npm run check`, with the end-to-end and speed tests, passes on Windows with the books, the balance sheet and Aged balances merged in. ui-check's second run, on the same code, found nothing that this change caused.
 
-`main`, with the books, is merged in. Both had a migration `0012`, so the quote links are now `0013`, on top of the books. A local database that already ran this branch's old `0012` is marked as having the books when it doesn't, so it won't upgrade and needs replacing or mending first. `npm run check:quick` passed on 2027-01-01 with 6,522 tests. Two backend tests in `test_accounting.py` took over a second (1.1s and 1.2s). The end-to-end and speed tests weren't run. Only this paragraph was written after it.
+`main`, with the books, is merged in. Both had a migration `0012`, so the quote links are now `0013`, on top of the books. A local database that already ran this branch's old `0012` is marked as having the books when it doesn't, so it won't upgrade and needs replacing or mending first. `npm run check:quick` passed on 2027-01-01 with 6,522 tests. Two backend tests in `test_accounting.py` took over a second (1.1s and 1.2s).
 
 ## Docs reorganized
 
