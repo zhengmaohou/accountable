@@ -40,7 +40,7 @@ function line(id: number, quantity: number, unit_price_cents: number): QuoteLine
 }
 
 /** The form and its preview, saving the way the quote page does. */
-function Harness({ lines }: { lines: QuoteLine[] }) {
+function Harness({ lines, preview }: { lines: QuoteLine[]; preview: boolean }) {
   const { form } = useQuoteForm({ valid_until: "2026-12-05", lines }, "2026-11-05");
   const notify = useNotify();
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
@@ -58,27 +58,34 @@ function Harness({ lines }: { lines: QuoteLine[] }) {
       <button type="submit" form="quote-form">
         Save quote
       </button>
-      <LivePreview
-        control={form.control}
-        look={{ design: "classic", accent: "#0E6B6B", logo: null, logoUrl: null }}
-        number="QT-0004"
-        quoteDate="2026-11-05"
-        company={SETTINGS.company}
-        preparedFor={SETTINGS.preparedFor}
-        taxLabel="Sales tax"
-        taxRate="8.875"
-      />
+      {preview && (
+        <LivePreview
+          control={form.control}
+          look={{ design: "classic", accent: "#0E6B6B", logo: null, logoUrl: null }}
+          number="QT-0004"
+          quoteDate="2026-11-05"
+          company={SETTINGS.company}
+          preparedFor={SETTINGS.preparedFor}
+          taxLabel="Sales tax"
+          taxRate="8.875"
+        />
+      )}
     </>
   );
 }
 
-function show(lines: QuoteLine[] = [], saved: unknown = { body: {} }, products: unknown = PRODUCTS): Call[] {
+function show(
+  lines: QuoteLine[] = [],
+  saved: unknown = { body: {} },
+  products: unknown = PRODUCTS,
+  { preview = true } = {},
+): Call[] {
   const calls = mockApi({ "GET /products": products, "PATCH /quotes/4": () => saved });
   const client = new QueryClient({ defaultOptions: queryDefaults });
   render(
     <QueryClientProvider client={client}>
       <MemoryRouter>
-        <Harness lines={lines} />
+        <Harness lines={lines} preview={preview} />
         <Toaster />
       </MemoryRouter>
     </QueryClientProvider>,
@@ -211,10 +218,20 @@ describe("checks before saving", () => {
     expect(calls.filter((call) => call.method === "PATCH")).toEqual([]);
   });
 
+  // Adding the 101st line and refusing to save it are two tests, as one takes over a second.
+  // Both find by text and press with fireEvent, as over 100 lines role queries and user-event are slow.
+  const lines = (count: number) => Array.from({ length: count }, (_, index) => line(index + 1, 1, 100));
+
+  it("let a 101st line be added", async () => {
+    show(lines(100), undefined, PRODUCTS, { preview: false });
+    fireEvent.click(screen.getByText("Add product"));
+    fireEvent.click(await screen.findByText("Extra user seat", { selector: "[role=option] *" }));
+    expect(boxes(100).quantity.value).toBe("1");
+  });
+
   it("refuse a 101st line", async () => {
-    const calls = show(Array.from({ length: 100 }, (_, index) => line(index + 1, 1, 100)));
-    await addProduct("Extra user seat");
-    await user().click(screen.getByRole("button", { name: "Save quote" }));
+    const calls = show(lines(101), undefined, PRODUCTS, { preview: false });
+    fireEvent.click(screen.getByText("Save quote"));
     expect(await screen.findByText("Keep the quote to 100 lines or fewer")).toBeTruthy();
     expect(calls.filter((call) => call.method === "PATCH")).toEqual([]);
   });

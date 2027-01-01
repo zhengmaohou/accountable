@@ -66,11 +66,9 @@ function show(rows: Row[] | undefined, address = "/", extra = {}) {
   return handlers;
 }
 
+/** Each row's first cell. Read from the DOM, because finding 50 rows by role takes a fifth of a second. */
 function names() {
-  return screen
-    .getAllByRole("row")
-    .slice(1)
-    .map((row) => within(row).getAllByRole("cell")[0].textContent);
+  return Array.from(document.querySelectorAll("tbody tr"), (row) => row.querySelector("td")?.textContent);
 }
 
 function address() {

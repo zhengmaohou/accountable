@@ -12,7 +12,20 @@ import { holdSaves, mockApi, user, type Call } from "../../test-utils";
 import type { DraftRequest, InvoiceDetail, InvoiceLine } from "../queries";
 import { Invoice } from "./Invoice";
 
-afterEach(() => vi.useRealTimers());
+// The preview is drawn unless a test leaves it out.
+const preview = vi.hoisted(() => ({ drawn: true }));
+vi.mock("../../company/DocumentDrawing", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../../company/DocumentDrawing")>();
+  return {
+    DocumentDrawing: (props: Parameters<typeof real.DocumentDrawing>[0]) =>
+      preview.drawn ? <real.DocumentDrawing {...props} /> : null,
+  };
+});
+
+afterEach(() => {
+  preview.drawn = true;
+  vi.useRealTimers();
+});
 
 const ALEX = { id: "teammate-alex-rivera", name: "Alex Rivera" };
 const DANA = { id: "teammate-dana-whitfield", name: "Dana Whitfield" };
@@ -205,8 +218,9 @@ describe("a draft's page", () => {
       await draftPage({ ...DRAFT, lines, tax_rate: item.rate });
       for (const [index, [quantity, cents]] of item.lines.entries()) {
         const card = lineCards()[index];
-        await retype(card.getByLabelText("Quantity"), String(quantity));
-        await retype(card.getByLabelText("Unit price"), (cents / 100).toFixed(2));
+        // One change a box, as typing each figure a key at a time takes most of a second.
+        fireEvent.change(card.getByLabelText("Quantity"), { target: { value: String(quantity) } });
+        fireEvent.change(card.getByLabelText("Unit price"), { target: { value: (cents / 100).toFixed(2) } });
       }
       const dollars = (cents: number) =>
         `$${Math.floor(cents / 100).toLocaleString("en-US")}.${String(cents % 100).padStart(2, "0")}`;
@@ -302,8 +316,11 @@ describe("a draft's page", () => {
 
   it("refuses more than 100 lines", async () => {
     const many = Array.from({ length: 101 }, (_, index) => line(index + 1));
-    const { calls } = await draftPage({ ...DRAFT, lines: many });
-    await user().click(button("Save draft"));
+    preview.drawn = false;
+    const { calls } = open({ ...DRAFT, lines: many });
+    // Found by text and pressed with fireEvent: over 101 lines, role queries and user-event take most of a second.
+    await screen.findByText("Draft invoice", { selector: "h1" });
+    fireEvent.click(screen.getByText("Save draft"));
     expect(await screen.findByText("An invoice can have up to 100 lines")).toBeTruthy();
     expect(sent(calls, "PATCH")).toEqual([]);
   });

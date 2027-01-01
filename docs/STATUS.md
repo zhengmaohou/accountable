@@ -1033,6 +1033,18 @@ A test that failed once under load on the owner's branch is steadier here too, "
 
 `npm run check` passed on 2027-01-01 with all of this but the change to `Board.test.tsx`: 6,583 tests in 15m 46s, of which 4,458 backend, 1,765 frontend, 341 end-to-end and 19 speed, with another worktree's check going beside it. With that change in, `npm run check:quick` passed: 6,223 tests in 6m 01s. This paragraph was written after both, and nothing else has changed since.
 
+## Accounting: build
+
+Built on the `books` branch, following `docs/changes/books/plan.md`. Accountable now keeps double-entry books behind the app: issuing and voiding an invoice, recording and deleting a payment, adding, changing, paying and deleting a bill, and the opening balance each post a journal entry in the same transaction. Migration `0012` adds the two tables and posts entries for the records already there. Accounting is the tenth section, with four pages that say their reports are coming soon, and the backend has the reads the reports will use. The top bar now shows its icons from 1680px wide, not 1536px.
+
+- **Deploying:** merge it while nobody is using the shared app. While Render starts the new version, the old one is still serving, and anything saved in it after the migration has run would have no entry.
+- **Clearing the sample data:** the SQL below now empties `journal_lines` and `journal_entries` too.
+- **Not run in the build:** the end-to-end and speed tests. `e2e/accounting.spec.ts` is new, and `start.spec.ts`, `menu.spec.ts`, `settings.spec.ts` and `quality.spec.ts` changed for the tenth section, so `npm run check` is still to do. The Tab counts in `quality.spec.ts` are each one more than before, worked out and not yet seen to pass.
+- **Not done in the build:** the UI check, the review and `docs/IMPROVE.md`.
+- **Speed at the limits:** in the backend's tests, balances take about 13ms, 12 months' totals 51ms and one month's entries 14ms. Reading every entry at once, which nothing does yet, takes about 170ms.
+- **Beyond the plan:** month keys are now padded to four digits in `months.py`, because asking for months near year 1 crashed the new route. `PageHeader` takes an optional `tab` for the page's title. To keep unit tests under a second, a few older ones in `DataTable.test.tsx`, `QuoteForm.test.tsx` and `Invoice.test.tsx` do the same checks more cheaply, and the limits database is now filled in stages.
+- **Slow unit tests:** in the last `npm run check:quick`, on a slow 4-core machine, two tests in `test_cli.py` that run `seed` took 1.3s and 1.1s, and which ones cross a second varies from run to run. One of them already took 1.1s before this change. Alone, `seed` takes about 0.3s. It now writes the books too, so there's less room. Bringing these under a second is still to do.
+
 ## Running Accountable
 
 Accountable runs two ways:
@@ -1146,11 +1158,11 @@ The first start against an empty Supabase project builds the tables and fills th
 
 #### Clear the sample data
 
-When the team is ready to type in its own records, run this in Supabase's SQL Editor. It removes every organization, contact, deal, activity, stage change, product, quote, invoice, payment and bill, and starts the counts that number quotes and invoices again at 1. It also resets the company settings, so the made-up company is gone: no company name, address, email or phone, Sales tax at 0%, payment terms of 30 days, QT- and INV- as the prefixes, the Classic design in Midnight, no logo, no opening balance, and nobody shown as having changed them. It leaves the people and the tables in place. It's one transaction, so if any part fails, nothing changes.
+When the team is ready to type in its own records, run this in Supabase's SQL Editor. It removes every organization, contact, deal, activity, stage change, product, quote, invoice, payment, bill and journal entry, and starts the counts that number quotes and invoices again at 1. It also resets the company settings, so the made-up company is gone: no company name, address, email or phone, Sales tax at 0%, payment terms of 30 days, QT- and INV- as the prefixes, the Classic design in Midnight, no logo, no opening balance, and nobody shown as having changed them. It leaves the people and the tables in place. It's one transaction, so if any part fails, nothing changes.
 
 ```sql
 begin;
-truncate table quote_lines, quotes, payments, invoice_lines, invoices, activities, stage_changes, deals, contacts,
+truncate table journal_lines, journal_entries, quote_lines, quotes, payments, invoice_lines, invoices, activities, stage_changes, deals, contacts,
   organizations, bills, products, number_counters;
 delete from company_logo;
 update company_settings set
@@ -1163,6 +1175,8 @@ commit;
 ```
 
 Quotes, invoices with their lines and payments, and bills are in the same `truncate` as the deals, organizations and products because each quote and invoice points at its deal, an issued invoice at its organization, their lines at the products and each bill at its supplier, and Postgres won't empty a table that another table's rows still point at. Because it resets the company settings, it's for the start, before the team enters its own company details. Afterwards the Company settings page asks for the company name. New records carry on from the next id, so an old address never opens a different record. There's no undo.
+
+The books are cleared with everything else, and the opening balance's entry goes with them, which is why the same step removes the opening balance.
 
 #### Put it on Render
 
