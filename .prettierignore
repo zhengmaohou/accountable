@@ -6,3 +6,7 @@ package-lock.json
 .claude/
 .mcp.json
 community_contributions/
+# Another tool keeps its own files here, on computers that have it. Git ignores them.
+.github/modernize/
+# The editor writes its settings here in its own format, when it opens the folder.
+.vscode/

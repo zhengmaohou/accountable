@@ -13,7 +13,9 @@ def test_each_font_file_is_there_with_its_licence():
     for name in fonts.FILES.values():
         assert (fonts.FOLDER / name).is_file(), name
     for family in ("InstrumentSans", "InstrumentSerif", "JetBrainsMono"):
-        assert "SIL OPEN FONT LICENSE Version 1.1" in (fonts.FOLDER / f"{family}-OFL.txt").read_text(), family
+        assert "SIL OPEN FONT LICENSE Version 1.1" in (fonts.FOLDER / f"{family}-OFL.txt").read_text(
+            encoding="utf-8"
+        ), family
 
 
 def test_every_font_has_a_width_for_every_character_shown():

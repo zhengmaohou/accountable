@@ -72,7 +72,7 @@ def test_every_table_but_the_people_and_the_settings_is_wiped():
 
 def test_the_wipe_sees_every_areas_tables():
     """A table is in the metadata only once its module is imported, and the wipe goes by the metadata."""
-    source = (db.ROOT / "backend" / "accountable" / "cli.py").read_text()
+    source = (db.ROOT / "backend" / "accountable" / "cli.py").read_text(encoding="utf-8")
     areas = sorted(path.parent.name for path in (db.ROOT / "backend" / "accountable").glob("*/tables.py"))
     # The check is looking in the right place.
     assert {"bills", "company", "crm", "invoices", "products", "quotes"} <= set(areas)

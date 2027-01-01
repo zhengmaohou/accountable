@@ -38,7 +38,7 @@ SPARSE_SETTINGS = {"address": "", "email": "", "phone": "", "tax_label": "", "ta
 
 def recorded(name: str) -> list[str]:
     """The pages as characterization/<name>.txt records them, each under its own --- page N --- heading."""
-    text = (RECORDS / f"{name}.txt").read_text()
+    text = (RECORDS / f"{name}.txt").read_text(encoding="utf-8")
     return [page.rstrip("\n") for page in PAGE_HEADING.split(text)[1:]]
 
 

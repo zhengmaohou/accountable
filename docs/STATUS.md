@@ -1016,6 +1016,23 @@ Left as it is: the run instructions below still say the Documents panel sets how
 - **A quote line's description had no limit.** It's now 1,000 characters, as on an invoice. (Q13)
 - **`ui-check.md`** now reads `cash-flow.md`, and the instructions below say the Documents panel sets how quotes look too.
 
+## The checks on Windows
+
+On the project owner's Windows computer, `npm run check:quick` failed on this version before any change: Prettier on 147 files, ESLint, the secrets check, every backend test, because 12 test files couldn't be loaded, and 12 frontend tests. Most of the fixes are ones the owner had already made on the branch `my-week2day3`, in "Prepare: the checks on Windows" and "Prepare: test runs take turns", fitted onto this version.
+
+- **The backend couldn't start on Windows.** `company/fonts.py` read its JSON without saying it's UTF-8, and Windows assumes another encoding. It and `company/layout.py` now say so, as does every test that reads or writes a file's text.
+- **Line endings:** git had checked 297 files out with Windows line endings, and Prettier expects Unix ones. `.gitattributes` gives every checkout Unix ones, and the working copies were converted. Git lists those as modified until they're next added, though their contents are the same.
+- **Files that aren't the project's:** Prettier and ESLint leave out `.github/modernize/`, Prettier leaves out `.vscode/`, and gitleaks leaves out `.venv/`. The owner had agreed to each on the earlier branch.
+- **Frontend tests that assumed a Mac or Linux:** 11 in `frontend/src/layout.test.ts` and one in `scripts/test-plan.test.mjs` expected forward slashes in paths.
+- **End-to-end tests:** a test stops its own copy of the app with a real Ctrl+C in a hidden console. The workers fit the memory that's free, and one run's end-to-end tests go at a time.
+- **Addresses that name another computer:** the local copy's Vite server refuses a path that starts with two slashes, with a 400. `e2e/security.spec.ts` has the test. It's the one change to what the app does.
+- **The pre-commit hook's secrets step** has no double quotes inside it now, which ended it early on Windows.
+- **Five tests in `scripts/agent-hooks.test.mjs`** that start a Node process have 30 seconds rather than 5.
+
+A test that failed once under load on the owner's branch is steadier here too, "keeps the gap open until the new order arrives" in `Board.test.tsx`: the board closes the gap after a drop once 200ms have passed with no new order, as it should, and a busy computer took longer than that to reach the test's next line. The test now holds that limit back. Delayed by 300ms on purpose, the old test fails and the new one passes, and the new one fails when the board closes the gap at once.
+
+`npm run check` passed on 2027-01-01 with all of this but the change to `Board.test.tsx`: 6,583 tests in 15m 46s, of which 4,458 backend, 1,765 frontend, 341 end-to-end and 19 speed, with another worktree's check going beside it. With that change in, `npm run check:quick` passed: 6,223 tests in 6m 01s. This paragraph was written after both, and nothing else has changed since.
+
 ## Running Accountable
 
 Accountable runs two ways:
@@ -1162,7 +1179,7 @@ On the free plan, the app sleeps after 15 minutes without visits, and the next v
 
 ### Not yet proven
 
-Accountable has only been used on a Mac. It's built to work the same on Windows and Linux. All its checks and tests have also passed on Ubuntu Linux, and CI runs all but the end-to-end and speed tests there on every push, but nobody has used it there yet, or tried Windows at all. Safari and Firefox may work, but only Chrome is checked.
+Accountable was built on a Mac. It's built to work the same on Windows and Linux. All its checks and tests have also passed on Ubuntu Linux, and CI runs all but the end-to-end and speed tests there on every push, but nobody has used it there yet. They pass on Windows too, since [The checks on Windows](#the-checks-on-windows). Safari and Firefox may work, but only Chrome is checked.
 
 ## Running the tests
 

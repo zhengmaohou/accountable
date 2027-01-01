@@ -55,11 +55,11 @@ def describe() -> dict[str, Any]:
 
 
 def read() -> dict[str, Any]:
-    return json.loads(DESCRIBED.read_text())
+    return json.loads(DESCRIBED.read_text(encoding="utf-8"))
 
 
 def main() -> None:
-    DESCRIBED.write_text(json.dumps(describe(), ensure_ascii=False, indent=2) + "\n")
+    DESCRIBED.write_text(json.dumps(describe(), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"Wrote {DESCRIBED.relative_to(db.ROOT)}. Run npm run format to lay it out.")
 
 

@@ -34,7 +34,7 @@ def area_of(path: Path) -> str | None:
 
 
 def names(path: Path, area: str) -> bool:
-    return bool(re.search(rf"accountable\.{area}\b|import {area}\b", path.read_text()))
+    return bool(re.search(rf"accountable\.{area}\b|import {area}\b", path.read_text(encoding="utf-8")))
 
 
 def test_the_areas_are_found():
@@ -109,10 +109,10 @@ def test_the_first_areas_import_no_other_area_but_company():
     for path in sources():
         own = area_of(path)
         if own in FIRST_AREAS:
-            others = {area for area, _ in imported_areas(path.read_text())} - {own}
+            others = {area for area, _ in imported_areas(path.read_text(encoding="utf-8"))} - {own}
             assert others <= (set() if own == "company" else OTHERS_MAY_IMPORT), path
     # The check is looking in the right place.
-    assert ("crm", "rules") in imported_areas((PACKAGE / "crm" / "routers" / "deals.py").read_text())
+    assert ("crm", "rules") in imported_areas((PACKAGE / "crm" / "routers" / "deals.py").read_text(encoding="utf-8"))
 
 
 def test_a_later_area_imports_only_the_first_areas_tables_and_the_crms_rules():
@@ -120,13 +120,13 @@ def test_a_later_area_imports_only_the_first_areas_tables_and_the_crms_rules():
     for path in sources():
         own = area_of(path)
         if own is not None and own not in FIRST_AREAS:
-            for area, module in imported_areas(path.read_text()):
+            for area, module in imported_areas(path.read_text(encoding="utf-8")):
                 assert area == own or later_area_may_import(area, module), (path, area, module)
     # The check is looking in the right place.
-    assert ("crm", "rules") in imported_areas((PACKAGE / "quotes" / "router.py").read_text())
-    assert ("products", "tables") in imported_areas((PACKAGE / "quotes" / "tables.py").read_text())
-    assert ("crm", "tables") in imported_areas((PACKAGE / "bills" / "router.py").read_text())
-    assert ("crm", "tables") in imported_areas((PACKAGE / "invoices" / "tables.py").read_text())
+    assert ("crm", "rules") in imported_areas((PACKAGE / "quotes" / "router.py").read_text(encoding="utf-8"))
+    assert ("products", "tables") in imported_areas((PACKAGE / "quotes" / "tables.py").read_text(encoding="utf-8"))
+    assert ("crm", "tables") in imported_areas((PACKAGE / "bills" / "router.py").read_text(encoding="utf-8"))
+    assert ("crm", "tables") in imported_areas((PACKAGE / "invoices" / "tables.py").read_text(encoding="utf-8"))
 
 
 def test_the_cash_flow_imports_no_area_but_company():
@@ -134,7 +134,7 @@ def test_the_cash_flow_imports_no_area_but_company():
     found = set()
     for path in sources():
         if area_of(path) == "cashflow":
-            found |= {area for area, _ in imported_areas(path.read_text())} - {"cashflow"}
+            found |= {area for area, _ in imported_areas(path.read_text(encoding="utf-8"))} - {"cashflow"}
     assert found == {"company"}
 
 
@@ -168,7 +168,7 @@ def test_db_search_holds_months_and_cash_never_name_an_area(module, area):
 
 def test_there_is_no_raw_sql():
     for path in sources():
-        text = path.read_text()
+        text = path.read_text(encoding="utf-8")
         assert "exec_driver_sql" not in text, path
         assert not re.search(r"\bfrom sqlalchemy import [^\n]*\b(text|literal_column)\b", text), path
         assert not re.search(r"\b(sa|sqlalchemy)\.(text|literal_column)\(", text), path
@@ -181,7 +181,7 @@ TURNS_ON_ROW_LEVEL_SECURITY = re.compile(r"""op\.execute\(f?"ALTER TABLE (\w+|\{
 
 
 def test_the_only_sql_in_a_string_turns_on_row_level_security_in_a_migration():
-    found = {path: SQL_IN_A_STRING.findall(path.read_text()) for path in sources()}
+    found = {path: SQL_IN_A_STRING.findall(path.read_text(encoding="utf-8")) for path in sources()}
     for path, calls in found.items():
         if calls:
             assert path.is_relative_to(PACKAGE / "migrations" / "versions"), path
@@ -193,4 +193,4 @@ def test_the_only_sql_in_a_string_turns_on_row_level_security_in_a_migration():
 def test_sqlite_specific_code_stays_in_db():
     for path in sources():
         if path.name != "db.py":
-            assert "sqlite3" not in path.read_text(), path
+            assert "sqlite3" not in path.read_text(encoding="utf-8"), path

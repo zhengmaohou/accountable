@@ -223,7 +223,7 @@ test.describe("a copy of the app of its own", () => {
         expect(await portIsOpen(COPY_WEB_PORT)).toBe(true);
         expect(await portIsOpen(COPY_API_PORT)).toBe(true);
       } finally {
-        await copy.stop("SIGINT");
+        await copy.stop();
       }
 
       await expect.poll(() => portIsOpen(COPY_WEB_PORT)).toBe(false);

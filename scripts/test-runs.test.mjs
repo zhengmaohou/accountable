@@ -9,6 +9,9 @@ const POLL_MS = 10;
 const SETTLE_MS = 100;
 // For a run that looks rarely, so that a run polling every POLL_MS has every chance to get in before it.
 const SLOW_POLL_MS = 300;
+// The longest a run may take to say why it's waiting. It asks the other runs over sockets before
+// it says so, which a computer busy with another test run can stretch well past SETTLE_MS.
+const SAY_WITHIN_MS = 2000;
 
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -55,16 +58,21 @@ async function someFreePorts(count) {
   return ports;
 }
 
-/** The speed tests' turn, the slots and the two turns to go. */
+/** The speed tests' turn, the end-to-end tests' turn, the slots and the two turns to go. */
 async function testPorts({ slots = 2 } = {}) {
-  const [speedTurn, ...others] = await someFreePorts(1 + slots + 2);
-  return { speedTurn, slots: others.slice(0, slots), turns: others.slice(slots) };
+  const [speedTurn, endToEndTurn, ...others] = await someFreePorts(2 + slots + 2);
+  return { speedTurn, endToEndTurn, slots: others.slice(0, slots), turns: others.slice(slots) };
 }
 
 async function join(ports, options = {}) {
   const run = await joinTestRuns({ ports, pollMs: POLL_MS, ...options });
   runs.push(run);
   return run;
+}
+
+/** Waits until a run has said why it's waiting, so no test looks for that before a busy computer lets the run say it. */
+function said(onWait) {
+  return vi.waitFor(() => expect(onWait).toHaveBeenCalled(), { timeout: SAY_WITHIN_MS, interval: POLL_MS });
 }
 
 /** Whether the promise has settled within SETTLE_MS. */
@@ -124,6 +132,7 @@ describe("joinTestRuns", () => {
     const onWait = vi.fn();
     const turn = third.takeTurn(onWait);
     expect(await settles(turn)).toBe(false);
+    await said(onWait);
     expect(onWait).toHaveBeenCalledTimes(1);
     expect(onWait).toHaveBeenCalledWith({ waitingFor: "turn", ahead: 0 });
     expect(await third.otherBusyRuns()).toBe(2);
@@ -139,6 +148,8 @@ describe("joinTestRuns", () => {
     const onWait = vi.fn();
     const turns = runs.map((run) => run.takeTurn(onWait));
 
+    // Once the third run has said so, long enough again for any of them to say more.
+    await said(onWait);
     await pause(SETTLE_MS);
     expect(onWait).toHaveBeenCalledExactlyOnceWith({ waitingFor: "turn", ahead: 0 });
 
@@ -172,6 +183,7 @@ describe("joinTestRuns", () => {
     const laterWaits = vi.fn();
     const laterTurn = lowerSlot.takeTurn(laterWaits);
     expect(await settles(laterTurn)).toBe(false);
+    await said(laterWaits);
     expect(laterWaits).toHaveBeenCalledWith({ waitingFor: "turn", ahead: 1 });
 
     await first.leave();
@@ -192,6 +204,7 @@ describe("joinTestRuns", () => {
     const onWait = vi.fn();
     const turn = speed.takeSpeedTurn(onWait);
     expect(await settles(turn)).toBe(false);
+    await said(onWait);
     expect(onWait).toHaveBeenCalledTimes(1);
 
     await busy.leave();
@@ -209,6 +222,7 @@ describe("joinTestRuns", () => {
     const onWait = vi.fn();
     const busy = other.takeTurn(onWait);
     expect(await settles(busy)).toBe(false);
+    await said(onWait);
     expect(onWait).toHaveBeenCalledWith({ waitingFor: "speed tests" });
     expect(await speed.otherBusyRuns()).toBe(0);
 
@@ -234,6 +248,7 @@ describe("joinTestRuns", () => {
       await firstSpeedTurn
     )();
     expect(await settles(turn)).toBe(false);
+    await said(onWait);
     expect(onWait).toHaveBeenCalledExactlyOnceWith({ waitingFor: "speed tests" });
 
     await (
@@ -252,6 +267,66 @@ describe("joinTestRuns", () => {
     expect(await settles(secondTurn)).toBe(false);
 
     await handBack();
+    await (
+      await secondTurn
+    )();
+  });
+
+  it("gives the end-to-end tests' turn to one run at a time, and says once that it's waiting", async () => {
+    const ports = await testPorts();
+    const first = await join(ports);
+    const second = await join(ports);
+    await first.takeTurn();
+    await second.takeTurn();
+    const handBack = await first.takeEndToEndTurn();
+
+    const onWait = vi.fn();
+    const secondTurn = second.takeEndToEndTurn(onWait);
+    expect(await settles(secondTurn)).toBe(false);
+    await said(onWait);
+    expect(onWait).toHaveBeenCalledTimes(1);
+
+    await handBack();
+    await (
+      await secondTurn
+    )();
+  });
+
+  it("keeps a run busy while it waits for the end-to-end tests' turn and has it, so speed tests wait for both", async () => {
+    const ports = await testPorts();
+    const first = await join(ports);
+    const second = await join(ports);
+    await first.takeTurn();
+    await second.takeTurn();
+    const firstHandsBack = await first.takeEndToEndTurn();
+    const secondTurn = second.takeEndToEndTurn();
+    expect(await first.otherBusyRuns()).toBe(1);
+
+    // The first run's end-to-end tests are over, and the second's begin.
+    await firstHandsBack();
+    const firstSpeedTurn = first.takeSpeedTurn();
+    const secondHandsBack = await secondTurn;
+    expect(await settles(firstSpeedTurn)).toBe(false);
+
+    await secondHandsBack();
+    const secondSpeedTurn = second.takeSpeedTurn();
+    await (
+      await firstSpeedTurn
+    )();
+    await (
+      await secondSpeedTurn
+    )();
+  });
+
+  it("gives the end-to-end tests' turn back when its run leaves, as a run that crashes does", async () => {
+    const ports = await testPorts();
+    const first = await join(ports);
+    const second = await join(ports);
+    await first.takeEndToEndTurn();
+
+    const secondTurn = second.takeEndToEndTurn();
+    expect(await settles(secondTurn)).toBe(false);
+    await first.leave();
     await (
       await secondTurn
     )();
@@ -276,6 +351,13 @@ describe("joinTestRuns", () => {
     const turns = [await anotherProgramsPort(), await anotherProgramsPort()];
     const run = await join({ ...ports, turns });
     await expect(run.takeTurn()).rejects.toThrow(`Port ${turns[0]} is in use by another program`);
+  });
+
+  it("stops with a message when another program has the end-to-end tests' port", async () => {
+    const ports = await testPorts();
+    const endToEndTurn = await anotherProgramsPort();
+    const run = await join({ ...ports, endToEndTurn });
+    await expect(run.takeEndToEndTurn()).rejects.toThrow(`Port ${endToEndTurn} is in use by another program`);
   });
 
   it("stops with a message when another program has the speed tests' port", async () => {

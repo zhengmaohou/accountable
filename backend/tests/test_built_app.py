@@ -29,11 +29,11 @@ def built(tmp_path) -> Path:
     """A stand-in repo: frontend/dist as the build leaves it, with secrets beside and above it."""
     dist = tmp_path / "frontend" / "dist"
     (dist / "assets").mkdir(parents=True)
-    (dist / "index.html").write_text(PAGE)
-    (dist / "assets" / "index-3f9a.js").write_text("console.log('Accountable');")
-    (dist / "favicon.svg").write_text("<svg xmlns='http://www.w3.org/2000/svg'/>")
-    (tmp_path / "secret.txt").write_text(SECRET)
-    (tmp_path / "frontend" / "secret.txt").write_text(SECRET)
+    (dist / "index.html").write_text(PAGE, encoding="utf-8")
+    (dist / "assets" / "index-3f9a.js").write_text("console.log('Accountable');", encoding="utf-8")
+    (dist / "favicon.svg").write_text("<svg xmlns='http://www.w3.org/2000/svg'/>", encoding="utf-8")
+    (tmp_path / "secret.txt").write_text(SECRET, encoding="utf-8")
+    (tmp_path / "frontend" / "secret.txt").write_text(SECRET, encoding="utf-8")
     return dist
 
 

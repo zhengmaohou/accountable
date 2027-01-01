@@ -347,9 +347,9 @@ def supabase() -> StandInSupabase:
 def built_frontend(tmp_path_factory) -> Path:
     """A stand-in for frontend/dist, which the tests never build."""
     folder = tmp_path_factory.mktemp("dist")
-    (folder / "index.html").write_text("<!doctype html><title>Accountable</title>")
+    (folder / "index.html").write_text("<!doctype html><title>Accountable</title>", encoding="utf-8")
     (folder / "assets").mkdir()
-    (folder / "assets" / "app.js").write_text("console.log('Accountable');")
+    (folder / "assets" / "app.js").write_text("console.log('Accountable');", encoding="utf-8")
     return folder
 
 

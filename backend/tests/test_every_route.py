@@ -381,7 +381,7 @@ def test_nothing_else_is_served_under_api(client, path):
 def test_the_api_isnt_described_anywhere(client, built_frontend, path):
     """The local copy serves nothing outside /api, and the shared app serves its page."""
     reply = client.get(path)
-    assert reply.status_code == 404 or reply.text == (built_frontend / "index.html").read_text()
+    assert reply.status_code == 404 or reply.text == (built_frontend / "index.html").read_text(encoding="utf-8")
 
 
 def test_a_crash_answers_in_plain_json_and_gives_nothing_away(client, monkeypatch):

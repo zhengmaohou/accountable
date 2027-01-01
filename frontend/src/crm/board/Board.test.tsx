@@ -1,6 +1,6 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { COLUMN_WIDTH, layOutBoard, middleOf, user } from "../../test-utils";
 import type { Deal, Stage } from "../queries";
@@ -239,6 +239,20 @@ describe("moving a card with the keyboard", () => {
 });
 
 describe("after a drop", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  /**
+   * Keeps the board's own limit on how long the gap waits, 200ms, from running out first when
+   * a busy computer takes longer than that to get from the drop to the next line of a test.
+   */
+  function holdTheGapsLimit() {
+    const start = globalThis.setTimeout;
+    vi.spyOn(globalThis, "setTimeout").mockImplementation(((run: () => void, ms?: number) =>
+      start(run, ms === 200 ? 60_000 : ms)) as typeof setTimeout);
+  }
+
   /** A board of three cards, and the order it has once A has moved below B. */
   function threeCards() {
     const [a, b, c] = [deal("A", "proposal"), deal("B", "proposal"), deal("C", "proposal")];
@@ -254,6 +268,7 @@ describe("after a drop", () => {
   }
 
   it("keeps the gap open until the new order arrives", async () => {
+    holdTheGapsLimit();
     const { showDeals, aBelowB } = threeCards();
     await press("A", "Space", "ArrowDown", "Space");
     expect(screen.getByTestId("drop-gap")).toBeTruthy();

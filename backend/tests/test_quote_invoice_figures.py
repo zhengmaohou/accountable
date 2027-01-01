@@ -13,7 +13,7 @@ import pytest
 from accountable import db
 from pdf_text import pages_text
 
-CASES = json.loads((db.ROOT / "shared" / "totals-cases.json").read_text())
+CASES = json.loads((db.ROOT / "shared" / "totals-cases.json").read_text(encoding="utf-8"))
 CAN_BE_ISSUED = [case for case in CASES if case["total"] > 0]
 
 

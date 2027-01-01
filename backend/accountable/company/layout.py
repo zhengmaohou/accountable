@@ -19,7 +19,7 @@ from typing import Any
 from accountable import db
 from accountable.company import fonts
 
-DESIGNS = json.loads((db.ROOT / "shared" / "document-designs.json").read_text())
+DESIGNS = json.loads((db.ROOT / "shared" / "document-designs.json").read_text(encoding="utf-8"))
 FONTS = fonts.read()["fonts"]
 
 Item = dict[str, Any]

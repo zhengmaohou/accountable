@@ -6,7 +6,7 @@ import pytest
 from accountable import db
 from accountable.company import layout
 
-CASES = json.loads((db.ROOT / "shared" / "document-layout-cases.json").read_text())["cases"]
+CASES = json.loads((db.ROOT / "shared" / "document-layout-cases.json").read_text(encoding="utf-8"))["cases"]
 PAGE = layout.DESIGNS["page"]
 BY_NAME = {case["name"]: case for case in CASES}
 

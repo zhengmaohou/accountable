@@ -17,6 +17,10 @@ import {
 
 const HERE = import.meta.dirname;
 
+// Starting a Node process can take several seconds while two test runs' checks start at the
+// same moment, which the turns allow: 5 to 8 seconds were seen on Windows, past the usual 5.
+const STARTS_PROCESSES = { timeout: 30_000 };
+
 function hook(script, input) {
   const run = spawnSync(process.execPath, [path.join(HERE, script)], {
     input: JSON.stringify(input),
@@ -68,7 +72,7 @@ describe("envGuardReply", () => {
     (command) => expect(envGuardReply({ tool_name: "Bash", tool_input: { command } })).toBeNull(),
   );
 
-  it("answers Claude Code through the hook script", () => {
+  it("answers Claude Code through the hook script", STARTS_PROCESSES, () => {
     const blocked = hook("agent-guard-env.mjs", { tool_name: "Write", tool_input: { file_path: "/repo/.env" } });
     expect(blocked.code).toBe(0);
     expect(blocked.reply.hookSpecificOutput).toMatchObject({ hookEventName: "PreToolUse", permissionDecision: "deny" });
@@ -120,7 +124,7 @@ describe("uvGuardReply", () => {
     expect(uvGuardReply({ tool_name: "Write", tool_input: { file_path: "a.py", content: "python3 x" } })).toBeNull();
   });
 
-  it("answers Claude Code through the hook script", () => {
+  it("answers Claude Code through the hook script", STARTS_PROCESSES, () => {
     const blocked = hook("agent-guard-uv.mjs", { tool_name: "Bash", tool_input: { command: "pip install requests" } });
     expect(blocked.code).toBe(0);
     expect(blocked.reply.hookSpecificOutput).toMatchObject({ hookEventName: "PreToolUse", permissionDecision: "deny" });
@@ -202,7 +206,7 @@ describe("readOnlyGuardReply", () => {
     expect(readOnlyGuardReply({ tool_name: "Bash", tool_input: { command: "git diff main" } })).toBeNull();
   });
 
-  it("answers Claude Code through the hook script", () => {
+  it("answers Claude Code through the hook script", STARTS_PROCESSES, () => {
     const blocked = hook("agent-guard-read-only.mjs", { tool_name: "Bash", tool_input: { command: "git stash" } });
     expect(blocked.code).toBe(0);
     expect(blocked.reply.hookSpecificOutput).toMatchObject({ hookEventName: "PreToolUse", permissionDecision: "deny" });
@@ -245,7 +249,7 @@ describe("playwrightFolderGuardReply", () => {
     expect(playwrightFolderGuardReply({ tool_name: "mcp__playwright__browser_take_screenshot" })).toBeNull();
   });
 
-  it("answers Claude Code through the hook script", () => {
+  it("answers Claude Code through the hook script", STARTS_PROCESSES, () => {
     const blocked = hook("agent-guard-playwright-folder.mjs", screenshot("dashboard.png"));
     expect(blocked.code).toBe(0);
     expect(blocked.reply.hookSpecificOutput).toMatchObject({ hookEventName: "PreToolUse", permissionDecision: "deny" });
@@ -280,7 +284,7 @@ describe("stopHookReply", () => {
     expect(runCheck).not.toHaveBeenCalled();
   });
 
-  it("lets the agent stop straight away through the hook script, once it has been sent back", () => {
+  it("lets the agent stop straight away through the hook script, once it has been sent back", STARTS_PROCESSES, () => {
     expect(hook("agent-check-on-stop.mjs", { hook_event_name: "Stop", stop_hook_active: true })).toEqual({
       code: 0,
       reply: null,

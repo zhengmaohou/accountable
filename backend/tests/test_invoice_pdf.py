@@ -138,7 +138,7 @@ def test_the_fonts_are_carried_in_the_file_cut_down_and_its_title_is_the_number(
 @pytest.fixture(scope="module")
 def hundred_lines() -> PdfReader:
     """Made once, from the shared case, for the tests that read it."""
-    cases = json.loads((db.ROOT / "shared" / "document-layout-cases.json").read_text())["cases"]
+    cases = json.loads((db.ROOT / "shared" / "document-layout-cases.json").read_text(encoding="utf-8"))["cases"]
     [case] = [case for case in cases if case["name"] == "100 lines over several pages"]
     return read(pdf.draw(layout.lay_out(case["document"]), title="INV-0042", logo=None))
 

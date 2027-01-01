@@ -9,7 +9,9 @@ CONTACTS = "/api/contacts"
 DEALS = "/api/deals"
 ACTIVITIES = "/api/activities"
 
-WEBSITES = json.loads((Path(__file__).resolve().parents[2] / "shared" / "website-cases.json").read_text())
+WEBSITES = json.loads(
+    (Path(__file__).resolve().parents[2] / "shared" / "website-cases.json").read_text(encoding="utf-8")
+)
 
 
 def error_fields(reply) -> dict[str, str]:

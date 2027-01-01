@@ -18,7 +18,7 @@ from sqlalchemy import insert, select
 from sqlalchemy.exc import IntegrityError
 
 SETTINGS = "/api/settings"
-CASES = json.loads((Path(__file__).resolve().parents[2] / "shared" / "settings-cases.json").read_text())
+CASES = json.loads((Path(__file__).resolve().parents[2] / "shared" / "settings-cases.json").read_text(encoding="utf-8"))
 ALEX, DANA = TEAMMATES[0], TEAMMATES[1]
 SAVED_AT = "2026-10-31T15:00:00Z"  # conftest's NOW, as replies write it
 
@@ -548,7 +548,9 @@ def test_a_second_row_cant_be_added(database, values):
 
 # How invoices look: the design, the accent color and the logo (B18 to B22)
 
-ACCENT_CASES = json.loads((Path(__file__).resolve().parents[2] / "shared" / "accent-cases.json").read_text())
+ACCENT_CASES = json.loads(
+    (Path(__file__).resolve().parents[2] / "shared" / "accent-cases.json").read_text(encoding="utf-8")
+)
 ACCENT_MESSAGES = {
     "format": "Enter a color as # and six hex digits, such as #0E6B6B",
     "light": "Too light to read on white. Choose a darker color",

@@ -603,7 +603,7 @@ def test_the_migrations_have_one_head():
 
 def test_the_migrations_see_every_areas_tables():
     """A table is in the metadata only once its module is imported. Without its import, autogenerate would drop it."""
-    env = (db.MIGRATIONS / "env.py").read_text()
+    env = (db.MIGRATIONS / "env.py").read_text(encoding="utf-8")
     areas = sorted(path.parent.name for path in db.MIGRATIONS.parent.glob("*/tables.py"))
     # The check is looking in the right place.
     assert {"bills", "company", "crm", "products", "quotes"} <= set(areas)

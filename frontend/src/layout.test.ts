@@ -17,6 +17,11 @@ function code(folder: string) {
   return filesIn(path.join(SOURCE, folder)).filter((file) => /\.tsx?$/.test(file) && !/\.test\.tsx?$/.test(file));
 }
 
+/** A file's path from src/, with the same slashes on every system. */
+function named(file: string) {
+  return path.relative(SOURCE, file).split(path.sep).join("/");
+}
+
 // Each business area's folder, found by its queries, so a later area is held to the rules too.
 const AREAS = readdirSync(SOURCE).filter((name) => existsSync(path.join(SOURCE, name, "queries.ts")));
 // The areas the later ones build on. A later area, such as invoices, may import their
@@ -45,7 +50,7 @@ function laterAreaMayImport(target: string) {
 
 /** The file an import names, as a path from src, such as "crm/queries.ts". */
 function resolved(file: string, specifier: string) {
-  const target = path.relative(SOURCE, path.resolve(path.dirname(path.join(SOURCE, file)), specifier));
+  const target = named(path.resolve(path.dirname(path.join(SOURCE, file)), specifier));
   const found = ["", ".ts", ".tsx"].find((ending) => {
     const candidate = path.join(SOURCE, target + ending);
     return existsSync(candidate) && statSync(candidate).isFile();
@@ -62,7 +67,7 @@ function imported(file: string) {
 /** The app's own code, as paths from src, leaving out the tests' helpers. */
 function appCode() {
   return code(".")
-    .map((file) => path.relative(SOURCE, file))
+    .map(named)
     .filter((file) => !path.basename(file).startsWith("test-"));
 }
 
@@ -152,7 +157,7 @@ describe("the company settings", () => {
 
   it("are named only by App.tsx among the top-level files, components/ and lib/, which every area shares", () => {
     const shared = code(".")
-      .map((file) => path.relative(SOURCE, file))
+      .map(named)
       .filter((file) => !file.includes("/") || file.startsWith("components/") || file.startsWith("lib/"))
       .filter((file) => !path.basename(file).startsWith("test-"));
     expect(shared).toContain("components/UserMenu.tsx"); // The check is looking in the right place.
@@ -168,7 +173,7 @@ describe("talking to the backend", () => {
     const callers = filesIn(SOURCE)
       .filter((file) => /\.tsx?$/.test(file) && !/\.test\.tsx?$/.test(file) && !file.endsWith("test-utils.tsx"))
       .filter((file) => /\bfetch\(/.test(readFileSync(file, "utf8")))
-      .map((file) => path.relative(SOURCE, file));
+      .map(named);
     expect(callers).toEqual(["lib/api.ts"]);
   });
 });

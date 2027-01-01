@@ -9,7 +9,7 @@ from accountable import db
 from accountable.company import tax
 from pydantic import BaseModel, ValidationError
 
-CASES = json.loads((db.ROOT / "shared" / "totals-cases.json").read_text())
+CASES = json.loads((db.ROOT / "shared" / "totals-cases.json").read_text(encoding="utf-8"))
 
 
 @dataclass(frozen=True)

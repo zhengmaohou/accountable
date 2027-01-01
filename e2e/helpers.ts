@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 
 import type { APIRequestContext, Page } from "@playwright/test";
 
+import { commandFor } from "../scripts/setup.mjs";
 import { stackFor } from "../scripts/test-plan.mjs";
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -300,7 +301,8 @@ export const COPY_ADDRESS = `http://localhost:${COPY_WEB_PORT}`;
 /** A separate copy of the app, for tests that stop and restart it. */
 export type AppCopy = {
   output: () => string;
-  stop: (signal?: NodeJS.Signals) => Promise<number | null>;
+  /** Stops it the way Ctrl+C does. */
+  stop: () => Promise<number | null>;
 };
 
 export function makeCopyFolder() {
@@ -308,7 +310,9 @@ export function makeCopyFolder() {
   return {
     folder,
     database: path.join(folder, "copy.db"),
-    remove: () => rmSync(folder, { recursive: true, force: true }),
+    // Windows keeps a file for as long as a process has it open, and a stopped copy's
+    // processes take a moment to go, so this tries again for a few seconds.
+    remove: () => rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }),
   };
 }
 
@@ -327,13 +331,59 @@ function trackedProcess(child: ChildProcess) {
   let output = "";
   child.stdout?.on("data", (chunk) => (output += chunk));
   child.stderr?.on("data", (chunk) => (output += chunk));
-  const exited = new Promise<number | null>((resolve) => child.on("exit", (code) => resolve(code)));
+  // "close" comes once everything it and the processes it started had to say has arrived.
+  // "exit" can come before its last lines, such as why it stopped.
+  const exited = new Promise<number | null>((resolve) => child.on("close", (code) => resolve(code)));
   return { output: () => output, exited };
 }
 
+const ON_WINDOWS = process.platform === "win32";
+
+// Windows has no signal that works like Ctrl+C. There, Ctrl+C goes to every program in a
+// console window at once, and stopping one process leaves the ones it started running.
+// So on Windows this runs a command in a hidden console of its own, and presses Ctrl+C
+// in it when its input closes, which the test's own process ending does too.
+const IN_ITS_OWN_CONSOLE = `
+import ctypes, subprocess, sys, threading
+
+windows = ctypes.windll.kernel32
+# A program started by one that ignores Ctrl+C ignores it too, so say this one doesn't.
+windows.SetConsoleCtrlHandler(None, False)
+hidden = subprocess.STARTUPINFO()
+hidden.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+hidden.wShowWindow = subprocess.SW_HIDE
+command = subprocess.Popen(
+    sys.argv[1:],
+    creationflags=subprocess.CREATE_NEW_CONSOLE,
+    startupinfo=hidden,
+    stdin=subprocess.DEVNULL,
+    stdout=sys.stdout,
+    stderr=sys.stderr,
+)
+
+def press_ctrl_c_when_input_closes():
+    sys.stdin.read()
+    windows.FreeConsole()
+    windows.AttachConsole(command.pid)
+    windows.SetConsoleCtrlHandler(None, True)
+    windows.GenerateConsoleCtrlEvent(0, 0)
+
+threading.Thread(target=press_ctrl_c_when_input_closes, daemon=True).start()
+sys.exit(command.wait())
+`;
+
 export function runDevScript(env: NodeJS.ProcessEnv) {
-  const child = spawn(process.execPath, ["scripts/dev.mjs"], { cwd: ROOT, env, stdio: ["ignore", "pipe", "pipe"] });
+  const devScript = [process.execPath, "scripts/dev.mjs"];
+  const [command, ...args] = ON_WINDOWS
+    ? ["uv", "run", "--no-sync", "python", "-c", IN_ITS_OWN_CONSOLE, ...devScript]
+    : devScript;
+  const child = spawn(command, args, { cwd: ROOT, env, stdio: [ON_WINDOWS ? "pipe" : "ignore", "pipe", "pipe"] });
   return { child, ...trackedProcess(child) };
+}
+
+function pressCtrlC(child: ChildProcess) {
+  if (ON_WINDOWS) child.stdin!.end();
+  else child.kill("SIGINT");
 }
 
 export async function startCopy(database: string, extra: Record<string, string> = {}): Promise<AppCopy> {
@@ -342,7 +392,7 @@ export async function startCopy(database: string, extra: Record<string, string> 
   while (!output().includes("Accountable is running at")) {
     if (Date.now() > deadline || child.exitCode !== null) {
       // Stopped like Ctrl+C, so a slow start doesn't leave servers on this worker's copy ports.
-      child.kill("SIGINT");
+      pressCtrlC(child);
       await exited;
       throw new Error(`The copy didn't start:\n${output()}`);
     }
@@ -350,8 +400,8 @@ export async function startCopy(database: string, extra: Record<string, string> 
   }
   return {
     output,
-    stop: (signal = "SIGINT") => {
-      child.kill(signal);
+    stop: () => {
+      pressCtrlC(child);
       return exited;
     },
   };
@@ -370,7 +420,8 @@ export function portIsOpen(port: number) {
 
 export function dataCommand(database: string, command: "seed" | "empty", extra: string[] = [], input?: string) {
   try {
-    return execFileSync("npm", ["run", "--silent", command, "--", ...extra], {
+    // npm is started the way each system needs: Windows can't run npm.cmd directly.
+    return execFileSync(...commandFor("npm", ["run", "--silent", command, "--", ...extra]), {
       cwd: ROOT,
       env: copyEnv(database),
       input: input ?? "",

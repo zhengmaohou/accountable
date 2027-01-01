@@ -1,3 +1,5 @@
+import path from "node:path";
+
 import { describe, expect, it } from "vitest";
 
 import { MAX_RUNS, MAX_WORKERS, RUN_PORTS, TURNS, chooseWorkers, stackFor, workerPorts } from "./test-plan.mjs";
@@ -32,9 +34,31 @@ describe("chooseWorkers", () => {
     expect(chooseWorkers({ cores: 10, memoryGb: 32, otherRuns: 9 })).toBe(1);
   });
 
+  it("fits the memory that's still free, where the system says how much", () => {
+    // Measured on Windows, on 22 cores with 17GB free: 12 workers left almost none, and tests failed.
+    expect(chooseWorkers({ cores: 22, memoryGb: 32, freeGb: 17 })).toBe(6);
+    expect(chooseWorkers({ cores: 22, memoryGb: 32, freeGb: 10 })).toBe(3);
+  });
+
+  it("uses every worker the cores allow when plenty of memory is free", () => {
+    expect(chooseWorkers({ cores: 22, memoryGb: 32, freeGb: 40 })).toBe(13);
+  });
+
+  it("keeps one worker when almost no memory is free", () => {
+    expect(chooseWorkers({ cores: 22, memoryGb: 32, freeGb: 3 })).toBe(1);
+  });
+
+  it("takes the smaller of its share of the machine and what the free memory fits", () => {
+    // What's free is already what the other runs have left, so it isn't shared out again.
+    expect(chooseWorkers({ cores: 22, memoryGb: 32, freeGb: 17, otherRuns: 1 })).toBe(6);
+    expect(chooseWorkers({ cores: 22, memoryGb: 32, freeGb: 10, otherRuns: 1 })).toBe(3);
+    expect(chooseWorkers({ cores: 22, memoryGb: 32, freeGb: 40, otherRuns: 3 })).toBe(3);
+  });
+
   it("lets a chosen number win, for a run on a busy machine", () => {
     expect(chooseWorkers({ cores: 10, memoryGb: 32, requested: "2" })).toBe(2);
     expect(chooseWorkers({ cores: 10, memoryGb: 32, requested: "6", otherRuns: 1 })).toBe(6);
+    expect(chooseWorkers({ cores: 22, memoryGb: 32, freeGb: 3, requested: "4" })).toBe(4);
   });
 
   it.each(["0", "-1", "1.5", "lots", "65"])("refuses a chosen number of %s", (requested) => {
@@ -48,6 +72,7 @@ describe("stackFor", () => {
     RUN_PORTS.speedTurn,
     ...RUN_PORTS.slots,
     ...RUN_PORTS.turns,
+    RUN_PORTS.endToEndTurn,
     ...Array.from({ length: MAX_RUNS }, (_, slot) => workerPorts(slot, MAX_WORKERS)).flat(),
   ];
 
@@ -65,7 +90,8 @@ describe("stackFor", () => {
   });
 
   it("keeps every worker's database in the run's temporary folder", () => {
-    expect(stackFor({ slot: 2, worker: 3, database }).database).toBe("/tmp/run/worker-3/test.db");
+    // Built as the code builds it, because Windows joins a path with its own slashes.
+    expect(stackFor({ slot: 2, worker: 3, database }).database).toBe(path.join("/tmp/run", "worker-3", "test.db"));
   });
 
   it("lists every port a slot's workers get", () => {
@@ -77,7 +103,7 @@ describe("stackFor", () => {
 
   it("never lets one port reach another, at the most runs and workers", () => {
     expect(new Set(everyPort).size).toBe(everyPort.length);
-    expect(everyPort).toHaveLength(1 + MAX_RUNS + TURNS + MAX_RUNS * MAX_WORKERS * 4);
+    expect(everyPort).toHaveLength(1 + MAX_RUNS + TURNS + 1 + MAX_RUNS * MAX_WORKERS * 4);
   });
 
   it("stays clear of the app's own ports, the older test ports and the ports handed out for connections", () => {

@@ -5,7 +5,9 @@ from types import SimpleNamespace
 import pytest
 from accountable.crm import rules
 
-CASES = json.loads((Path(__file__).resolve().parents[2] / "shared" / "expected-revenue-cases.json").read_text())
+CASES = json.loads(
+    (Path(__file__).resolve().parents[2] / "shared" / "expected-revenue-cases.json").read_text(encoding="utf-8")
+)
 
 
 @pytest.mark.parametrize("case", CASES, ids=lambda case: case["why"])

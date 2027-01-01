@@ -12,6 +12,10 @@
 // The speed tests need a quiet machine. One run at a time holds the speed tests' turn, and
 // starts them once no other run is busy. Runs waiting for a turn let the speed tests of a run
 // that's finished its end-to-end tests go first, so the speed tests' turn comes in the end too.
+//
+// Where the end-to-end tests' workers are fitted to the memory that's free, which is Windows,
+// one run at a time holds the end-to-end tests' turn. Two runs starting them at the same
+// moment would each count on the same free memory, and run the computer out of it together.
 
 import net from "node:net";
 
@@ -31,6 +35,7 @@ const SPEED = "speed";
 // What a turn's port says.
 const TURN = "turn";
 const SPEED_TURN = "speed tests";
+const END_TO_END_TURN = "end-to-end tests";
 
 // Only a program that isn't a test run takes this long, by taking the connection and saying nothing.
 const ASK_TIMEOUT_MS = 5000;
@@ -152,7 +157,9 @@ export async function joinTestRuns({ ports = RUN_PORTS, portsFor = () => [], pol
   const others = ports.slots.map((port, index) => ({ port, slot: index })).filter((other) => other.slot !== slot);
   const turns = ports.turns.map((port) => turnAt(port, TURN));
   const takeSpeedTurnPort = turnAt(ports.speedTurn, SPEED_TURN);
+  const takeEndToEndTurnPort = turnAt(ports.endToEndTurn, END_TO_END_TURN);
   let turn = null;
+  let endToEndTurn = null;
 
   const otherRuns = async () =>
     (await Promise.all(others.map((other) => ask(other.port)))).map((reply, index) =>
@@ -214,6 +221,25 @@ export async function joinTestRuns({ ports = RUN_PORTS, portsFor = () => [], pol
     }
   }
 
+  async function handBackEndToEndTurn() {
+    if (endToEndTurn) await close(endToEndTurn);
+    endToEndTurn = null;
+  }
+
+  /**
+   * Waits until no other run has the end-to-end tests' turn, then takes it. Resolves with a
+   * function that hands it back. The run stays busy all through, waiting included, so another
+   * run's speed tests wait for it.
+   */
+  async function takeEndToEndTurn(onWait) {
+    const waiting = once(onWait);
+    while (!(endToEndTurn = await takeEndToEndTurnPort())) {
+      waiting();
+      await pause(pollMs);
+    }
+    return handBackEndToEndTurn;
+  }
+
   /**
    * Hands this run's turn back, takes the speed tests' turn, then waits until no other run
    * is busy. Resolves with a function that hands the speed tests' turn back.
@@ -242,8 +268,10 @@ export async function joinTestRuns({ ports = RUN_PORTS, portsFor = () => [], pol
     slot,
     otherBusyRuns,
     takeTurn,
+    takeEndToEndTurn,
     takeSpeedTurn,
     leave: async () => {
+      await handBackEndToEndTurn();
       await handBackTurn();
       await close(server);
     },
