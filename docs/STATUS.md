@@ -1071,6 +1071,12 @@ Built on the `books` branch, following `docs/changes/books/plan.md`. Accountable
 | `books.md` | `accounting.md`, where J12's order and J15's Journal placeholder change with the build |
 
 `npm run check:quick` passed on 2027-01-01 with `main` merged into `books`: 6,434 tests in 2m 40s. Two frontend tests took a second or more: the draft's new line id in `Invoice.test.tsx` (1.1s) and the 101st line in `QuoteForm.test.tsx` (1.0s). The end-to-end and speed tests weren't run. Only this paragraph was written after it.
+## The reduced motion test watched the wrong line
+
+"with reduced motion set, nothing animates" in `e2e/quality.spec.ts` failed once in a full run, though nothing had animated. It watched the first chart line on the dashboard, which is the cash flow's dashed one until the revenue chart has its data, so it counted two lines as one that changed. It now watches the revenue line by name, as does the test that the line draws in on load, which could have passed for the same wrong reason. With the dashboard's data held back by 800ms, the old reduced motion test fails and the new one passes.
+
+Every part of `npm run check` passed on `books` on 2027-01-01, with `main` merged in, run as its parts: `npm run check:quick` with 6,434 tests, `npm run e2e` with 346 and the 19 speed tests. The first end-to-end run, beside `check:quick`, failed one test when its reset to the sample data stopped with no error text, and two after it didn't run. The likely cause is Windows running short of memory, though nothing was logged to prove it. All 346 passed when run alone. Only this paragraph was written after them.
+
 ## Running Accountable
 
 Accountable runs two ways:

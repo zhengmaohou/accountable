@@ -440,7 +440,8 @@ async function lineFrames(page: Page) {
         const seen = new Set<string>();
         const start = performance.now();
         const sample = () => {
-          const line = document.querySelector(".recharts-line-curve");
+          // Named, because the cash flow's line is the page's first while the dashboard's data is on its way.
+          const line = document.querySelector("[aria-label='Revenue won'] .recharts-line-curve");
           if (line) seen.add(line.getAttribute("stroke-dasharray") ?? "none");
           if (performance.now() - start < 2500) requestAnimationFrame(sample);
           else resolve([...seen]);
