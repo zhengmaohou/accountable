@@ -126,6 +126,8 @@ Invoices also give the cash flow at the top of the Money section its money in, t
 
 - **V32.** Invoices post to the books ([J5 and J6](books.md#entries)), each inside the save that causes it (J7). Issuing an invoice debits Receivable with its total and credits Revenue with its subtotal and Tax payable with its tax, dated its issue date. Recording a payment debits Cash and credits Receivable, dated the payment's date. Voiding an invoice reverses its issue entry, and deleting a payment reverses its entry, each dated as the entry it reverses. A draft, saving a draft and deleting a draft post nothing. So Receivable always equals what issued invoices say is still owed (J11).
 
+An invoice's page also has an Accounting panel with the entries the invoice and its payments posted ([X6 to X9](journal.md#the-accounting-panel)), drafts included.
+
 ## Screens
 
 ### Invoices table

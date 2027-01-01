@@ -1054,6 +1054,20 @@ Accountable keeps double-entry books in the background (J1 to J16, `docs/changes
 - **Spec changes:** `books/post.py`'s functions are named `invoice_issued`, `payment_recorded`, `bill_added`, `bill_paid`, `opening_balance` and `reverse`, not `post_...`, and a later area may import `books/post.py` only, not all of `books/`. `backend.md` and `architecture.md` say so now.
 - **Proof:** this branch's new tests passed as they were written: `test_books_checks.py`, `test_books.py`, `test_books_reads.py`, the migration, CLI, sample-data, limits and layout tests, the frontend's tests, and `e2e/accounting.spec.ts`, `menu.spec.ts` and `data.spec.ts`. The speed tests in `e2e/stress.spec.ts` weren't run here. At the limits the three reads took 10, 23 and 10ms in `test_limits.py`.
 
+## "No logo" in dark mode
+
+"No logo" on the Company settings page was hard to read in dark mode, at 2.24:1: its tile is white in both modes, but the words took dark mode's pale muted ink. The tile and its words now use the Paper and Paper muted ink tokens, at 5.74:1 in both modes.
+
+`npm run check` had failed on it once, in the dark mode contrast test in `e2e/menu.spec.ts`. The sample data has a logo, and the tile says "No logo" until that logo has loaded, so the test only saw the words when it read the page in that moment. It now also removes the logo and checks the words every time, and was seen to fail on the old colors.
+
+Every part of `npm run check` passed on 2027-01-01, run as its parts rather than as the one command: `npm run check:quick` with 6,223 tests, beside `npm run e2e` with 341, then the 19 speed tests alone. Only this paragraph was written after them.
+
+## The balance sheet: merged with main
+
+`main` brought the journal's design (intent, plan and X1 to X16, with no code yet) and the "No logo" fix. Only docs conflicted, and both sides are kept. The spec's summary and "Not in Accountable yet" now cover the balance sheet and the journal together. The journal isn't built, so the app's Journal page is still the "coming soon" placeholder (J16).
+
+`npm run check:quick` passed on the merged tree on 2027-01-01, with 6,578 tests. The end-to-end and speed tests weren't run. Only this paragraph was written after it.
+
 ## Running Accountable
 
 Accountable runs two ways:

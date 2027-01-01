@@ -60,6 +60,7 @@ Bills also give the cash flow at the top of the Money section its money out, the
 
 - **E25.** Bills post to the books ([J5 and J6](books.md#entries)), each inside the save that causes it (J7). A bill debits the expense account for its category with its total, tax included, and credits Payable, dated its bill date. Marking it paid, or adding or saving it with a paid date, debits Payable and credits Cash, dated the date it was paid. Marking it unpaid reverses the paid entry. Changing the amount, tax, category or bill date reverses the bill's entry and posts a new one, and does the same for its paid entry when the total or the paid date changed. Deleting a bill reverses its entries. A save that changes none of those, such as its notes, due date, bill number or supplier, posts nothing. So Payable always equals what we owe (J11).
 
+A bill's page also has an Accounting panel with the entries the bill posted ([X6 to X9](journal.md#the-accounting-panel)).
 
 ## Screens
 
