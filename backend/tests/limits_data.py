@@ -53,7 +53,7 @@ def fill(conn: Connection, today: date) -> None:
     now = sample.moment(today - timedelta(days=1), 3)
     users.add_missing_teammates(conn)
     # A quote's PDF and an invoice's paper need the company's name.
-    company_sample_data.fill(conn, now)
+    company_sample_data.fill(conn, today, now)
 
     organization_ids = conn.scalars(
         insert(organizations).returning(organizations.c.id, sort_by_parameter_order=True),

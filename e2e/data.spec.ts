@@ -143,9 +143,9 @@ test("npm run seed with the app running brings back the sample data and keeps th
 
   // The sample bills fill the Bills table and every part of the dashboard's Money section.
   await goto(page, "/bills");
-  await expect(page.getByText("1-50 of 70")).toBeVisible();
+  await expect(page.getByText("1-50 of 72")).toBeVisible();
   const filter = page.getByRole("group", { name: "Filter by status" });
-  await expect(filter.getByRole("button", { name: /^All/ })).toHaveText("All70");
+  await expect(filter.getByRole("button", { name: /^All/ })).toHaveText("All72");
   await expect(filter.getByRole("button", { name: /^Overdue/ })).toHaveText("Overdue3");
   await goto(page, "/bills?q=stonebridge");
   await expect(page.locator("tbody tr")).toHaveCount(4);
@@ -163,6 +163,10 @@ test("npm run seed with the app running brings back the sample data and keeps th
   const spent = await spending.getByRole("table").locator("tbody tr td:last-child").allTextContents();
   expect(spent).toHaveLength(12);
   expect(spent).not.toContain("$0.00");
+
+  // The cash flow has its 15 months back, each with a balance.
+  const cashFlow = money.getByRole("region", { name: "Cash flow" });
+  await expect(cashFlow.locator("tbody tr td:last-child")).toHaveText(Array(15).fill(/^\$[\d,]+\.\d\d( expected)?$/));
 
   // The sample quotes are numbered from 1 again, so the newest is the 40th.
   await goto(page, "/quotes");
@@ -198,6 +202,9 @@ test("npm run empty with the app running keeps the teammates and leaves every sc
   await expect(page.getByText("No follow-ups due.")).toBeVisible();
   await expect(page.getByText("No unpaid bills")).toBeVisible();
   await expect(page.getByText("No bills due in the next 30 days.")).toBeVisible();
+  // The settings stay, so the cash flow is a level line at the sample company's opening balance (CF17).
+  const cashFlow = page.getByRole("region", { name: "Cash flow" });
+  await expect(cashFlow.locator("tbody tr td:last-child")).toHaveText(Array(15).fill(/^\$45,000\.00( expected)?$/));
   await goto(page, "/pipeline");
   await expect(page.getByText("No deals yet. Add the first one.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Add deal to New" })).toBeVisible();

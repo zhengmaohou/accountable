@@ -1,16 +1,25 @@
-import type { Page, Response } from "@playwright/test";
+import type { APIRequestContext, Page, Response } from "@playwright/test";
 
 import { expect, test } from "./fixtures";
-import { SECTIONS, SESSION_KEY, SIGNED_IN, resetToSampleData, tokenFor } from "./helpers";
+import { SECTIONS, SESSION_KEY, SIGNED_IN, holdBack, isoDay, resetToSampleData, tokenFor } from "./helpers";
 
-// Each test starts from the sample company, and no other spec reads the settings.
+// Each test starts from the sample company.
 test.beforeEach(resetToSampleData);
+
+/** The first day of the 12 months the charts cover, which is the sample opening balance's date (CF18). */
+const FIRST_DAY = (() => {
+  const day = new Date();
+  day.setMonth(day.getMonth() - 11, 1);
+  return `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-01`;
+})();
 
 const SAMPLE_COMPANY = {
   "Company name": "Plainsong Systems",
   Address: "48 Orchard Row, Suite 210\nBrooklyn, NY 11201",
   Email: "accounts@plainsong.example",
   Phone: "(718) 555-0142",
+  "Opening balance": "45000.00",
+  "Balance date": FIRST_DAY,
   "Tax label": "Sales tax",
   "Tax rate": "8.875",
   "Payment terms": "30",
@@ -47,6 +56,25 @@ async function expectValues(page: Page, values: Record<Label, string>) {
 
 function isSettingsSave(response: Response) {
   return response.request().method() === "PATCH" && new URL(response.url()).pathname === "/api/settings";
+}
+
+/** Presses Save settings, and holds the reply back once the save has reached the backend. Returns what lets it go. */
+async function saveHoldingTheReply(page: Page, request: APIRequestContext, cents: number) {
+  const release = await holdBack(page, "PATCH", /^\/api\/settings$/);
+  await saveButton(page).click();
+  await expect.poll(async () => (await savedSettings(request)).opening_balance_cents).toBe(cents);
+  await expect(saveButton(page)).toBeDisabled();
+  return release;
+}
+
+async function savedSettings(request: APIRequestContext) {
+  return (await request.get("/api/settings")).json();
+}
+
+/** Saves as Dana Whitfield, from somewhere other than the page. */
+async function teammateSaves(request: APIRequestContext, data: object) {
+  const headers = { Authorization: `Bearer ${await tokenFor(request, "Dana Whitfield")}` };
+  expect((await request.patch("/api/settings", { data, headers })).status()).toBe(200);
 }
 
 /** Counts the saves the page sends from now on. */
@@ -94,6 +122,8 @@ test("a save is seen by every teammate", async ({ page, browser, baseURL, reques
     Address: "12 Quay Street\nPortland, ME 04101",
     Email: "billing@harbourlight.example",
     Phone: "(207) 555-0117",
+    "Opening balance": "-1250.50",
+    "Balance date": isoDay(-1),
     "Tax label": "State sales tax",
     "Tax rate": "7.25",
     "Payment terms": "14",
@@ -126,11 +156,111 @@ test("a save is seen by every teammate", async ({ page, browser, baseURL, reques
   }
 });
 
+test("a balance typed while a save is on its way stays, with the read after it failing, and the next save sends it", async ({
+  page,
+  request,
+  expectConsoleError,
+}) => {
+  expectConsoleError(/500/); // The read after the save, below.
+  await openSettings(page);
+  await box(page, "Opening balance").fill("1000");
+  // The save's reply is held back until another balance has been typed, and nothing can be read after it.
+  const release = await holdBack(page, "PATCH", /^\/api\/settings$/);
+  await saveButton(page).click();
+  await expect(saveButton(page)).toBeDisabled();
+  await box(page, "Opening balance").fill("2500");
+  await page.route("**/api/settings", (route) =>
+    route.request().method() === "GET" ? route.fulfill({ status: 500, json: { detail: "Down." } }) : route.fallback(),
+  );
+  release();
+
+  // The page is showing what was saved once it names who saved it.
+  await expect(page.getByText(`Last changed by ${SIGNED_IN.name} on ${today()}`)).toBeVisible();
+  await expect(page.getByText("Couldn't refresh this, so it may be out of date.")).toBeVisible();
+  await expect(box(page, "Opening balance")).toHaveValue("2500");
+  await expect(box(page, "Balance date")).toHaveValue(FIRST_DAY);
+  const savedBalance = async () => (await (await request.get("/api/settings")).json()).opening_balance_cents;
+  expect(await savedBalance()).toBe(100000);
+
+  const again = page.waitForResponse(isSettingsSave);
+  await saveButton(page).click();
+  expect((await again).ok()).toBe(true);
+  expect(await savedBalance()).toBe(250000);
+});
+
+test("a balance typed back to what it was while a save is on its way stays, still to be saved", async ({
+  page,
+  request,
+}) => {
+  await openSettings(page);
+  await box(page, "Opening balance").fill("1000");
+  const release = await saveHoldingTheReply(page, request, 100000);
+  await box(page, "Opening balance").fill(SAMPLE_COMPANY["Opening balance"]);
+  release();
+
+  await expect(page.getByText("Settings saved.")).toBeVisible();
+  await expect(saveButton(page)).toBeEnabled();
+  await expect(box(page, "Opening balance")).toHaveValue(SAMPLE_COMPANY["Opening balance"]);
+  expect((await savedSettings(request)).opening_balance_cents).toBe(100000);
+  // It's still to be saved, so the next save sends it.
+  const again = page.waitForResponse(isSettingsSave);
+  await saveButton(page).click();
+  expect((await again).ok()).toBe(true);
+  expect((await savedSettings(request)).opening_balance_cents).toBe(4500000);
+});
+
+test("a balance typed back to what a save on its way sent counts as saved, so a teammate's save meanwhile fills the form", async ({
+  page,
+  request,
+}) => {
+  await openSettings(page);
+  await box(page, "Opening balance").fill("1000");
+  const release = await saveHoldingTheReply(page, request, 100000);
+  await box(page, "Opening balance").fill("2500");
+  await box(page, "Opening balance").fill("1000");
+  await teammateSaves(request, { opening_balance_cents: 777700, opening_balance_on: isoDay(-3) });
+  release();
+
+  await expect(page.getByText("Settings saved.")).toBeVisible();
+  await expectValues(page, { ...SAMPLE_COMPANY, "Opening balance": "7777.00", "Balance date": isoDay(-3) });
+  expect(await savedSettings(request)).toMatchObject({
+    opening_balance_cents: 777700,
+    opening_balance_on: isoDay(-3),
+  });
+});
+
+test("a balance typed while a save is on its way stays when a teammate's saves land before and after it", async ({
+  page,
+  request,
+}) => {
+  await openSettings(page);
+  await box(page, "Opening balance").fill("1000");
+  // The page hasn't read this one, so its own save, which sends the whole form, wins (B3).
+  await teammateSaves(request, { opening_balance_on: isoDay(-3) });
+  const release = await saveHoldingTheReply(page, request, 100000);
+  expect((await savedSettings(request)).opening_balance_on).toBe(FIRST_DAY);
+  await box(page, "Opening balance").fill("2500");
+  await teammateSaves(request, { opening_balance_cents: 777700 });
+  release();
+
+  // The message comes once the page has read the settings again. The save's own reply named this teammate,
+  // so Dana's name shows that the read had Dana's save, and what's typed is still there (B10).
+  await expect(page.getByText("Settings saved.")).toBeVisible();
+  await expect(page.getByText(`Last changed by Dana Whitfield on ${today()}`)).toBeVisible();
+  await expect(box(page, "Opening balance")).toHaveValue("2500");
+  await expect(box(page, "Balance date")).toHaveValue(FIRST_DAY);
+  const again = page.waitForResponse(isSettingsSave);
+  await saveButton(page).click();
+  expect((await again).ok()).toBe(true);
+  expect((await savedSettings(request)).opening_balance_cents).toBe(250000);
+});
+
 test("out-of-range values are refused on the page, without sending anything", async ({ page }) => {
   await openSettings(page);
   const saves = countSaves(page);
 
   await box(page, "Company name").fill("");
+  await box(page, "Opening balance").fill("");
   await box(page, "Tax rate").fill("150");
   await box(page, "Payment terms").fill("400");
   await box(page, "Invoice prefix").fill("inv-");
@@ -138,6 +268,7 @@ test("out-of-range values are refused on the page, without sending anything", as
   await saveButton(page).click();
 
   await expect(box(page, "Company name")).toHaveAccessibleDescription("Enter the company name");
+  await expect(box(page, "Opening balance")).toHaveAccessibleDescription(/^Enter the opening balance /);
   await expect(box(page, "Tax rate")).toHaveAccessibleDescription("Enter a rate from 0 to 100%");
   await expect(box(page, "Payment terms")).toHaveAccessibleDescription("Enter a whole number of days from 0 to 365");
   await expect(box(page, "Invoice prefix")).toHaveAccessibleDescription(CLASH);
@@ -158,6 +289,14 @@ test("the API refuses them too", async ({ request }) => {
     [{ quote_prefix: "INV-", invoice_prefix: "inv-" }, "invoice_prefix", CLASH],
     [{ quote_prefix: "inv-" }, "invoice_prefix", CLASH],
     [{ company_name: " " }, "company_name", "Enter the company name"],
+    [{ opening_balance_cents: null }, "opening_balance_cents", "Enter the opening balance"],
+    [{ opening_balance_on: null }, "opening_balance_on", "Enter the date of the opening balance"],
+    [{ opening_balance_on: isoDay(2) }, "opening_balance_on", "The balance date can't be in the future"],
+    [
+      { opening_balance_cents: 100_000_000_001 },
+      "opening_balance_cents",
+      "Keep the opening balance between -$1 billion and $1 billion",
+    ],
   ];
   for (const [body, field, message] of refused) {
     const reply = await request.patch("/api/settings", { data: body });
@@ -172,12 +311,12 @@ test("the API refuses them too", async ({ request }) => {
 
 /** The panels above Documents, which fit a 1280 by 720 window without scrolling. */
 async function expectPanelsFit(page: Page) {
-  for (const name of ["Company", "Tax", "Quotes and invoices"]) {
+  for (const name of ["Company", "Cash", "Tax", "Quotes and invoices"]) {
     await expect(page.getByRole("region", { name, exact: true }), name).toBeInViewport({ ratio: 1 });
   }
 }
 
-test("the first three panels fit at 1280 by 720, Enter in the address adds a line, and Enter in a box saves", async ({
+test("the first four panels fit at 1280 by 720, Enter in the address adds a line, and Enter in a box saves", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 720 });

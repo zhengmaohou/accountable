@@ -1160,6 +1160,145 @@ Done on the `refactor` branch, after the characterization tests above. Quotes an
 
 **A copy of the app that didn't stop, once.** The run before that one failed one end-to-end test, `data.spec.ts`'s "an emptied database stays empty after a restart", and passed everything else. The report shows it used its two minutes before opening any screen, and the copy's backend was still running afterwards: after Ctrl+C it had closed its port, then waited with no time limit for something that never came (`py-spy dump --locals`). What it waited for isn't known. Neither side of the merge changed `e2e/helpers.ts`, `scripts/` or `main.py`, which start and stop the app. The file then passed four times in four with `npm run e2e -- e2e/data.spec.ts --repeat-each=4`, and again in the full check. If it comes back, a limit on how long uvicorn waits as it stops (`--timeout-graceful-shutdown`) is the first thing to try, and isn't tried here.
 
+## Cash flow: design
+
+On the `cash-flow` branch, `docs/spec.md` and the area files now describe Accountable with the cash flow chart in it, as it will be once the branch merges. The intent and its agreed decisions are in `docs/changes/cash-flow/intent.md`. One area file is new: `docs/specs/cash-flow.md`, with CF1 to CF18. The opening balance is B22 in `settings.md`. The build's plan is `docs/changes/cash-flow/plan.md`.
+
+The spec makes these choices that the intent left open. The project owner has agreed the first five and the colors:
+
+- **A new area that reads two others:** `cash_flow/` reads the bills' and the invoices' tables, which the layout rules said no later area does. It's the one exception, it only reads, and nothing imports it.
+- **The switch is a tick box**, like Products' Show archived, because the app has no switch. It's off at each visit, and isn't offered without an opening balance, because the band sits on the balance line.
+- **A month opens a dialog** with what's expected in it. It's the app's first dialog that only lists things.
+- **Two figures** head the panel: the balance today, and the balance expected at the end of the third forecast month.
+- **Nothing twice:** an open deal that already has an invoice that isn't void is left out of the likely money.
+- **Colors:** Sea Green for money in, Marigold for money out, ink for the balance and Cerulean for the likely band. The dataviz validator passes the three together for telling colors apart in both modes. It fails their lightness, as it does the brand's bright colors elsewhere, and three soft shades are new.
+
+These two were smaller, and the owner hasn't been asked about them:
+
+- **Averages:** each paid invoice counts once, whatever its size or age, up to its last payment, and halves go to the later day.
+- **The sample opening balance** is $45,000.00.
+
+## Cash flow: merged with main
+
+`main`, with the Money section redrawn as one section, was merged into `cash-flow` on 2026-12-31. Git stopped on 11 files, all of them docs or the ui-check guide. This branch had changed no code, so the code is `main`'s, unaltered: `git diff MERGE_HEAD` over `frontend`, `e2e`, `backend`, `shared` and `scripts` shows nothing. What the merge settled:
+
+- **The Money section's order:** this branch had Cash flow, then the bills' part, then the invoices', one above the other. `main` has the invoices' and the bills' side by side. The spec now has Cash flow first, across the full width, and `main`'s two sides under it, customers at the left and suppliers at the right. H10 and the screen in `dashboard.md` say so, and BL20, IN29, CF1, `architecture.md`, `frontend.md`, `testing.md` and `docs/spec.md` agree.
+- **What fits in a window:** `main` said all of Money fits at 1440 by 900. With Cash flow above, it doesn't, so the spec says the heading and Cash flow fit together, and the four panels under them fit together. By adding up the spec's sizes, those four are 692px tall, where the window has 832px under the top bar. Measured in the ui-check, they are.
+- **The bills' and invoices' panels** are as `main` describes them, with its names, five columns in place of the band, and words. This branch had only moved the old ones.
+- **One line git didn't stop on:** `cash-flow.md` had its two figures laid out like the bills' three, which `main` no longer has in a row. It names the dashboard's Open pipeline figure instead, which is what those three followed.
+
+`npm run check` passes on the merged files: 7,287 tests in 19m 29s, with another worktree's run sharing the computer, of which 5,017 backend, 1,916 frontend, 336 end-to-end and 18 speed. Those are the counts `main` had, because this branch adds no tests yet. This paragraph and the next were written after that check, and nothing else has changed since it.
+
+**A harness test that failed once, cause not found.** The `npm run check:quick` after that check failed one test of 6,933: `scripts/test-runs.test.mjs`, "gives the turns in the order the runs started waiting, whatever their slots". The merge changes nothing in `scripts/`. The output that was kept had the test's name but not its error. The file then passed 39 times of 39 on its own, 24 of them six at a time and 12 with all 22 cores kept busy, and the next `npm run check:quick` passed all 6,933 in 5m 41s. Nothing was changed for it. The Stop hook now keeps the whole output of a failure, so the next one will show its error.
+
+## Cash flow: build
+
+Built on the `cash-flow` branch, following the five phases of `docs/changes/cash-flow/plan.md`. The dashboard's Money section now starts with the cash flow, across its full width: money in and out for the last 12 months, the balance, and a forecast of the next three months from open invoices and unpaid bills.
+
+- **Backend:** a new area, `cash_flow/`, with `GET /api/cash-flow` and no tables of its own. Migration `0010` adds two blank columns to `company_settings`, for the opening balance and its date. At the limits in Q1 the route makes 7 reads, which `test_limits.py` holds it to.
+- **Frontend:** a new area, `cash-flow/`, with the panel, its chart and the dialog a month opens. Company settings has a Cash panel. At 1280 by 720 its foot is at 695 of the window's 720px, so it fits, as `e2e/settings.spec.ts` checks.
+- **Sample data:** three customers pay late, two bills are due further out, and the opening balance is $45,000.00. Seeded on 108 days on temporary databases, it met every line of CF18, and the lowest balance was $44,118.07.
+
+Where the build differs from the plan, or settled something it left open:
+
+- **The box can change the chart's scale** (the plan's first risk, with its pick). Ticking it changes no figure, but the money axis may go up to fit the band, and then the bars are drawn shorter. CF11 said the bars don't change, and now says this. The figure under "Expected by" also adds a line, which moves the chart down 18px.
+- **`sample-story`** wasn't in `main` when this was built, so Phase 4 went ahead without it. It changes the sample invoices too, so check CF18 again once both are together.
+- **Not on the plan's list of files:** `crm/pages/Dashboard.tsx` lets a part take the full width, and `lib/dates.ts` has a month's name with its year and a month's last day.
+- **`cash_flow/queries.py`** isn't given today, as the plan had it, because none of its reads need it.
+- **Two x axes on the chart.** Recharts makes the bars no wider than the closest two places on their axis, so today's point, part way along a month, shrank every bar to a sliver. The line has a hidden axis of its own. `CashFlowChart.test.tsx` holds the bars' width on three days of a month.
+- **The spec** also said there were 70 sample bills. There are 72.
+
+**Found, and left alone:** the app's form dialogs lose the keyboard's place when they close. After Add deal or Add bill is opened by keyboard and closed with Escape, the focus is on the page's body and not the button, as a throwaway end-to-end test showed. Radix only gives it back to a trigger of its own, and these dialogs have none. The cash flow's dialog gives it back itself, as CF16 needs.
+
+The unit tests for the panel, the chart and the dialog, and all the end-to-end tests, were written after the code they cover. So the page was broken on purpose, from a copy put back after: the unit tests noticed all 20 breaks, and `cash-flow`, `dashboard`, `quality` and `menu` in `e2e/` noticed 8 between them. The new checks in `failures`, `data`, `settings` and `stress` pass, but weren't seen to fail. The tests for the forecast and the sample data were seen to fail before their code was written. Of 28 breaks made there afterwards, one goes unnoticed: it makes a read fetch rows it doesn't need, and changes no figure.
+
+`npm run check` passes: 7,632 tests in 16m 34s, of which 5,228 backend, 2,039 frontend, 346 end-to-end and 19 speed. Another worktree's run shared the computer, and 50 unit tests took a second or more. One is from this change, `test_a_balance_from_long_ago_counts_everything_since`, at 1.2s. Alone it takes under 0.2s, so that was the load. This paragraph was written after that check, and nothing else has changed since it.
+
+## Cash flow: ui-check
+
+The ui-check subagent went through the dashboard's Money section and Company settings, signed in, at 1440 by 900 in light and dark and at 1280 by 720 in light, on temporary databases dated December 31, 2026. A second copy had no opening balance. It found the figures it read right, the panels fitting at both sizes, the keyboard working with the focus coming back, and no console errors. The empty chart and a balance below zero weren't in its data.
+
+- **Fixed:** the dialog's groups didn't line up with each other, because each sized its own columns. They share one set now. `e2e/cash-flow.spec.ts` checks it, and was seen to fail on the old dialog.
+- **Older than this change, and left alone:** at 1280 by 720, the heading "Deals won in December" wraps onto two lines. A ticked box turns solid Sea Green with no check mark, everywhere the app has one. Tax rate and Payment terms are in Instrument Sans, where the new Cash boxes are in JetBrains Mono, as the spec asks of numbers.
+- **For the owner:** with the box ticked on the sample data, the money axis goes from $300k to $800k, so most bars are a few pixels tall. CF11 allows it.
+
+## Cash flow: review
+
+The first review of this change was made on 2026-12-31, at the start of the `docs/IMPROVE.md` run. The commit named "Deploy: review fixes" holds only the ui-check's fix, and no reviewer had read the change before it. Two reviewer passes shared the 76 files, one the backend and one the frontend and the end-to-end tests. They found nothing wrong with the figures, the security or the panel.
+
+Fixed on the same day, with the owner's agreement:
+
+- **Important: two end-to-end tests read the balances before they may have arrived.** Both are in `e2e/data.spec.ts`. With the cash flow's reply held back two seconds in a copy of the file, the first failed with 0 balances of 15, and the second didn't get to run. They wait for the 15 rows now, and the copy passes.
+- **Nit: a Cash message stayed after it stopped applying.** Save a balance date with no balance, then clear the date, and "Enter the opening balance" stayed with both boxes empty. Now a change to one box checks the other again when it has a message, and only then, so nobody is told about a box they haven't got to. Tested both ways in `SettingsPage.test.tsx`.
+- **Nit: no test held back a save of the Cash boxes** (B8). `e2e/settings.spec.ts` now types another balance while the save's reply is held back, with the read after it failing.
+- **Nit: `settings.md` left Cash out** of the panels that fit at 1280 by 720.
+- **Nit: the axis of a chart of nothing** read $0.25, $0.5, $0.75, $1. `shortMoney` now gives cents both digits, on every chart that uses it.
+- **Nit: `ExpectedDialog.tsx` added up each group.** It shows the reply's own totals now.
+
+The tests for the message, the axis and the totals failed on the old code. The new end-to-end test passed on it, because the form already kept what's typed, and failed with that taken out.
+
+A third reviewer pass read these fixes and the harness change below. It found nothing wrong in the fixes but two lines missing from `testing.md`, and one Important fault in the new hook, all fixed. The hook took any check that was going in the worktree as the agent's own, so with one the person had started, a failure would never have reached the agent. A check now notes which session started it, and the hook trusts only its own. Two of its three nits are fixed too: on a first run the note was written before the packages were in, and it covered any files if git couldn't list them. The third is left: if a check is killed and Windows gives its process ID to another program within the hour, the same session's hook would leave out a run on the same files.
+
+`npm run check` passed with all of it: 7,647 tests in 10m 39s. It passes with the four older forms fixed as well, below: 7,665 tests.
+
+Still open, a nit on the shared app only: a payment recorded in the middle of the read can be counted twice or not at all until the next read, because each query sees the database as it is at that moment. The app's other pages that read with several queries do the same, so it's one for a change of its own. From the code, not tried.
+
+**Found in merged code, and fixed here at the owner's request:** four older forms kept a message after another box had put it right. A unit test for each failed on the old code. All but the bill number's were also tried in Chrome, with throwaway end-to-end tests.
+
+- **Add bill and Edit bill:** "The due date can't be before the bill date" stayed once the bill date was put right.
+- **Add bill and Edit bill:** "This supplier already has a bill with this number" stayed once another supplier was chosen, though each supplier has numbers of its own. The unit test covers Add bill.
+- **Company settings:** when the two prefixes clash, the message beside the invoice prefix stayed once the quote prefix was changed.
+- **Quotes and invoices:** a message about the subtotal, such as "An invoice needs a total above $0.00", stayed once a line's price or quantity was put right. It already went when the line was removed.
+
+`frontend/src/lib/useRecheck.ts` now has the rule once, for these forms and the Cash panel, and F2 describes it. A second review found two more, each with a test that failed first: on a quote, each key in a price or quantity redrew every line once a subtotal had been refused, where Q1 has it redraw one, and a message didn't come back once the boxes had been as saved for a moment. A review of the first version found two faults, each now with a test that failed first: choosing the same supplier again took away the message about the number, and a message that went while a box was blank didn't come back when the same mistake was retyped. Taking out each of its guards made a test fail: checking only where a message has shown, forgetting that after a save, and leaving the number alone when the supplier is the same.
+
+## Cash flow: independent review
+
+`docs/changes/cash-flow/independent-review.md` has one Important finding, and it's fixed: no end-to-end test held back a settings save's reply while a value was typed back, or while a teammate's save landed. `e2e/settings.spec.ts` now has three more tests, all on the Cash boxes. One found a fault that was in Company settings before this change.
+
+- **A value typed back to what it was during a save was lost.** With 45000.00 saved, save 1000 and type 45000.00 back before the reply: the box went to 1000.00, though B8 says what's typed stays. The form looked as if nothing had been typed, so the page filled it with the reply. It isn't filled while a save is on its way now, as the quote form already did. The test failed on the old code, and fails again with that taken out.
+- **A value typed back to what the save sent** counts as saved, so a teammate's save that lands meanwhile fills the form. This passed on the old code, and fails if the form is never filled again.
+- **A teammate's saves before and after the page's own** leave what's typed alone. This passed on the old code, and fails if the form stops keeping what's typed.
+
+The first version of the fix took away the backend's messages when a save with nothing changed was refused. "puts the backend's messages beside their fields" in `SettingsPage.test.tsx` caught it, so the form is now filled only when the newest settings differ from the ones it was last filled with.
+
+A reviewer read the fix and found nothing wrong in the code, and two Important gaps beside it, both closed: `frontend.md` didn't have the new rule, and the unit test of a message coming back no longer met a form being filled again. It meets one now, by a teammate's save, and fails if that makes the page forget the message.
+
+`npm run check` passes with it: 7,668 tests.
+
+A second independent review, `docs/changes/cash-flow/independent-review-cp.md`, found nothing Important, so no code or test changed for it. Its one nit is that the first review still says those tests are missing. That was so when it was written, and the file is a record of the review, so it's left as it is. `npm run check` passed again with this file in the folder, on the same 7,668 tests.
+
+## Cash flow: harness improved
+
+`docs/IMPROVE.md` was run on 2026-12-31. It used the review above, the owner's messages, the Stop hook's results, the agents' commands and ui-check's own log, from the branch's two sessions, and counted the Stop hook's runs in the earlier changes' sessions. ui-check used only the browser tools on its list and closed its browser, both of which earlier runs had to fix.
+
+What had happened more than once, and what this run changed:
+
+- **The Stop hook ran a second check beside the agent's own.** 23 of its runs, on this change and earlier ones, began while a check that the agent had started was still going, and took 172 minutes between them. The two together hold both of the computer's turns, so the other worktrees wait. On this change the hook held up the ends of turns for 146 minutes in all. It now leaves the run out while a check that its own session started is going on the same files, or waiting for its turn (`scripts/checked-files.mjs`, `scripts/checks.mjs` and the hook's script).
+- **A failure reached the agent without its error,** four times. The hook sends at most 8,000 characters, and passing tests filled them. Here that left one failed test unexplained. The whole output is now kept in a file that the message names.
+- **`npm run check` ran again on files it had just passed** (quotes, invoices, and here, at 10m 37s). `AGENTS.md` now says to tell the person it has passed, and to run it again only if they still want it.
+- **A message about two boxes stayed once the other was put right** (company-settings, bills, and here). `docs/REVIEW.md`'s Bugs pass now follows that.
+- **An end-to-end test read a table without waiting for it.** `AGENTS.md` had the rule, and the build broke it, so the rule now names the calls that don't wait.
+- **`docs/IMPROVE.md`** starts by asking whether a reviewer has read the change, says to look for checks that overlap, and has four new entries in Seen once. One went, now that it's a rule.
+- **This file** lost what the build had made out of date under "Cash flow: design" and "Cash flow: merged with main".
+
+The hook's new tests failed first: six in `checked-files.test.mjs` and one in `agent-hooks.test.mjs`. Seen by hand too: run while the check below was going, the hook's script ended in about a second and started nothing.
+
+`npm run check` passed with this run's changes, before the review's fixes: 7,639 tests in 10m 22s, the seven new ones being the hook's.
+
+**For the merge:** no other branch on its way to `main` changes `AGENTS.md`, `docs/REVIEW.md`, `docs/IMPROVE.md` or `scripts/`. `refactor` changes other lines of `.claude/agents/ui-check.md`, which merges without a conflict. A trial merge with `refactor` stops on this file, `docs/spec.md`, `architecture.md`, `frontend.md` and `settings.md`, and one with `sample-story` on this file, `architecture.md` and `invoices/sample_data.py`, where both change the sample invoices.
+
+## Cash flow: merged with the refactor
+
+`main`, with the refactor of quotes and invoices in it, was merged into `cash-flow` on 2026-12-31. Git stopped on eight files: six docs and the two forms. What the merge settled:
+
+- **The two forms:** the refactor moved what their lines share into `company/lines.ts` and `company/ProductPicker.tsx`, and this branch made a message about the subtotal go once a line puts it right. Both stay. `InvoiceForm.tsx` takes the most lines there can be from `company/lines.ts` and the check on its lines from `draft.ts`. In `QuoteForm.tsx`, this branch's `subtotalProblem` is still the one check, for a save and for a change to a line, and adds up with the refactor's `subtotalOf`.
+- **The docs:** where both sides had changed one sentence or paragraph, in `docs/spec.md` and `settings.md`, it says both: quotes and invoices share their look, and the settings hold the opening balance. In `architecture.md`, `backend.md` and `frontend.md` each side's own paragraphs are kept whole. In this file the refactor's sections come first, because they were on `main` first.
+- **What git merged by itself:** nine more files that both sides had changed, compared line by line with each side, and nothing was lost.
+- **Dependencies and migrations:** `uv lock --check` passes. `uv sync --frozen` took fpdf2 and fontTools out of this worktree's `.venv`. The refactor has no migration, so `0010` stays as it is.
+
+`npm run check` passes on the merged files: 7,800 tests in 10m 39s, of which 5,360 backend, 2,071 frontend, 350 end-to-end and 19 speed. Seven unit tests took a second or more, none in a file this merge had to settle. This paragraph was written after that check, and nothing else has changed since it.
+
 ## Running Accountable
 
 Accountable runs two ways:
@@ -1196,7 +1335,9 @@ If it says a port is in use, Accountable is probably already running in another 
 
 Products is the price list: what the business sells, each with a unit price in dollars and cents. Archive takes a product off the list without deleting it. Tick Show archived to see archived products, and Restore puts one back. Bills holds the bills the business receives from its suppliers: who each is from, its number, its dates, its amount and tax, and a category. Mark paid, on a bill's row or its page, records that it was paid today, and Mark unpaid puts it back. The filter beside the search box shows the unpaid, the overdue or the paid ones, and each organization's page lists its bills. Below the dashboard's sales figures, the Money section shows what you owe, how much of that is overdue, the bills falling due in the next 30 days, and spending by category for the last 12 months. Quotes holds the prices offered to customers. A quote starts from an open deal: New quote on the deal's page, or in the Quotes section, which asks which deal. Add products, change each line's description, quantity or price, and the preview beside the form shows the quote as the customer will get it, with the tax from Company settings. Save quote keeps it as a draft. Mark as sent fixes it, so after that it can only be copied to a new draft, and Download PDF saves it as a file to send. When the customer says yes, Accept moves the deal to Won at the quote's value. Quotes are never deleted. The search box in the top bar finds organizations, contacts, deals and active products by any part of their name. The round button at the top right, with your initials, opens a menu with your name, the theme, Company settings and Sign out. Company settings holds the business's details for its quotes and invoices: its name, address, email and phone, the sales tax, the payment terms, and the prefixes for quote and invoice numbers. Its Documents panel sets how invoices look: one of three designs, an accent color and a logo, with a sample invoice beside them that follows each choice. The whole team shares one set. The theme can be Light, Dark, or System, which follows your computer's own setting as it changes. This browser remembers your choice.
 
-Invoices is where the business bills for a deal it has won. New invoice, there or on a won deal's page, starts a draft: choose the deal, check who it's billed to, and add lines from the price list, changing any description, quantity or price. The paper beside the form shows it as the customer will see it. Issue invoice gives it the next number and fixes it for good, and Download PDF saves it to send. Record payment takes what the customer pays, in one payment or several, until it shows as Paid. An invoice made by mistake can be voided while it has no payments. The dashboard's Money section shows what customers owe as well, under what you owe: how late it is and what has been paid each month.
+Invoices is where the business bills for a deal it has won. New invoice, there or on a won deal's page, starts a draft: choose the deal, check who it's billed to, and add lines from the price list, changing any description, quantity or price. The paper beside the form shows it as the customer will see it. Issue invoice gives it the next number and fixes it for good, and Download PDF saves it to send. Record payment takes what the customer pays, in one payment or several, until it shows as Paid. An invoice made by mistake can be voided while it has no payments. The dashboard's Money section shows what customers owe as well, beside what you owe: how late it is and what has been paid each month.
+
+Cash flow, at the top of the Money section, shows the money that came in and went out in each of the last 12 months, the balance, and what's expected in the next three from open invoices and unpaid bills. Its balance starts from the opening balance in Company settings. Tick Show likely deals and drafts to add money that's likely but not yet owed, and click this month or a later one to see what's behind its figures.
 
 ### Stop it
 
@@ -1265,7 +1406,7 @@ The first start against an empty Supabase project builds the tables and fills th
 
 #### Clear the sample data
 
-When the team is ready to type in its own records, run this in Supabase's SQL Editor. It removes every organization, contact, deal, activity, stage change, product, bill, quote, invoice and payment, and starts the counts that number quotes and invoices again at 1. The bills, the quotes and the invoices go in the same statement as the organizations and the deals, because each bill points at its supplier, and each quote and each invoice at its deal, and Postgres won't empty one without the other. It also resets the company settings, so the made-up company is gone: no company name, address, email or phone, Sales tax at 0%, payment terms of 30 days, QT- and INV- as the prefixes, the Classic design in Midnight with no logo, and nobody shown as having changed them. It leaves the people and the tables in place. It's one transaction, so if any part fails, nothing changes.
+When the team is ready to type in its own records, run this in Supabase's SQL Editor. It removes every organization, contact, deal, activity, stage change, product, bill, quote, invoice and payment, and starts the counts that number quotes and invoices again at 1. The bills, the quotes and the invoices go in the same statement as the organizations and the deals, because each bill points at its supplier, and each quote and each invoice at its deal, and Postgres won't empty one without the other. It also resets the company settings, so the made-up company is gone: no company name, address, email or phone, Sales tax at 0%, payment terms of 30 days, QT- and INV- as the prefixes, no opening balance, the Classic design in Midnight with no logo, and nobody shown as having changed them. It leaves the people and the tables in place. It's one transaction, so if any part fails, nothing changes.
 
 ```sql
 begin;
@@ -1275,6 +1416,7 @@ update company_settings set
   company_name = default, address = default, email = default, phone = default,
   tax_label = default, tax_rate = default, payment_terms_days = default,
   quote_prefix = default, invoice_prefix = default,
+  opening_balance_cents = default, opening_balance_on = default,
   design = default, accent_color = default, logo = default, logo_type = default, logo_fingerprint = default,
   updated_by = default, updated_at = now() at time zone 'utc';
 commit;

@@ -28,6 +28,7 @@ You check Accountable in the browser and report anything broken or off-brand. Th
 5. For the Bills table, a bill's page and form, an organization's Bills panel and the suppliers' side of the dashboard's Money section, also read `bills.md`.
 6. For the Quotes section, a quote's page and the Quotes panels on a deal's and an organization's page, also read `quotes.md`. The quote document stays in the paper colors in dark mode, on purpose.
 7. For the Invoices table, an invoice's page and its paper, the Invoices panels on a deal's and an organization's page, the customers' side of the dashboard's Money section and the Documents panel in Company settings, also read `invoices.md`. An invoice's paper stays white in dark mode, on purpose.
+8. For the Cash flow panel at the top of the dashboard's Money section, and the dialog a month opens, also read `cash-flow.md`. Its tick box and its months save nothing, so you may use both. Its numbers below zero, if there are any, have a minus sign before the $.
 
 ## What to check
 

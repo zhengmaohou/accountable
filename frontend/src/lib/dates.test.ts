@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { formatDate, formatDateTime, formatShortDate, todayIso } from "./dates";
+import { formatDate, formatDateTime, formatMonth, formatShortDate, lastDayOf, todayIso } from "./dates";
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -18,6 +18,14 @@ describe("plain dates", () => {
     vi.stubEnv("TZ", zone);
     expect(formatDate("2026-01-01")).toBe("Jan 1, 2026");
     expect(formatDate("2026-12-31")).toBe("Dec 31, 2026");
+  });
+});
+
+describe("months", () => {
+  it.each(ZONES)("are named with their year, and end on their own last day, in %s", (zone) => {
+    vi.stubEnv("TZ", zone);
+    expect(formatMonth("2026-12")).toBe("December 2026");
+    expect(["2026-12", "2027-02", "2028-02"].map(lastDayOf)).toEqual(["2026-12-31", "2027-02-28", "2028-02-29"]);
   });
 });
 

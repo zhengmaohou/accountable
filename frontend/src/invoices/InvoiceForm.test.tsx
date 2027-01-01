@@ -208,6 +208,69 @@ describe("the checks on a draft", () => {
     await user().click(button("Save draft"));
     expect(await screen.findByText("An invoice needs a total above $0.00")).toBeTruthy();
   });
+
+  describe("about the lines as a whole", () => {
+    const TOO_MUCH = "Keep the subtotal to $1 trillion or less";
+
+    /** A draft refused for its subtotal, over by one line's quantity and price. */
+    async function refusedForItsSubtotal() {
+      await openSaved();
+      fill(lineOf(1).getByLabelText("Quantity"), "1,000,000");
+      fill(lineOf(1).getByLabelText("Unit price"), "1,000,000.01");
+      fireEvent.click(button("Save draft"));
+      await screen.findByText(TOO_MUCH);
+    }
+
+    it.each(["Unit price", "Quantity"])("go once a line's %s puts them right", async (label) => {
+      await refusedForItsSubtotal();
+      fill(lineOf(1).getByLabelText(label), "5");
+      await waitFor(() => expect(screen.queryByText(TOO_MUCH)).toBeNull());
+    });
+
+    it("go once the line that put them wrong is removed", async () => {
+      await refusedForItsSubtotal();
+      fireEvent.click(screen.getAllByRole("button", { name: /^Remove / })[0]);
+      await waitFor(() => expect(screen.queryByText(TOO_MUCH)).toBeNull());
+    });
+
+    it("come back if a price is retyped too high again, and leave a line's own message alone", async () => {
+      await refusedForItsSubtotal();
+      fill(lineOf(2).getByLabelText("Description"), " ");
+      expect(await lineOf(2).findByText("Enter a description")).toBeTruthy();
+
+      fill(lineOf(1).getByLabelText("Unit price"), "");
+      await waitFor(() => expect(screen.queryByText(TOO_MUCH)).toBeNull());
+      expect(lineOf(2).getByText("Enter a description")).toBeTruthy();
+
+      fill(lineOf(1).getByLabelText("Unit price"), "2,000,000");
+      expect(await screen.findByText(TOO_MUCH)).toBeTruthy();
+      expect(lineOf(2).getByText("Enter a description")).toBeTruthy();
+    });
+
+    it("come back once the lines have been as saved for a moment, which fills the form again", async () => {
+      await openSaved();
+      const boxes = () => ["Quantity", "Unit price"].map((label) => lineOf(1).getByLabelText<HTMLInputElement>(label));
+      const type = (values: string[]) => boxes().forEach((box, place) => fill(box, values[place]));
+      const saved = boxes().map((box) => box.value);
+
+      type(["1,000,000", "1,000,000.01"]);
+      fireEvent.click(button("Save draft"));
+      await screen.findByText(TOO_MUCH);
+      type(saved);
+      await waitFor(() => expect(screen.queryByText(TOO_MUCH)).toBeNull());
+      await act(async () => {});
+      type(["1,000,000", "1,000,000.01"]);
+      expect(await screen.findByText(TOO_MUCH)).toBeTruthy();
+    });
+
+    it("aren't shown before a save", async () => {
+      await openSaved();
+      fill(lineOf(1).getByLabelText("Quantity"), "1,000,000");
+      fill(lineOf(1).getByLabelText("Unit price"), "1,000,000.01");
+      await act(async () => {});
+      expect(screen.queryByText(TOO_MUCH)).toBeNull();
+    });
+  });
 });
 
 describe("saving a draft", () => {

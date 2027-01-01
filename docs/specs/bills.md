@@ -28,7 +28,7 @@ Part of the [spec](../spec.md), which has the summary, the terms, the quality ru
 
 ## Adding and editing
 
-- **BL14.** Add and Edit open the same form in a dialog, following F1, F2 and F10. Add bill is on the Bills table, and on an organization's Bills panel, where it fills in the supplier. The supplier picker is an organization picker as in F3: it can be searched, and if nothing matches it offers to add the organization in a second dialog, then selects it. The form shows the total under the amount and the tax, adding the two as they're typed.
+- **BL14.** Add and Edit open the same form in a dialog, following F1, F2 and F10. Add bill is on the Bills table, and on an organization's Bills panel, where it fills in the supplier. The supplier picker is an organization picker as in F3: it can be searched, and if nothing matches it offers to add the organization in a second dialog, then selects it. The form shows the total under the amount and the tax, adding the two as they're typed. A message about a due date before the bill date is checked again when the bill date changes (F2). One about a number the supplier already has goes when another supplier is chosen, because only the backend can check the number, at the next save.
 
 | Field | Rule | Message beside the field |
 |---|---|---|
@@ -59,7 +59,7 @@ Part of the [spec](../spec.md), which has the summary, the terms, the quality ru
 
 ## The dashboard's Money section
 
-- **BL20.** Bills adds the suppliers' side of the dashboard's Money section ([H10](dashboard.md#dashboard)), at the right, beside the customers' side that invoices adds. The dashboard draws the section and its heading. The side has two panels. We owe suppliers has what we owe, how much of that is overdue and how much falls due in the next 30 days, over a timeline of the bills due in those 30 days. Spending by category has the last 12 months. Its figures come in one reply from the bills area's own route, worked out with the backend's today, and the side reads them again when the day changes, as the dashboard does. If they can't be read, this side says so and offers Try again (N6), and the dashboard's own part and the customers' side of Money are unaffected.
+- **BL20.** Bills adds the suppliers' side of the dashboard's Money section ([H10](dashboard.md#dashboard)), at the right, beside the customers' side that invoices adds, and under [Cash flow](cash-flow.md). The dashboard draws the section and its heading. The side has two panels. We owe suppliers has what we owe, how much of that is overdue and how much falls due in the next 30 days, over a timeline of the bills due in those 30 days. Spending by category has the last 12 months. Its figures come in one reply from the bills area's own route, worked out with the backend's today, and the side reads them again when the day changes, as the dashboard does. If they can't be read, this side says so and offers Try again (N6), and the dashboard's own part and the other parts of Money are unaffected.
 - **BL21.** We owe suppliers has three figures, each with its money in dollars and cents and its number of bills, and each linking to the Bills table.
 
 | Figure | How it reads | Links to Bills showing |

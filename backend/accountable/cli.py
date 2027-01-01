@@ -59,7 +59,7 @@ def fill_sample(conn: Connection) -> None:
     today = db.local_today()
     crm_sample_data.fill(conn, today)
     products_sample_data.fill(conn, today)
-    company_sample_data.fill(conn, db.utc_now())
+    company_sample_data.fill(conn, today, db.utc_now())
     # Bills go in after the CRM's organizations: one of them is a supplier too, and the rest join them (M3).
     bills_sample_data.fill(conn, today)
     # After the company, because the sample quotes are built from the deals, the price list and the company's tax.

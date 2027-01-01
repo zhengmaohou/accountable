@@ -40,6 +40,7 @@ function timedReads(page: Page, token: string, route: string) {
 for (const [name, route] of [
   ["the dashboard's data", "/api/dashboard"],
   ["the Money section's data on invoices", "/api/invoices/money"],
+  ["the cash flow's data", "/api/cash-flow"],
 ]) {
   test(`${name} arrives in under 200ms`, async ({ page, sessionToken }) => {
     await page.goto("/");

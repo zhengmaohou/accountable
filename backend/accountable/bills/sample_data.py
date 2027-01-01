@@ -2,7 +2,8 @@
 
 Five suppliers join the CRM's organizations, and one of its customers, an accounting
 firm, bills us too. Four suppliers bill every month, travel comes when someone travels,
-and four bills are several times their supplier's usual one. A bill is unpaid while its
+and a few bills are several times their supplier's usual one. Two give longer to pay, so
+the cash flow has money going out in each of the months ahead. A bill is unpaid while its
 due date hasn't passed, three more are overdue, and every other bill is paid.
 """
 
@@ -124,6 +125,13 @@ ONE_OFFS = [
     ("Wayfarer Travel Desk", 2, 21, 96540, "travel", "Flights for next month's customer visits.", False),
 ]
 
+# supplier, days ago, months until it's due, day of that month, amount in cents, category, notes.
+# Due on a day of a month rather than so long after the bill, so one falls in each of the last two months ahead.
+DUE_FURTHER_OUT = [
+    ("Signal Yard", 11, 2, 12, 520000, "marketing", "Next campaign: deposit for the media booking."),
+    ("Lumen Stack", 5, 3, 8, 640000, "software", "Data warehouse add-on for the year."),
+]
+
 
 def _monthly_bills(today: date) -> list[SampleBill]:
     """The newest 12 from each monthly supplier. One that bills later in the month than today hasn't billed this
@@ -158,9 +166,23 @@ def _one_off_bills(today: date) -> list[SampleBill]:
     ]
 
 
+def _bills_due_further_out(today: date) -> list[SampleBill]:
+    found = []
+    for supplier, days_ago, months_ahead, day, cents, category, notes in DUE_FURTHER_OUT:
+        billed_on = today - timedelta(days=days_ago)
+        days_to_pay = (add_months(today, months_ahead, day) - billed_on).days
+        found.append(SampleBill(supplier, billed_on, days_to_pay, cents, category, notes))
+    return found
+
+
 def sample_bills(today: date) -> list[SampleBill]:
     """Every sample bill, oldest first, as they'd have been entered."""
-    every = [*_monthly_bills(today), *_quarterly_bills(today), *_one_off_bills(today)]
+    every = [
+        *_monthly_bills(today),
+        *_quarterly_bills(today),
+        *_one_off_bills(today),
+        *_bills_due_further_out(today),
+    ]
     return sorted(every, key=lambda bill: (bill.bill_date, bill.supplier))
 
 

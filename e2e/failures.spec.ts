@@ -150,6 +150,12 @@ const SCREENS: Screen[] = [
     shown: (page) => page.getByRole("region", { name: "Customers owe us" }),
   },
   {
+    name: "the dashboard's cash flow",
+    address: () => "/",
+    read: () => "/api/cash-flow",
+    shown: (page) => page.getByRole("region", { name: "Cash flow" }),
+  },
+  {
     name: "an organization's Bills panel",
     address: ({ supplier }) => `/organizations/${supplier}`,
     read: () => "/api/bills",
@@ -217,6 +223,23 @@ for (const screen of SCREENS) {
     await expect(screen.shown(page)).toBeVisible();
   });
 }
+
+test("a failed read of the cash flow leaves the rest of the dashboard showing", async ({
+  page,
+  request,
+  expectConsoleError,
+}) => {
+  expectConsoleError(/status of 500/);
+  await solidRecords(request);
+  await breakApi(page, "/api/cash-flow");
+
+  await page.goto("/");
+  await expect(page.getByRole("region", { name: "Money" }).getByText("Couldn't load this.")).toBeVisible();
+  await expect(page.getByTestId("revenue-this-month")).toHaveText("$0");
+  for (const name of ["Customers owe us", "We owe suppliers", "Payments received", "Spending by category"]) {
+    await expect(page.getByRole("region", { name }), name).toBeVisible();
+  }
+});
 
 test("the dashboard says its figures may be out of date, rather than showing them as real", async ({
   page,

@@ -453,6 +453,14 @@ function findLowContrast(page: Page): Promise<LowContrast[]> {
   });
 }
 
+/** The dashboard's cash flow with its box ticked, and the button of its first forecast month. */
+async function cashFlowWithTheBand(page: Page) {
+  const panel = page.getByRole("region", { name: "Cash flow" });
+  await panel.getByRole("checkbox", { name: "Show likely deals and drafts" }).check();
+  await expect(panel.locator(".recharts-area-area")).toBeVisible();
+  return { panel, forecastMonth: panel.getByRole("button", { name: /^See what's expected in / }).nth(1) };
+}
+
 /** The quote document shows the paper the customer gets, so it's white with Midnight ink whatever the mode (L3). */
 async function expectPaper(sheet: Locator) {
   const paper = await sheet.locator(":scope > div").evaluate((element) => {
@@ -489,9 +497,27 @@ for (const mode of ["light", "dark"] as const) {
         path: "/",
         ready: async (page) => {
           const money = page.getByRole("region", { name: "Money" });
-          await expect(money.getByRole("region", { name: "We owe suppliers" })).toBeVisible();
-          await expect(money.getByText("Today", { exact: true })).toBeVisible();
+          const weOwe = money.getByRole("region", { name: "We owe suppliers" });
+          await expect(weOwe.getByText("Today", { exact: true })).toBeVisible();
           await expect(money.getByRole("list", { name: "Categories" })).toBeVisible();
+        },
+      },
+      {
+        // The cash flow with its band, and a month's tooltip over it.
+        path: "/",
+        ready: async (page) => {
+          const { panel, forecastMonth } = await cashFlowWithTheBand(page);
+          await forecastMonth.hover();
+          await expect(panel.getByTestId("cash-flow-tip")).toContainText("Balance with them");
+        },
+      },
+      {
+        // What's expected in a forecast month, with the likely money in it.
+        path: "/",
+        ready: async (page) => {
+          const { forecastMonth } = await cashFlowWithTheBand(page);
+          await forecastMonth.click();
+          await expect(page.getByRole("dialog").getByRole("region", { name: "Money out" })).toBeVisible();
         },
       },
       {

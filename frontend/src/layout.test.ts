@@ -158,6 +158,15 @@ describe("the layout rules", () => {
     expect([...new Set(fromOtherAreas)].sort()).toEqual(["crm/deals.ts", "crm/queries.ts", "products/queries.ts"]);
   });
 
+  it("let cash-flow/ import no other area, its reply having all it draws", () => {
+    const shared = (target: string) => target.startsWith("components/") || target.startsWith("lib/");
+    const targets = appCode()
+      .filter((file) => file.startsWith("cash-flow/"))
+      .flatMap(imported);
+    expect(targets.some(shared)).toBe(true); // The check is looking in the right place.
+    expect(targets.filter((target) => !target.startsWith("cash-flow/") && !shared(target))).toEqual([]);
+  });
+
   it("let App.tsx hand the quotes' panels to the CRM's pages, which never import them", () => {
     expect(imported("App.tsx")).toEqual(expect.arrayContaining(["quotes/panels.tsx", "quotes/pages/Quote.tsx"]));
   });

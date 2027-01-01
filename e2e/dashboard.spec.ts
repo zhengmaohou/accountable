@@ -246,7 +246,9 @@ test.describe("with a small known dataset", () => {
     await expect(page.getByTestId("follow-up").filter({ hasText: "Send the invoice" })).toHaveCount(1);
   });
 
-  test("an empty database shows the designed empty states", async ({ page }) => {
+  test("an empty database shows the designed empty states", async ({ page, request }) => {
+    // Emptying keeps the settings, and with an opening balance the cash flow has a line to draw (CF17).
+    await request.patch(`${API}/settings`, { data: { opening_balance_cents: null, opening_balance_on: null } });
     await page.goto("/");
     await expect(page.getByTestId("summary")).toHaveText("No follow-ups overdue and no deals running late.");
     await expect(page.getByText("Revenue will show here once you've won a deal.")).toBeVisible();
@@ -255,8 +257,11 @@ test.describe("with a small known dataset", () => {
     await expect(page.getByText("No follow-ups due.")).toBeVisible();
     await expect(page.getByText("Nothing has happened yet.")).toBeVisible();
     await expect(section(page, "Open pipeline")).toContainText("0% of open pipeline");
-    // The Money section below has its own, the same on both sides (IN32, BL24).
+    // The Money section below has its own, the same on both sides (IN32, BL24), under the cash flow's (CF17).
     const money = section(page, "Money");
+    await expect(
+      money.getByText("Cash flow will show here once you record a payment or mark a bill paid."),
+    ).toBeVisible();
     for (const [name, words] of [
       ["Customers owe us", "No unpaid invoices"],
       ["We owe suppliers", "No unpaid bills"],
@@ -314,7 +319,8 @@ test.describe("with the sample data", () => {
   }) => {
     await page.goto("/");
     await expect(page.getByTestId("revenue-this-month")).toBeVisible();
-    // Both sides of Money are drawn before it's measured.
+    // Every part of Money is drawn before it's measured.
+    await expect(section(page, "Cash flow").getByRole("img", { name: /^Money in and out / })).toBeVisible();
     await expect(section(page, "Spending by category").getByRole("img")).toBeVisible();
     await expect(section(page, "Payments received").getByRole("img")).toBeVisible();
     const sizes = await page.evaluate(() => {
@@ -325,7 +331,9 @@ test.describe("with the sample data", () => {
         width: document.documentElement.scrollWidth,
         ownFoot: Math.max(box("Sales funnel").bottom, box("Recent activity").bottom),
         moneyTop: box("Money").top,
-        moneyHeight: box("Money").height,
+        cashFlowFoot: box("Cash flow").bottom,
+        sidesTop: box("Customers owe us").top,
+        moneyFoot: box("Money").bottom,
         topBarFoot: document.querySelector("header")!.getBoundingClientRect().bottom,
       };
     });
@@ -334,8 +342,11 @@ test.describe("with the sample data", () => {
     expect(sizes.ownFoot).toBeLessThanOrEqual(sizes.windowHeight);
     expect(Math.abs(sizes.moneyTop - sizes.windowHeight)).toBeLessThanOrEqual(1);
     expect(sizes.width).toBeLessThanOrEqual(sizes.windowWidth);
-    // And all of Money fits in the window once it's scrolled to.
-    expect(sizes.moneyHeight).toBeLessThanOrEqual(sizes.windowHeight - sizes.topBarFoot);
+    // Money takes two looks: the cash flow with the heading, then everything below it (CF1).
+    const inView = sizes.windowHeight - sizes.topBarFoot;
+    expect(sizes.cashFlowFoot - sizes.moneyTop).toBeLessThanOrEqual(inView);
+    expect(sizes.sidesTop).toBeGreaterThan(sizes.cashFlowFoot);
+    expect(sizes.moneyFoot - sizes.sidesTop).toBeLessThanOrEqual(inView);
   });
 
   test("Money has what customers owe on the left and what we owe on the right, in four panels that line up", async ({

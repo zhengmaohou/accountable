@@ -329,7 +329,19 @@ describe("stopHookReply", () => {
     expect(reply.reason).toContain("ESLint\n  2:9  error  'unused' is assigned a value but never used");
   });
 
-  it("doesn't run the check again when one has passed on the files as they stand", () => {
+  it("says where the whole output is when it had to cut some of it", () => {
+    const output = `FAIL first\n${"a passing test\n".repeat(1000)}AssertionError: expected 1 to be 2\n${"another\n".repeat(1000)}`;
+    const { reason } = stopHookReply({ stop_hook_active: false }, () => ({
+      passed: false,
+      output,
+      savedAt: "node_modules/.accountable-stop-check.log",
+    }));
+
+    expect(reason).not.toContain("AssertionError");
+    expect(reason).toContain("[Some output was cut here. All of it is in node_modules/.accountable-stop-check.log.]");
+  });
+
+  it("doesn't run the check again when one has passed on the files as they stand, or is going", () => {
     const runCheck = vi.fn(() => ({ passed: false, output: "Would fail" }));
 
     expect(stopHookReply({ stop_hook_active: false }, runCheck, () => true)).toBeNull();

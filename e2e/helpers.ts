@@ -459,6 +459,24 @@ export async function holdDatabaseWrites() {
   return () => child.stdin!.end();
 }
 
+/** Holds back the replies to writes to a route until the function it gives is called, so a test can type meanwhile. */
+export async function holdBack(page: Page, method: "POST" | "PATCH", path: RegExp) {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(
+    (url) => path.test(url.pathname),
+    async (route) => {
+      if (route.request().method() !== method) return route.fallback();
+      const response = await route.fetch();
+      await held;
+      await route.fulfill({ response });
+    },
+  );
+  return release;
+}
+
 export function fillToLimits() {
   execFileSync("uv", ["run", "--no-sync", "python", "backend/tests/limits_data.py"], {
     cwd: ROOT,

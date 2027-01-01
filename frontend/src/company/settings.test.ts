@@ -6,6 +6,11 @@ import {
   CLASH_MESSAGE,
   COMPANY_NAME_MESSAGE,
   INVOICE_PREFIX_BLANK_MESSAGE,
+  OPENING_BALANCE_BLANK_MESSAGE,
+  OPENING_BALANCE_DATE_BLANK_MESSAGE,
+  OPENING_BALANCE_DATE_IN_FUTURE_MESSAGE,
+  OPENING_BALANCE_LIMIT_MESSAGE,
+  OPENING_BALANCE_MESSAGE,
   PAYMENT_TERMS_MESSAGE,
   PREFIX_CHARACTERS_MESSAGE,
   QUOTE_PREFIX_BLANK_MESSAGE,
@@ -40,6 +45,17 @@ const CLASHES = cases.clashes as [string, string, boolean][];
 const COLOR_MESSAGES: Record<string, string> = { color: ACCENT_COLOR_MESSAGE, light: TOO_LIGHT_MESSAGE };
 const ACCEPTED_COLORS = cases.accent_colors.accepted as [string, string][];
 const REFUSED_COLORS = cases.accent_colors.refused as [string, string][];
+const ACCEPTED_BALANCES = cases.opening_balances.accepted as [string, number][];
+const REFUSED_BALANCES = cases.opening_balances.refused as [string, string, unknown][];
+const BALANCE_MESSAGES: Record<string, string> = {
+  unreadable: OPENING_BALANCE_MESSAGE,
+  limit: OPENING_BALANCE_LIMIT_MESSAGE,
+};
+const PAIRS = cases.opening_balance_pairs.cases as [number | null, string | null, Record<string, string>][];
+const PAIR_MESSAGES: Record<string, Record<string, string>> = {
+  opening_balance_cents: { blank: OPENING_BALANCE_BLANK_MESSAGE },
+  opening_balance_on: { blank: OPENING_BALANCE_DATE_BLANK_MESSAGE, future: OPENING_BALANCE_DATE_IN_FUTURE_MESSAGE },
+};
 const CONTRASTS = cases.accent_colors.contrasts as [string, string][];
 
 const FILLED: SettingsValues = {
@@ -55,6 +71,8 @@ const FILLED: SettingsValues = {
   design: "modern",
   accent_color: "#3B4CCA",
   logo: "keep",
+  opening_balance_cents: "45000.00",
+  opening_balance_on: "2025-11-01",
 };
 
 describe("the tax rate", () => {
@@ -158,6 +176,8 @@ describe("what a save sends", () => {
       design: "classic",
       accent_color: "#073B4C",
       logo: null,
+      opening_balance_cents: null,
+      opening_balance_on: null,
       updated_at: "2026-11-05T14:03:00Z",
       updated_by: null,
     };
@@ -174,6 +194,8 @@ describe("what a save sends", () => {
       design: "classic",
       accent_color: "#073B4C",
       logo: "keep",
+      opening_balance_cents: "",
+      opening_balance_on: "",
     });
   });
 });
@@ -234,5 +256,44 @@ describe("the logo in what a save sends", () => {
 
   it("sends the design as chosen", () => {
     expect(toRequest({ ...FILLED, design: "minimal" }).design).toBe("minimal");
+  });
+});
+
+describe("the opening balance and its date", () => {
+  const TODAY = cases.opening_balance_pairs.today;
+  const problems = (cents: string, on: string) =>
+    settingsProblems({ ...FILLED, opening_balance_cents: cents, opening_balance_on: on }, TODAY);
+
+  it.each(ACCEPTED_BALANCES)("take %j and send it as %i cents, as the backend keeps it", (typed, cents) => {
+    expect(problems(typed, "2025-11-01").opening_balance_cents).toBeUndefined();
+    expect(toRequest({ ...FILLED, opening_balance_cents: typed }).opening_balance_cents).toBe(cents);
+  });
+
+  it.each(REFUSED_BALANCES)("refuse %j with the backend's message for %s", (typed, message) => {
+    expect(problems(typed, "2025-11-01").opening_balance_cents).toBe(BALANCE_MESSAGES[message]);
+  });
+
+  it.each(PAIRS)("of %j cents on %j have the backend's problems", (cents, on, expected) => {
+    const found = problems(cents === null ? "" : String(cents / 100), on ?? "");
+    for (const field of ["opening_balance_cents", "opening_balance_on"] as const) {
+      expect(found[field]).toBe(PAIR_MESSAGES[field][expected[field]]);
+    }
+  });
+
+  it("are sent as null when they're blank, never as $0.00", () => {
+    const sent = toRequest({ ...FILLED, opening_balance_cents: " ", opening_balance_on: "" });
+    expect([sent.opening_balance_cents, sent.opening_balance_on]).toEqual([null, null]);
+  });
+
+  it("fill the form as text to edit, below zero included", () => {
+    const saved = {
+      ...FILLED,
+      payment_terms_days: 30,
+      logo: null,
+      updated_at: "2026-11-05T14:03:00Z",
+      updated_by: null,
+    };
+    const form = toForm({ ...saved, opening_balance_cents: -125000, opening_balance_on: "2025-11-01" });
+    expect([form.opening_balance_cents, form.opening_balance_on]).toEqual(["-1250.00", "2025-11-01"]);
   });
 });

@@ -2,7 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { toast } from "sonner";
 import { describe, expect, it, vi } from "vitest";
 
-import { holdNews, holdSaves, mockApi, renderApp, user, type Call } from "../test-utils";
+import { fill, holdNews, holdSaves, mockApi, renderApp, user, type Call } from "../test-utils";
 import type { CompanySettings } from "./settings";
 import { SettingsPage, type LookPreview } from "./SettingsPage";
 
@@ -23,6 +23,8 @@ const SAMPLE: CompanySettings = {
   design: "modern",
   accent_color: "#3B4CCA",
   logo: null,
+  opening_balance_cents: 4500000,
+  opening_balance_on: "2025-11-01",
   updated_at: "2026-11-05T12:00:00Z",
   updated_by: DANA,
 };
@@ -41,6 +43,8 @@ const DEFAULTS: CompanySettings = {
   design: "classic",
   accent_color: "#073B4C",
   logo: null,
+  opening_balance_cents: null,
+  opening_balance_on: null,
   updated_at: "2026-11-01T12:00:00Z",
   updated_by: null,
 };
@@ -50,6 +54,8 @@ const BOXES = [
   "Address",
   "Email",
   "Phone",
+  "Opening balance",
+  "Balance date",
   "Tax label",
   "Tax rate",
   "Payment terms",
@@ -109,6 +115,8 @@ describe("the Company settings page", () => {
       "48 Orchard Row, Suite 210\nBrooklyn, NY 11201",
       "accounts@plainsong.example",
       "(718) 555-0142",
+      "45000.00",
+      "2025-11-01",
       "Sales tax",
       "8.875",
       "30",
@@ -121,6 +129,7 @@ describe("the Company settings page", () => {
     await open({});
     const panel = (name: string) => within(screen.getByRole("region", { name }));
     expect(panel("Company").getByLabelText("Address")).toBeTruthy();
+    expect(panel("Cash").getByLabelText("Opening balance")).toBeTruthy();
     expect(panel("Tax").getByLabelText("Tax rate")).toBeTruthy();
     expect(panel("Quotes and invoices").getByLabelText("Invoice prefix")).toBeTruthy();
   });
@@ -170,6 +179,9 @@ describe("checking before saving", () => {
     ["Quote prefix", "QT_", "Use up to 10 letters, digits and hyphens"],
     ["Invoice prefix", "", "Enter a prefix, such as INV-"],
     ["Email", "accounts", "Enter a valid email address"],
+    ["Opening balance", "lots", "Enter an amount in dollars and cents, such as 49.50"],
+    ["Opening balance", "", "Enter the opening balance"],
+    ["Opening balance", "1000000000.01", "Keep the opening balance between -$1 billion and $1 billion"],
   ])("shows a %s of %j its message, and sends nothing", async (label, typed, message) => {
     const { calls } = await open({});
     await retype(label, typed);
@@ -199,6 +211,15 @@ describe("checking before saving", () => {
     expect(await screen.findByText(clash)).toBeTruthy();
     expect(messageBeside("Invoice prefix")).toBe(clash);
     expect(patches(calls)).toEqual([]);
+
+    // Either prefix can put it right, and typing the same one again brings it back.
+    fill(box("Quote prefix"), "");
+    await waitFor(() => expect(messageBeside("Invoice prefix")).not.toBe(clash));
+    fill(box("Quote prefix"), "INV-");
+    await waitFor(() => expect(messageBeside("Invoice prefix")).toBe(clash));
+    fill(box("Quote prefix"), "EST-");
+    await waitFor(() => expect(messageBeside("Invoice prefix")).not.toBe(clash));
+    expect(box("Invoice prefix").getAttribute("aria-invalid")).toBe("false");
   });
 
   it("puts the backend's messages beside their fields", async () => {
@@ -240,6 +261,8 @@ describe("saving", () => {
       invoice_prefix: "INV-",
       design: "modern",
       accent_color: "#3B4CCA",
+      opening_balance_cents: 4500000,
+      opening_balance_on: "2025-11-01",
     });
   });
 
@@ -344,6 +367,104 @@ describe("saving", () => {
 
     await waitFor(() => expect(failed).toHaveBeenCalledWith("Something went wrong."));
     expect(box("Company name").value).toBe("Plainsong Studios");
+  });
+});
+
+describe("the Cash panel", () => {
+  /** How the two boxes are when they save: a date box takes a whole date at once. */
+  function setCash(balance: string, on: string) {
+    fill(box("Opening balance"), balance);
+    fill(box("Balance date"), on);
+  }
+
+  it("says what the two boxes are, and shows a hint under them that both are described by", async () => {
+    await open({});
+    const hint = "The cash in your bank at the start of that day.";
+    expect(screen.getByRole("textbox", { name: "Opening balance", description: hint })).toBeTruthy();
+    expect(box("Balance date").getAttribute("aria-describedby")).toBe(screen.getByText(hint).id);
+  });
+
+  it("saves both boxes, a balance below zero included", async () => {
+    const { calls } = await open({ "PATCH /settings": SAMPLE });
+    setCash("-$1,250.00", "2026-01-31");
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(patches(calls)).toHaveLength(1));
+    expect(patches(calls)[0].body).toMatchObject({ opening_balance_cents: -125000, opening_balance_on: "2026-01-31" });
+  });
+
+  it("clears both", async () => {
+    const { calls } = await open({ "PATCH /settings": SAMPLE });
+    setCash("", "");
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(patches(calls)).toHaveLength(1));
+    expect(patches(calls)[0].body).toMatchObject({ opening_balance_cents: null, opening_balance_on: null });
+  });
+
+  it.each([
+    ["", "Enter the date of the opening balance"],
+    ["2999-01-01", "The balance date can't be in the future"],
+  ])("refuses a balance dated %j, beside the date, and sends nothing", async (on, message) => {
+    const { calls } = await open({});
+    setCash("45000", on);
+    fireEvent.click(saveButton());
+    await screen.findByText(message);
+    expect(messageBeside("Balance date")).toBe(message);
+    // The hint is still there, and the box is described by its message as well.
+    expect(box("Balance date").getAttribute("aria-describedby")?.split(" ")).toHaveLength(2);
+    expect(patches(calls)).toEqual([]);
+  });
+
+  it.each([
+    ["Opening balance", "", "2026-01-31", "Balance date"],
+    ["Balance date", "45000", "", "Opening balance"],
+  ])("drops the message beside %s once the other box is cleared", async (wrong, balance, on, other) => {
+    await open({});
+    setCash(balance, on);
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(messageBeside(wrong)).toMatch(/^Enter the /));
+
+    fill(box(other), "");
+    await waitFor(() => expect(messageBeside(wrong)).toBeUndefined());
+  });
+
+  it("brings the message back if the box is typed in again, until a save goes through", async () => {
+    const blank = { ...SAMPLE, opening_balance_cents: null, opening_balance_on: null };
+    let current: CompanySettings = blank;
+    const { calls, client } = await open({ "GET /settings": () => ({ body: current }), "PATCH /settings": blank });
+    setCash("45000", "");
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(messageBeside("Balance date")).toMatch(/^Enter the /));
+    fill(box("Opening balance"), "");
+    await waitFor(() => expect(messageBeside("Balance date")).toBeUndefined());
+    // Both are as they were saved, so a teammate's newer save fills the form again before the next key.
+    current = { ...blank, phone: "(718) 555-0199", updated_by: ALEX };
+    await act(() => client.refetchQueries());
+    await waitFor(() => expect(box("Phone").value).toBe("(718) 555-0199"));
+    fill(box("Opening balance"), "46000");
+    await waitFor(() => expect(messageBeside("Balance date")).toMatch(/^Enter the /));
+
+    fill(box("Opening balance"), "");
+    await waitFor(() => expect(messageBeside("Balance date")).toBeUndefined());
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(patches(calls)).toHaveLength(1));
+    await waitFor(() => expect(saveButton()).toHaveProperty("disabled", false));
+    fill(box("Opening balance"), "47000");
+    await act(async () => {});
+    expect(box("Balance date").value).toBe("");
+    expect(messageBeside("Balance date")).toBeUndefined();
+  });
+
+  it("says nothing beside a box that had no message while the other is typed in", async () => {
+    await open({});
+    setCash("", "");
+    fill(box("Tax rate"), "150");
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(messageBeside("Tax rate")).toBeTruthy());
+
+    fill(box("Opening balance"), "45000");
+    await waitFor(() => expect(box("Opening balance").value).toBe("45000"));
+    await act(async () => {});
+    expect(messageBeside("Balance date")).toBeUndefined();
   });
 });
 

@@ -12,6 +12,8 @@ import pytest
 from accountable import cli, db, months, sample
 from accountable.bills import sample_data as bill_samples
 from accountable.bills.tables import CATEGORIES, bills, number_key
+from accountable.cash_flow import forecast, queries
+from accountable.cash_flow import schemas as cash_flow_schemas
 from accountable.company import documents, logo, schemas, tax
 from accountable.company import sample_data as company_samples
 from accountable.company.tables import company_settings, number_counters
@@ -52,7 +54,7 @@ def fill_all_but_the_invoices(conn, today: date) -> None:
     """In cli.fill_sample's order: the quotes after the CRM, the price list and the company, which they read."""
     sample_data.fill(conn, today)
     product_samples.fill(conn, today)
-    company_samples.fill(conn, datetime.combine(today, datetime.min.time()))
+    company_samples.fill(conn, today, datetime.combine(today, datetime.min.time()))
     bill_samples.fill(conn, today)
     quote_samples.fill(conn, today)
 
@@ -108,6 +110,7 @@ class SeededDays:
                         "invoice_lines": rows_of(conn, invoice_lines),
                         "invoice_payments": rows_of(conn, invoice_payments),
                         "counters": rows_of(conn, number_counters),
+                        "cash_flow": forecast.cash_flow(queries.read(conn), today),
                     }
         return self.billing[today]
 
@@ -140,7 +143,7 @@ def test_the_amounts(seeded):
     assert len(seeded["deals"]) == 80
     assert len(seeded["activities"]) == 300
     assert len(seeded["products"]) == 12
-    assert len(seeded["bills"]) == 70
+    assert len(seeded["bills"]) == 72
     assert len(seeded["quotes"]) == 40
 
 
@@ -343,7 +346,7 @@ def test_the_same_content_each_time(database):
     with db.writing() as conn:
         fill_all_but_the_invoices(conn, day)
         first = snapshot(conn)
-        assert len(first[-3]) == 70  # The bills, ahead of the quotes and their lines.
+        assert len(first[-3]) == 72  # The bills, ahead of the quotes and their lines.
         cli._wipe(conn)
         fill_all_but_the_invoices(conn, day)
         assert snapshot(conn) == first
@@ -756,6 +759,8 @@ SAMPLE_COMPANY: dict[str, Any] = {
     "invoice_prefix": "INV-",
     "design": "modern",
     "accent_color": "#3B4CCA",
+    "opening_balance_cents": 4500000,
+    "opening_balance_on": date(2026, 4, 1),  # The first of the 12 months that end in March 2027.
 }
 
 
@@ -775,7 +780,7 @@ def test_a_new_database_gets_the_sample_company_from_dana_whitfield_on_the_seedi
 def test_the_sample_company_has_a_logo_that_passes_the_logos_own_checks(database):
     # The company's own fill, which the test above shows a new database gets, so this one needn't fill the rest.
     with db.writing() as conn:
-        company_samples.fill(conn, datetime(2027, 3, 1, 14, 3))
+        company_samples.fill(conn, date(2027, 3, 1), datetime(2027, 3, 1, 14, 3))
     with db.reading() as conn:
         settings = conn.execute(select(company_settings)).one()
     file = Path(company_samples.__file__).with_name("sample_logo.png").read_bytes()
@@ -990,3 +995,75 @@ def test_sample_invoices_and_payments_are_put_down_to_the_teammates(billed):
             assert row.created_by in TEAMMATE_IDS and row.updated_by in TEAMMATE_IDS
             assert row.created_at <= row.updated_at < limit
         assert {row.created_by for row in rows} == TEAMMATE_IDS
+
+
+# The cash flow (CF18)
+
+
+@pytest.fixture
+def flow(seeded, seeded_days) -> cash_flow_schemas.CashFlow:
+    return seeded_days.billed(seeded["today"])["cash_flow"]
+
+
+def test_the_cash_flow_has_a_balance_in_every_month_that_never_falls_below_zero(flow):
+    balances = [month.balance_cents for month in flow.months]
+    assert len(balances) == 15
+    assert all(balance is not None and balance >= 0 for balance in [flow.balance_cents, *balances]), balances
+
+
+def test_every_finished_month_has_money_in_and_money_out(flow):
+    assert all(month.in_cents > 0 and month.out_cents > 0 for month in flow.months[:11])
+
+
+def test_the_forecast_months_have_money_expected_out_in_and_likely(flow):
+    ahead = flow.months[12:]
+    assert all(month.expected_out_cents > 0 for month in ahead)
+    assert sum(month.expected_in_cents > 0 for month in ahead) >= 2
+    assert sum(month.likely_cents > 0 for month in ahead) >= 2
+
+
+def test_each_months_money_is_the_sample_payments_and_paid_bills_dated_in_it(flow, billed, seeded):
+    """Counted here from the rows themselves, to the cent."""
+    money_in, money_out = Counter(), Counter()
+    for payment in billed.payments:
+        money_in[months.month_key(payment.paid_on)] += payment.amount_cents
+    for bill in seeded["bills"]:
+        if bill.paid_on is not None:
+            money_out[months.month_key(bill.paid_on)] += total(bill)
+    for month in flow.months[:12]:
+        assert (month.in_cents, month.out_cents) == (money_in[month.key], money_out[month.key]), month.key
+
+
+def test_a_bill_falls_due_in_each_forecast_month(seeded):
+    due_in = {months.month_key(row.due_date) for row in seeded["bills"] if row.paid_on is None}
+    assert {month.key for month in months.next_months(seeded["today"])} <= due_in
+
+
+def test_three_customers_usually_pay_late_and_still_owe_after_the_next_30_days(flow, billed, seeded):
+    """Most invoices are paid on time all the same (IN36)."""
+    names = {row.id: row.name for row in seeded["organizations"]}
+    last_paid = {}
+    for payment in billed.payments:
+        last_paid[payment.invoice_id] = max(payment.paid_on, last_paid.get(payment.invoice_id, date.min))
+    late: dict[str, list[int]] = {}
+    for invoice in billed.showing("paid"):
+        customer = names[billed.deals[invoice.deal_id].organization_id]
+        late.setdefault(customer, []).append((last_paid[invoice.id] - invoice.due_on).days)
+    every = [days for found in late.values() for days in found]
+    assert sum(days <= 0 for days in every) > len(every) / 2
+
+    usually_late = {name: statistics.mean(days) for name, days in late.items() if statistics.mean(days) > 0}
+    assert len(usually_late) >= 3
+    assert len(set(usually_late.values())) == len(usually_late), usually_late
+    assert max(usually_late.values()) > 30
+
+    owed = [item for month in flow.months[11:] if month.expected for item in month.expected.invoices]
+    month_away = billed.today + timedelta(days=30)
+    assert any(item.organization in usually_late and item.expected_on > month_away for item in owed)
+
+
+def test_a_late_payer_still_pays_by_today_when_the_usual_wait_isnt_over(seeded_days):
+    """On this day a paid invoice of theirs is due too lately for all the days they usually take."""
+    today = date(2027, 4, 8)
+    payments = seeded_days.billed(today)["invoice_payments"]
+    assert max(payment.paid_on for payment in payments) == today

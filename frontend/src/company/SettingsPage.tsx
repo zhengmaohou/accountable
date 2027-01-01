@@ -13,10 +13,12 @@ import { FormProvider, useForm, useFormContext, useWatch } from "react-hook-form
 
 import { Field, messageId } from "../components/Field";
 import { LoadFailed } from "../components/LoadFailed";
+import { MoneyInput } from "../components/MoneyInput";
 import { PageHeader } from "../components/PageHeader";
 import { SidePanel, WhoAndWhen } from "../components/RecordLayout";
 import { useNotify } from "../lib/notify";
 import { showSaveError } from "../lib/saveErrors";
+import { useRecheck } from "../lib/useRecheck";
 import {
   DESIGNS,
   accentColorProblem,
@@ -35,6 +37,7 @@ import {
 
 const PREFIX_HINT = "Up to 10 letters, digits and hyphens.";
 const LOGO_HINT = "PNG or JPEG, up to 1 MB.";
+const CASH_HINT_ID = "settings-cash-hint";
 
 /**
  * The sample invoice drawn beside the Documents panel's choices, in the look as chosen, before anything
@@ -71,7 +74,7 @@ function SettingsForm({ settings, preview }: { settings: CompanySettings; previe
   const newest = useNewestSettings();
   const notify = useNotify();
   const form = useForm<SettingsValues>({ resolver: zodResolver(settingsSchema), defaultValues: toForm(settings) });
-  const { isDirty } = form.formState;
+  const { isDirty, isSubmitting, defaultValues } = form.formState;
   const { reset } = form;
   // A save in the page takes a moment to disable the button, which a quick second press can beat.
   const saving = useRef(false);
@@ -81,9 +84,15 @@ function SettingsForm({ settings, preview }: { settings: CompanySettings; previe
   // form's own save comes back, it's filled from the reply and so has nothing typed, a moment before
   // the page is told of that reply. Until then `settings` is still what it was before the save, and
   // would go back in the boxes (B8).
+  //
+  // While a save is on its way it isn't filled at all. A change typed back to what it was leaves the
+  // form looking as if nothing had been typed, and the save's reply would fill it with what was sent.
   useEffect(() => {
-    if (!isDirty) reset(toForm(newest() ?? settings));
-  }, [settings, isDirty, reset, newest]);
+    if (isDirty || isSubmitting) return;
+    const filled = toForm(newest() ?? settings);
+    // Only when they really differ, because filling it takes away the messages of a refused save.
+    if (JSON.stringify(defaultValues) !== JSON.stringify(filled)) reset(filled);
+  }, [settings, isDirty, isSubmitting, defaultValues, reset, newest]);
 
   async function submit(values: SettingsValues) {
     // The boxes as they're sent, to tell what's typed while the save is on its way.
@@ -122,20 +131,23 @@ function SettingsForm({ settings, preview }: { settings: CompanySettings; previe
     <FormProvider {...form}>
       <form noValidate onSubmit={onSubmit} className="px-5 pb-3">
         <div className="grid grid-cols-2 items-start gap-3">
-          <SidePanel title="Company">
-            <div className="flex flex-col gap-2.5">
-              {settings.company_name === null && (
-                <p className="flex items-center gap-2">
-                  <Info size={16} aria-hidden="true" className="flex-none text-cerulean" />
-                  No company name yet. Enter one below.
-                </p>
-              )}
-              <Box field="company_name" label="Company name" />
-              <AddressBox />
-              <Box field="email" label="Email" />
-              <Box field="phone" label="Phone" />
-            </div>
-          </SidePanel>
+          <div className="flex min-w-0 flex-col gap-3">
+            <SidePanel title="Company">
+              <div className="flex flex-col gap-2.5">
+                {settings.company_name === null && (
+                  <p className="flex items-center gap-2">
+                    <Info size={16} aria-hidden="true" className="flex-none text-cerulean" />
+                    No company name yet. Enter one below.
+                  </p>
+                )}
+                <Box field="company_name" label="Company name" />
+                <AddressBox />
+                <Box field="email" label="Email" />
+                <Box field="phone" label="Phone" />
+              </div>
+            </SidePanel>
+            <CashPanel />
+          </div>
           <div className="flex min-w-0 flex-col gap-3">
             <SidePanel title="Tax">
               <div className="flex flex-col gap-2.5">
@@ -146,7 +158,7 @@ function SettingsForm({ settings, preview }: { settings: CompanySettings; previe
             <SidePanel title="Quotes and invoices">
               <div className="flex flex-col gap-2.5">
                 <Box field="payment_terms_days" label="Payment terms" after="days" inputMode="numeric" />
-                <Box field="quote_prefix" label="Quote prefix" hint={PREFIX_HINT} />
+                <Box field="quote_prefix" label="Quote prefix" hint={PREFIX_HINT} rechecks="invoice_prefix" />
                 <Box field="invoice_prefix" label="Invoice prefix" hint={PREFIX_HINT} />
               </div>
             </SidePanel>
@@ -174,14 +186,16 @@ type BoxProps = {
   /** What the number is in, shown after the box, such as days. */
   after?: string;
   inputMode?: HTMLAttributes<HTMLInputElement>["inputMode"];
+  /** The box whose message may be about this one too. */
+  rechecks?: keyof SettingsValues;
 };
 
 /** A one-line box. Enter in it saves the form. */
-function Box({ field, label, hint, after, inputMode }: BoxProps) {
-  const {
-    register,
-    formState: { errors },
-  } = useFormContext<SettingsValues>();
+function Box({ field, label, hint, after, inputMode, rechecks }: BoxProps) {
+  const form = useFormContext<SettingsValues>();
+  const recheck = useRecheck(form);
+  const { register } = form;
+  const { errors } = form.formState;
   const id = boxId(field);
   const error = errors[field]?.message;
   const input = (
@@ -192,7 +206,7 @@ function Box({ field, label, hint, after, inputMode }: BoxProps) {
       inputMode={inputMode}
       aria-invalid={!!error}
       aria-describedby={hint || error ? messageId(id) : undefined}
-      {...register(field)}
+      {...register(field, { onChange: () => rechecks && recheck(rechecks) })}
     />
   );
   return (
@@ -226,6 +240,47 @@ function AddressBox() {
         {...register("address")}
       />
     </Field>
+  );
+}
+
+/** The cash the balance line starts from: an amount and its date, which go together or not at all (B22). */
+function CashPanel() {
+  const form = useFormContext<SettingsValues>();
+  const recheck = useRecheck(form);
+  const { register } = form;
+  const { errors } = form.formState;
+
+  /** What either box needs. The hint is about the two together, so it stays while one has a message. */
+  function box(field: "opening_balance_cents" | "opening_balance_on") {
+    const id = boxId(field);
+    const other = field === "opening_balance_cents" ? "opening_balance_on" : "opening_balance_cents";
+    const wrong = errors[field] !== undefined;
+    return {
+      id,
+      "aria-invalid": wrong,
+      "aria-describedby": wrong ? `${messageId(id)} ${CASH_HINT_ID}` : CASH_HINT_ID,
+      ...register(field, { onChange: () => recheck(other) }),
+    };
+  }
+
+  return (
+    <SidePanel title="Cash">
+      <div className="grid grid-cols-2 items-start gap-3">
+        <Field
+          label="Opening balance"
+          htmlFor={boxId("opening_balance_cents")}
+          error={errors.opening_balance_cents?.message}
+        >
+          <MoneyInput {...box("opening_balance_cents")} />
+        </Field>
+        <Field label="Balance date" htmlFor={boxId("opening_balance_on")} error={errors.opening_balance_on?.message}>
+          <input type="date" className="input num" {...box("opening_balance_on")} />
+        </Field>
+      </div>
+      <p id={CASH_HINT_ID} className="mt-1 text-[13px] leading-[18px] text-muted">
+        The cash in your bank at the start of that day.
+      </p>
+    </SidePanel>
   );
 }
 

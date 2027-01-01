@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import type { APIRequestContext, Locator, Page, Response } from "@playwright/test";
 
 import { expect, test } from "./fixtures";
-import { API, SIGNED_IN, addLinkedDeal, addProduct, resetToSampleData } from "./helpers";
+import { API, SIGNED_IN, addLinkedDeal, addProduct, holdBack, resetToSampleData } from "./helpers";
 
 // Quotes (QT1 to QT33), on the sample data, which has 40 of them, so the first one a test
 // adds is QT-0041. Each test adds a deal of its own to quote on.
@@ -379,24 +379,6 @@ type SavedLine = {
   quantity: number;
   unit_price_cents: number;
 };
-
-/** Holds back the replies to writes to a route until the function it gives is called, so a test can type meanwhile. */
-async function holdBack(page: Page, method: "POST" | "PATCH", path: RegExp) {
-  let release = () => {};
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  await page.route(
-    (url) => path.test(url.pathname),
-    async (route) => {
-      if (route.request().method() !== method) return route.fallback();
-      const response = await route.fetch();
-      await held;
-      await route.fulfill({ response });
-    },
-  );
-  return release;
-}
 
 async function linesOf(request: APIRequestContext, quote: Quote): Promise<SavedLine[]> {
   return (await (await request.get(`${API}/quotes/${quote.id}`)).json()).lines;

@@ -1,6 +1,8 @@
 from sqlalchemy import (
+    BigInteger,
     CheckConstraint,
     Column,
+    Date,
     DateTime,
     ForeignKey,
     Index,
@@ -38,6 +40,9 @@ company_settings = Table(
     Column("logo_type", Text),
     # Kept when the logo is saved, so the settings' reply can say which logo it is without reading the bytes.
     Column("logo_fingerprint", Text),
+    # Where the cash balance starts from (B22): the cash in whole cents at the start of the day. Both or neither.
+    Column("opening_balance_cents", BigInteger),
+    Column("opening_balance_on", Date),
     Column("created_at", DateTime, nullable=False, default=utc_now),
     Column("updated_at", DateTime, nullable=False, default=utc_now),
     # Blank until someone saves them, and again after the clearing steps (B9).
