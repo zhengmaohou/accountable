@@ -66,9 +66,9 @@ function show(rows: Row[] | undefined, address = "/", extra = {}) {
   return handlers;
 }
 
-// Read from the page itself: on a page of 50 rows, queries by role take the best part of a second.
+/** Each row's first cell. Read from the DOM, because finding 50 rows by role takes a fifth of a second. */
 function names() {
-  return [...document.querySelectorAll("tbody tr")].map((row) => row.querySelector("td")!.textContent);
+  return Array.from(document.querySelectorAll("tbody tr"), (row) => row.querySelector("td")?.textContent);
 }
 
 function button(text: string) {
