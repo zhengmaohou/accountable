@@ -94,6 +94,8 @@ def target(method: str, path: str) -> str:
 
 
 def is_text(schema: dict[str, Any]) -> bool:
+    if schema.get("type") == "array":
+        return is_text(schema.get("items", {}))
     return schema.get("type") == "string" or any(is_text(choice) for choice in schema.get("anyOf", []))
 
 
@@ -177,7 +179,7 @@ def test_the_routes_were_found():
     assert ("GET", "/api/cash-flow/expected") in READS
     assert target("GET", "/api/cash-flow/expected") == "/api/cash-flow/expected?month=2026-11"
     assert ("GET", "/api/accounting/aged-balances") in READS
-    for read in ["balances", "months", "entries"]:
+    for read in ["balances", "months", "entries", "balance-sheet"]:
         assert ("GET", f"/api/accounting/{read}") in READS
     assert QUERY_TEXT == [
         ("GET", "/api/accounting/aged-balances", "side"),

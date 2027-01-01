@@ -1,10 +1,15 @@
+import type { ComponentType } from "react";
 import { NavLink } from "react-router";
 
 import { PageHeader } from "../../components/PageHeader";
+import { BalanceSheet } from "./BalanceSheet";
 
-export type Report = { path: string; name: string; coming: string };
+/** A report that's built has its Page, and one still to come says what it will show. */
+export type Report = { path: string; name: string } & (
+  { Page: ComponentType; coming?: never } | { coming: string; Page?: never }
+);
 
-/** The reports still to come, in the order their links show, the first being where the section opens (J14). */
+/** Every report but Aged balances, which has its own route, in link order, the first being where the section opens (J14). */
 export const REPORTS: [Report, ...Report[]] = [
   {
     path: "/accounting/profit-and-loss",
@@ -15,8 +20,7 @@ export const REPORTS: [Report, ...Report[]] = [
   {
     path: "/accounting/balance-sheet",
     name: "Balance sheet",
-    coming:
-      "This report is coming soon. It will show what the business owns, what it owes and the owner's equity on a date you choose.",
+    Page: BalanceSheet,
   },
   {
     path: "/accounting/journal",
@@ -49,16 +53,20 @@ export function ReportHeader({ name }: { name: string }) {
   );
 }
 
-/** The page of a report still to come: the section's header, and what the report will show (J15). */
+/** One of the reports in REPORTS: the header, and its page, or what it will show (J15). */
 export function Accounting({ report }: { report: Report }) {
   return (
     <>
       <ReportHeader name={report.name} />
       <div className="px-5 pb-4">
-        <section aria-label={report.name} className="panel px-[18px] py-4">
-          <h2>{report.name}</h2>
-          <p className="mt-1.5 text-muted">{report.coming}</p>
-        </section>
+        {report.Page ? (
+          <report.Page />
+        ) : (
+          <section aria-label={report.name} className="panel px-[18px] py-4">
+            <h2>{report.name}</h2>
+            <p className="mt-1.5 text-muted">{report.coming}</p>
+          </section>
+        )}
       </div>
     </>
   );

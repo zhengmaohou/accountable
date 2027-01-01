@@ -126,6 +126,37 @@ for (const side of ["customers", "suppliers"]) {
   });
 }
 
+// The books' balances, totals by month, balance sheet and pages of entries, from the entries of every invoice, payment and bill (Q1, Z19).
+for (const [name, route] of [
+  ["The books' balances", "/api/accounting/balances"],
+  ["The books' totals by month", "/api/accounting/months"],
+  ["A page of the books' entries", "/api/accounting/entries?limit=100"],
+  ["The balance sheet's stops", "/api/accounting/balance-sheet"],
+  // The profit to date's accounts, which the most entries are on (Z19).
+  [
+    "A page of the entries behind the profit to date",
+    `/api/accounting/entries?limit=100&to=${isoDay()}&${[
+      "revenue",
+      "software",
+      "contractors",
+      "travel",
+      "office",
+      "marketing",
+      "other",
+    ]
+      .map((name) => `account=${name === "revenue" ? name : `expense_${name}`}`)
+      .join("&")}`,
+  ],
+]) {
+  test(`${name} arrive in under 200ms`, async ({ page, sessionToken }) => {
+    await page.goto("/");
+    await expect(page.getByTestId("revenue-this-month")).toBeVisible();
+    const elapsed = await medianRead(page, sessionToken, route);
+    console.log(`${name}: ${elapsed.toFixed(1)}ms`);
+    expect(elapsed).toBeLessThan(200);
+  });
+}
+
 test("Aged balances opens in under a second", async ({ page }) => {
   const readings: number[] = [];
   for (let reading = 0; reading < 5; reading += 1) {

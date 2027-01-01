@@ -12,19 +12,11 @@ const PAGES = [
     "This report is coming soon. It will show revenue, expenses by category, and the profit or loss, month by month.",
   ],
   [
-    "/accounting/balance-sheet",
-    "Balance sheet",
-    "This report is coming soon. It will show what the business owns, what it owes and the owner's equity on a date you choose.",
-  ],
-  [
     "/accounting/journal",
     "Journal",
     "This report is coming soon. It will list every journal entry, with its debits and credits and the invoice, payment or bill it came from.",
   ],
 ];
-
-// Aged balances is built, and has its own tests, so only its link is checked here.
-const LINKS = [...PAGES.map(([address, name]) => [name, address]), ["Aged balances", "/accounting/aged-balances"]];
 
 function open(path: string) {
   const calls = mockApi({});
@@ -35,6 +27,15 @@ function open(path: string) {
   render(<RouterProvider router={router} />);
   return { calls, router };
 }
+
+// Every link, in order. Balance sheet and Aged balances are built, and have their own tests, as they read the books
+// and the records.
+const LINKS = [
+  ["Profit and loss", "/accounting/profit-and-loss"],
+  ["Balance sheet", "/accounting/balance-sheet"],
+  ["Journal", "/accounting/journal"],
+  ["Aged balances", "/accounting/aged-balances"],
+];
 
 const links = () => within(screen.getByRole("navigation", { name: "Reports" })).getAllByRole("link");
 

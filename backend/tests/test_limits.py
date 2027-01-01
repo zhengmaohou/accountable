@@ -219,7 +219,22 @@ def test_lists_are_quick(full, path):
 MONTH_ENTRIES = "/api/accounting/entries?from=2026-10-01&to=2026-10-31"
 
 
-@pytest.mark.parametrize("path", ["/api/accounting/balances", "/api/accounting/months", MONTH_ENTRIES])
+# A page of the entries behind the longest figure, every account of the profit to date (Z19).
+PROFIT_PAGE = "/api/accounting/entries?limit=100&to=2026-10-31&" + "&".join(
+    f"account={account.key}" for account in books.CHART if account.kind in ("revenue", "expense")
+)
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/api/accounting/balances",
+        "/api/accounting/months",
+        "/api/accounting/balance-sheet",
+        MONTH_ENTRIES,
+        PROFIT_PAGE,
+    ],
+)
 def test_the_accounting_reads_are_quick(booked, path):
     elapsed = median_ms(booked, path)
     print(f"{path}: {elapsed:.1f}ms")
@@ -286,10 +301,13 @@ QUERIES = {
     # The opening balance's date, then the journal's totals.
     "/api/accounting/balances": 2,
     "/api/accounting/months": 2,
+    "/api/accounting/balance-sheet": 2,
     # The entries, then their lines.
     "/api/accounting/entries": 2,
     # With the opening balance's date, for the Cash rule.
     "/api/accounting/entries?account=cash&to=2026-10-31": 3,
+    # A page also reads which entries there are, to cut it from.
+    "/api/accounting/entries?account=cash&to=2026-10-31&limit=100": 4,
 }
 
 

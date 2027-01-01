@@ -1,11 +1,11 @@
-"""Accounting: Aged balances, and the reads the reports still to come will be made from.
+"""Accounting: Aged balances, the balance sheet, and the reads the other reports are made from.
 
 GET /accounting/aged-balances (J16 to J30) is what's owed on a day, by organization, split into
 five parts by how long it's past due. The open invoices and bills come from the app, in the terms
 of the top-level aged.py, so this names neither area.
 
 The other reads are from the books: balances on a date, each account's totals month by month, and
-the entries behind a figure (J9 to J12). Everything is worked out from the journal each time it's
+the entries behind a figure (J9 to J12) and the balance sheet's stops (Z17). Everything is worked out from the journal each time it's
 asked for. The one balance that isn't the plain sum of its lines is the Cash rule (J10), which is
 _counted_in() and nowhere else.
 
@@ -94,6 +94,38 @@ def balances(today: api.Today, on: date | None = None) -> schemas.Balances:
     )
 
 
+def _stops(today: date) -> list[date]:
+    """The end of each of the 11 months before this one, then today (Z7)."""
+    return [month.last_day for month in last_months(today)[:-1]] + [today]
+
+
+def _stop(totals: Sequence[Row], on: date, opening_on: date | None) -> schemas.Stop:
+    """One day's figures and totals. Each total adds up its own column, so a difference can't be hidden (Z3)."""
+    found = _balances_on(totals, on, opening_on)
+    owned = {key: found[key] for key in (books.CASH, books.RECEIVABLE)}
+    expenses = sum(found[account.key] for account in books.CHART if account.kind == "expense")
+    owed = {key: found[key] for key in (books.PAYABLE, books.TAX_PAYABLE, books.OWNERS_EQUITY)}
+    # All revenue less all expenses, since the books are never closed.
+    owed["profit"] = found[books.REVENUE] - expenses
+    owned_cents, owed_cents = sum(owned.values()), sum(owed.values())
+    return schemas.Stop(
+        on=on,
+        **{f"{key}_cents": cents for key, cents in (owned | owed).items()},
+        owned_cents=owned_cents,
+        owed_cents=owed_cents,
+        difference_cents=owned_cents - owed_cents,
+    )
+
+
+@router.get("/balance-sheet")
+def balance_sheet(today: api.Today) -> schemas.BalanceSheet:
+    """Every stop in one reply, from the same two reads as a balance."""
+    with db.reading() as conn:
+        opening_on = _opening_on(conn)
+        totals = _daily_totals(conn, today)
+    return schemas.BalanceSheet(stops=[_stop(totals, day, opening_on) for day in _stops(today)])
+
+
 def _number(month: date) -> int:
     """Months since the start of year 1, counting that one."""
     return (month.year - 1) * 12 + month.month
@@ -142,23 +174,39 @@ def months(today: api.Today, first: schemas.FirstMonth = None, to: schemas.Month
     return schemas.Months(months=[_month_totals(totals, month, opening_on) for month in asked])
 
 
-def _matching(account: str | None, first: date | None, to: date | None) -> Select:
-    """The ids of the entries dated in the range, with a line on the account if one is given."""
+def _matching(wanted: Sequence[str] | None, first: date | None, to: date | None) -> Select:
+    """The ids of the entries dated in the range, with a line on any of the accounts if some are given."""
     query = select(journal_entries.c.id)
     if first is not None:
         query = query.where(journal_entries.c.entry_date >= first)
     if to is not None:
         query = query.where(journal_entries.c.entry_date <= to)
-    if account is not None:
+    if wanted:
         # Owner's equity can take in Cash's lines, so a balance's entries are narrowed afterwards.
-        accounts = [account, books.CASH] if account == books.OWNERS_EQUITY else [account]
+        accounts = [*wanted, books.CASH] if books.OWNERS_EQUITY in wanted else wanted
         query = query.where(
             journal_entries.c.id.in_(select(journal_lines.c.entry_id).where(journal_lines.c.account.in_(accounts)))
         )
     return query
 
 
-def _read_entries(conn: Connection, matching: Select) -> tuple[Sequence[Row], dict[int, list[Row]]]:
+def _behind(
+    conn: Connection, wanted: Sequence[str], matching: Select, to: date | None, opening_on: date | None
+) -> list[int]:
+    """The ids of the matching entries with a line counted in a wanted account, newest first and
+    then as posted, so a page of them can be read on its own (Z16)."""
+    query = select(journal_entries.c.id, journal_entries.c.entry_date, journal_lines.c.account).join(
+        journal_lines, journal_lines.c.entry_id == journal_entries.c.id
+    )
+    found = {
+        (row.entry_date, row.id)
+        for row in conn.execute(query.where(journal_entries.c.id.in_(matching)))
+        if not wanted or _counted_in(row.account, row.entry_date, to or row.entry_date, opening_on) in wanted
+    }
+    return [entry_id for _, entry_id in sorted(found, key=lambda each: (-each[0].toordinal(), each[1]))]
+
+
+def _read_entries(conn: Connection, matching: Select | Sequence[int]) -> tuple[Sequence[Row], dict[int, list[Row]]]:
     """The entries and their lines in two reads, however many there are."""
     entries = conn.execute(
         select(
@@ -188,7 +236,7 @@ def _record(entry: Row) -> schemas.Record:
     return schemas.Record(type="settings", id=None)
 
 
-def _reply(entry: Row, lines: Sequence[Row]) -> schemas.Entry:
+def _reply(entry: Row, lines: Sequence[Row], as_of: date | None, opening_on: date | None) -> schemas.Entry:
     return schemas.Entry(
         id=entry.id,
         entry_date=entry.entry_date,
@@ -196,7 +244,12 @@ def _reply(entry: Row, lines: Sequence[Row]) -> schemas.Entry:
         event=entry.event,
         label=entry.label,
         lines=[
-            schemas.EntryLine(account=line.account, debit_cents=line.debit_cents, credit_cents=line.credit_cents)
+            schemas.EntryLine(
+                account=line.account,
+                debit_cents=line.debit_cents,
+                credit_cents=line.credit_cents,
+                counted_in=_counted_in(line.account, entry.entry_date, as_of or entry.entry_date, opening_on),
+            )
             for line in lines
         ],
         reverses_id=entry.reverses_id,
@@ -209,25 +262,39 @@ def _reply(entry: Row, lines: Sequence[Row]) -> schemas.Entry:
 
 @router.get("/entries")
 def entries(
-    account: schemas.AccountQuery = None, first: schemas.FirstDay = None, to: date | None = None
+    account: schemas.AccountsQuery = None,
+    first: schemas.FirstDay = None,
+    to: date | None = None,
+    limit: schemas.Limit = None,
+    offset: schemas.Offset = 0,
 ) -> schemas.Entries:
-    """With an account and a last day but no first, the entries behind that balance (J10, J12).
-    Otherwise those dated in the range, with a line on the account if one is given."""
-    behind_a_balance = account is not None and first is None and to is not None
+    """With accounts and a last day but no first, the entries behind those balances (J10, J12).
+    Otherwise those dated in the range, with a line on one of the accounts if any are given.
+    With a limit, that many of them, newest first, and how many there are in all (Z16)."""
+    # A month's figures are the entries as they stand, so only a balance follows the Cash rule.
+    behind_a_balance = bool(account) and first is None and to is not None
     with db.reading() as conn:
         opening_on = _opening_on(conn) if behind_a_balance else None
-        found, lines = _read_entries(conn, _matching(account, first, to))
-    if account is not None:
-        # A month's figures are the entries as they stand, so only a balance follows the Cash rule.
-        found = [
-            entry
-            for entry in found
-            if any(
-                _counted_in(line.account, entry.entry_date, to or entry.entry_date, opening_on) == account
-                for line in lines[entry.id]
-            )
-        ]
-    return schemas.Entries(entries=[_reply(entry, lines[entry.id]) for entry in found])
+        matching = _matching(account, first, to)
+        if limit is None:
+            found, lines = _read_entries(conn, matching)
+            if account:
+                found = [
+                    entry
+                    for entry in found
+                    if any(
+                        _counted_in(line.account, entry.entry_date, to or entry.entry_date, opening_on) in account
+                        for line in lines[entry.id]
+                    )
+                ]
+            total = len(found)
+        else:
+            ids = _behind(conn, account or [], matching, to, opening_on)
+            page = ids[offset : offset + limit]
+            found, lines = _read_entries(conn, page)
+            found = sorted(found, key=lambda entry: page.index(entry.id))
+            total = len(ids)
+    return schemas.Entries(total=total, entries=[_reply(entry, lines[entry.id], to, opening_on) for entry in found])
 
 
 def _oldest_first(item: OpenItem) -> tuple[date, int]:

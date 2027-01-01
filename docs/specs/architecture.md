@@ -191,10 +191,11 @@ backend/accountable/
   accounting/                     Accounting (J1 to J30 and Z1 to Z22), a later area that keeps no tables and imports
                                   only company/
     router.py                     GET /accounting/aged-balances: the open items in five parts, by organization. And
-                                  GET /accounting/balances, /accounting/months and /accounting/entries, from the books,
-                                  and profit and loss's two routes. Their queries too
+                                  GET /accounting/balances, /accounting/months, /accounting/entries and
+                                  /accounting/balance-sheet (the balance sheet's Z17 and Z18), from the books, and
+                                  profit and loss's two routes (its Z1 to Z22, not built yet). Their queries too
     schemas.py                    its reply models, and the messages for its fields and parameters
-    profit_and_loss.py            periods, sums, the margin and the changes, with today passed in
+    profit_and_loss.py            periods, sums, the margin and the changes, with today passed in (not built yet)
 backend/tests/
   characterization/               what each quote's and invoice's PDF says, page by page, as the characterization
                                   tests in test_quote_invoice_pdfs.py read it back
@@ -227,7 +228,7 @@ frontend/src/
                                   small one tall enough to see, and lateParts.ts, the five parts by days past due with
                                   their names and colors, which How late and Aged balances share
     categories.tsx                the six expense categories in order, with their labels, colors and round swatch, for
-                                  bills and profit and loss
+                                  bills and profit and loss (still in bills/ until profit and loss is built)
   crm/
     queries.ts, deals.ts, Timeline.tsx, searchGroups.tsx and others
     forms/                        organization, contact, deal and activity forms
@@ -281,16 +282,22 @@ frontend/src/
     MonthDialog.tsx               what's expected in a month, with links to each invoice, bill and deal
     test-cash-flow.ts             the cash flow's tests' replies, for a today of Nov 5, 2026, and the chart's size
   accounting/                     the Accounting section, a later area that imports no other area
-    AgedBalances.tsx              the page, its switch, date and table
+    AgedBalances.tsx              the Aged balances page, its switch, date and table
     AgedBar.tsx                   one organization's stacked bar and its tooltip
-    queries.ts                    Aged balances' and profit and loss's types and reads
     pages/                        Accounting: the header and links the four pages share, and the coming-soon panels;
-                                  ProfitAndLoss.tsx, the chart's panel and the statement's, with the period from the
-                                  address
-    ProfitChart.tsx               the revenue bars, stacked expenses and profit line, with Recharts, and its table
-    Statement.tsx                 the period switch, the arrows and the statement
+                                  BalanceSheet.tsx; and ProfitAndLoss.tsx (not built yet), the chart's panel and the
+                                  statement's, with the period from the address
+    queries.ts                    Aged balances' types and read, the balance sheet's and the entries' reads, with
+                                  sums read as BigInts, and profit and loss's types and reads (not built yet)
+    figures.ts                    the six figures' names, colors and accounts, which bar each stacks on and the bars'
+                                  heights
+    StopSlider.tsx, BalanceBars.tsx and BalanceColumns.tsx, the parts of the Balance sheet page
     EntriesDialog.tsx             the entries behind a figure
-    test-profit-and-loss.ts       profit and loss's tests' replies
+    test-balance-sheet.ts         the replies the balance sheet's tests share
+    ProfitChart.tsx               the revenue bars, stacked expenses and profit line, with Recharts, and its table
+                                  (not built yet)
+    Statement.tsx                 the period switch, the arrows and the statement (not built yet)
+    test-profit-and-loss.ts       profit and loss's tests' replies (not built yet)
 frontend/dist/                    the built frontend, from npm start and Render, git-ignored
 e2e/
 data/                             the local copy's database and what it needs to sign its own tokens, created on first

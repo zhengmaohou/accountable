@@ -56,12 +56,12 @@ Part of the [spec](../spec.md), which has the summary, the terms, the quality ru
 
 ## Balances and figures
 
-These are what the reports to come are made from. No page uses these reads yet: [Profit and loss](profit-and-loss.md#profit-and-loss) has its own.
+These are what the reports are made from. The [balance sheet](balance-sheet.md#balance-sheet) is the only one that shows them so far. [Profit and loss](profit-and-loss.md#profit-and-loss), designed and not built, has its own reads.
 
 - **J9.** Any account's balance on any date adds up its lines in the entries dated up to and including that date. It's above zero on the account's own side (J2), and below zero on the other, such as an overdrawn Cash.
 - **J10.** The opening balance is the cash at the start of its day, so cash that moved before that day is already in it. In a balance as of that day or later, Cash leaves out its lines dated before it, and Owner's equity takes them in instead. So Cash on today is the dashboard's Cash today ([Y9](cash-flow.md#the-cash-balance)), and the books still balance. The entries themselves are as J3 says. A balance as of an earlier date, or with no opening balance, adds up every line.
 - **J11.** Each account has totals month by month: each month's debits and credits, from the entries dated in it, and its balance at the month's end (J9, J10). Because of J10, Cash and Owner's equity in the opening balance's month can end somewhere other than the month before plus that month's debits and credits.
-- **J12.** The entries behind any figure can be listed: behind a balance, or behind a month's totals. Each comes with its lines and the record it came from: an invoice for an invoice or a payment, a bill for a bill or its payment, and Company settings for the opening balance. A deleted bill's entries still name it, and its address says the bill no longer exists (N4).
+- **J12.** The entries behind any figure can be listed: behind a balance, or behind a month's totals. Each comes with its lines and the record it came from: an invoice for an invoice or a payment, a bill for a bill or its payment, and Company settings for the opening balance. A deleted bill's entries still name it, and its address says the bill no longer exists (N4). The balance sheet also asks for several accounts at once, a page at a time ([Z18](balance-sheet.md#the-reads)).
 - **J13.** These always hold, on the sample data and after every kind of change:
   - every entry balances
   - the books as a whole balance: all debits equal all credits
@@ -73,11 +73,11 @@ These are what the reports to come are made from. No page uses these reads yet: 
 ## The Accounting section
 
 - **J14.** Accounting is the last of the top bar's sections ([N1](shell.md#app-shell)). It has four pages: Profit and loss, at `/accounting/profit-and-loss`; Balance sheet, at `/accounting/balance-sheet`; Journal, at `/accounting/journal`; and Aged balances, at `/accounting/aged-balances`. The section's link opens Profit and loss, as does `/accounting`.
-- **J15.** Profit and loss is in [profit-and-loss.md](profit-and-loss.md#profit-and-loss), and Aged balances is built ([J16](#aged-balances)). Until its report is built, each of the other two pages says it's coming and what it will show, and reads nothing from the backend.
+- **J15.** The Balance sheet page is built ([Z1 to Z21](balance-sheet.md#balance-sheet)), and so is Aged balances ([J16](#aged-balances)). Profit and loss is designed in [profit-and-loss.md](profit-and-loss.md#profit-and-loss), not built. Until its report is built, each of the other two pages says it's coming and what it will show, and reads nothing from the backend.
 
 | Page | Says |
 |---|---|
-| Balance sheet | This report is coming soon. It will show what the business owns, what it owes and the owner's equity on a date you choose. |
+| Profit and loss | This report is coming soon. It will show revenue, expenses by category, and the profit or loss, month by month. |
 | Journal | This report is coming soon. It will list every journal entry, with its debits and credits and the invoice, payment or bill it came from. |
 
 ## Aged balances
@@ -122,7 +122,7 @@ These are what the reports to come are made from. No page uses these reads yet: 
 
 The page title, "Accounting", sits at the top left, with links to the four pages after it, in the order in J14. The current page's link is a semibold pill in the panel color, and the others are plain ink, with the panel color under the pointer. They're links, so the keyboard reaches them and each has its own address (N2). The top bar's Accounting stays marked as current on all four.
 
-On a page whose report is still to come, below is one panel across the page, with the report's name as its section heading and J15's sentence under it in muted ink. The browser's tab names the page, such as "Journal | Accountable". Everything uses the color tokens, so the pages follow light and dark mode.
+On the Balance sheet, its [own screen](balance-sheet.md#screens) follows. On a page whose report is still to come, below is one panel across the page, with the report's name as its section heading and J15's sentence under it in muted ink. The browser's tab names the page, such as "Journal | Accountable". Everything uses the color tokens, so the pages follow light and dark mode.
 
 ### Aged balances page
 
