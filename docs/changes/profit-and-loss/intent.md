@@ -39,3 +39,8 @@ The Profit and loss page under Accounting opens with a chart of the last 12 mont
 - A change is a percentage of the earlier figure's size (so a smaller loss reads as up), "new" from zero, nothing when both are zero, and points for the margin, which shows a dash when there's no revenue.
 - Revenue is before sales tax and expenses include the bill's tax, as the books post them, and every category has a statement row, even at $0.00.
 - A figure opens every entry that adds up to it, reversals and the entries they cancel included; total expenses opens all expense entries, and profit and margin open revenue and expense entries together.
+- The books still weren't merged at Design, so the spec is written to sit on top of them: its links to `books.md` work once they're merged.
+- When merging the books, keep both sides of the conflicts, with "Reports beyond the dashboard and the profit and loss", and drop Profit and loss from the wording that calls its report coming soon (`spec.md`, `books.md` J16, Words).
+- The revenue bars and the profit line are both ink, the line cased in the panel color, since the six categories already use the other colors.
+- The statement shows the period before beside each figure, its amounts open their entries too, and the chart's shapes are pointer only because the statement reaches the same figures by keyboard.
+- Names for the entries come from the invoices and bills, through a function each area gives, while every amount comes from the books; the categories' colors move to `components/` so both pages share them.
