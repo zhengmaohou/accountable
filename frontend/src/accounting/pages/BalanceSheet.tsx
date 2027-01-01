@@ -53,11 +53,7 @@ function Sheet({ stops }: { stops: Stop[] }) {
 /** What the business owns and owes at the end of a day in the last 12 months, from the books (Z1 to Z21). */
 export function BalanceSheet() {
   const sheet = useBalanceSheet();
-  // The query keeps the day before's figures only until the new day's read ends. If that read fails,
-  // these stay on screen, with the chosen date (N6, Z9).
-  const [kept, setKept] = useState(sheet.data);
-  if (sheet.data && sheet.data !== kept) setKept(sheet.data);
-  const data = sheet.data ?? kept;
+  const { data } = sheet;
   return (
     <section aria-label="Figures" className="panel w-full max-w-[880px] px-[18px] py-4">
       <h2>Balance sheet</h2>

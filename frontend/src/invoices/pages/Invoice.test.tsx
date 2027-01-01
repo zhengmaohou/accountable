@@ -409,6 +409,21 @@ describe("a draft's page", () => {
     expect(await screen.findByRole("alertdialog", { name: "Leave without saving?" })).toBeTruthy();
   });
 
+  it("keeps what was typed when the day changes and the draft can't be read again", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 10, 5, 23, 59) });
+    let failing = false;
+    await draftPage(DRAFT, {
+      "GET /invoices/7": () => (failing ? { status: 500, body: { detail: "Something went wrong." } } : { body: DRAFT }),
+    });
+    const billTo = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Bill to" });
+    fireEvent.change(billTo(), { target: { value: "Unsaved customer address" } });
+    failing = true;
+    vi.setSystemTime(new Date(2026, 10, 6, 0, 1));
+    act(() => window.dispatchEvent(new Event("focus")));
+    expect(await screen.findByText("Couldn't refresh this, so it may be out of date.")).toBeTruthy();
+    expect(billTo().value).toBe("Unsaved customer address");
+  });
+
   it("never shows one invoice while another is being read", async () => {
     const { router } = await draftPage(DRAFT, { "GET /invoices/8": { ...ISSUED, id: 8, number: "INV-0050" } });
     let release = () => undefined as void;

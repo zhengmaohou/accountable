@@ -196,6 +196,8 @@ describe("the balance sheet", () => {
     await nextDay("2027-01-01", client);
     expect(await screen.findByText("Couldn't refresh this, so it may be out of date.")).toBeTruthy();
     expect(screen.getByText(/^As of/).textContent).toBe("As of Apr 30, 2026");
+    // The last stop was today, and is yesterday now.
+    expect(slider().nextElementSibling!.textContent).toMatch(/NovDec$/);
 
     answer = { body: { stops: [...DAYS.slice(1), "2027-01-01"].map((day) => stop(day, AT_TODAY)) } };
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));

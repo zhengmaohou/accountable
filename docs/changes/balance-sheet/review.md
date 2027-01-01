@@ -13,7 +13,16 @@ Reviewed: `git diff 25c3c59..eb0c812`, 42 files. Plan: `docs/changes/balance-she
 1. **A failed "Show more" goes unseen.** Its message was at the top of the list, above up to 100 rows, with the button at the bottom. (N6, Z16) **Fixed**, with a test seen to fail first: it now says "Couldn't load more." beside the button, as timelines do.
 2. **No test for reading again after a save.** (Z9) **Fixed:** there is one now. The page already did this right.
 3. **The rule for which entries count toward an account was written twice** in `accounting/router.py`. **Fixed:** `_counts_toward` has it.
-4. **Two areas use the ids Z1 onwards**, this one and profit and loss, which also plans an `accounting/EntriesDialog.tsx` that now exists. **Open**, to settle when profit and loss is built.
+4. **Two areas use the ids Z1 onwards**, this one and profit and loss, which also plans an `accounting/EntriesDialog.tsx` that now exists. **Fixed:** profit and loss's rules are O1 to O22 now, and its plan calls its dialog `ProfitEntries.tsx`. Nothing of it is built, so only docs named them.
+
+### From the review of these fixes
+
+The review agent on pull request 19 found two more nits, both **fixed**, each with a test seen to fail first:
+
+1. **An open entries dialog lost its list when a new day's read failed.** (N6)
+2. **After such a failure, the slider still called yesterday "Today".** (Z7)
+
+The first had the same cause as the Important finding, and so did two more places that nobody had reported: the cash flow's chart, and an invoice's page, where it wiped a draft being typed. All now read through `lib/useDaily.ts`.
 
 ### Checked
 

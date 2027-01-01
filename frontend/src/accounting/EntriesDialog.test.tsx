@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { mockApi, renderApp } from "../test-utils";
@@ -101,6 +101,20 @@ describe("the entries behind a figure", () => {
     fireEvent.click(dialog.getByRole("button", { name: "Show more" }));
     await waitFor(() => expect(dialog.getAllByRole("listitem")).toHaveLength(3));
     expect(dialog.queryByText("Couldn't load more.")).toBeNull();
+  });
+
+  it("stay listed when the day changes and they can't be read again", async () => {
+    let broken = false;
+    const route = () =>
+      broken ? { status: 500, body: { detail: "Something went wrong." } } : { body: entries([entry(2), entry(1)]) };
+    const { dialog } = await open({ [query(["cash"])]: route }, /^Cash /);
+    expect(await dialog.findAllByRole("listitem")).toHaveLength(2);
+
+    broken = true;
+    vi.setSystemTime(new Date("2027-01-01T12:00"));
+    act(() => void window.dispatchEvent(new Event("focus")));
+    expect(await dialog.findByText("Couldn't refresh this, so it may be out of date.")).toBeTruthy();
+    expect(dialog.getAllByRole("listitem")).toHaveLength(2);
   });
 
   it("say so when they can't be read", async () => {
