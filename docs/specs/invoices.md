@@ -2,6 +2,8 @@
 
 Part of the [spec](../spec.md), which has the summary, the terms, the quality rules and the index of every area file.
 
+Issuing and voiding an invoice, and recording and deleting a payment, also post to the books ([J3, J5](accounting.md#the-books)).
+
 ## Invoices
 
 - **V1.** Invoices is where billing happens: what the business has charged its customers for won deals, what they've paid and what they still owe. It's the eighth section in the top bar, after Quotes ([N1](shell.md#app-shell)), at `/invoices`, and each invoice has its own page at `/invoices/<id>` (N2).

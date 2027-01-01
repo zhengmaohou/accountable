@@ -30,7 +30,7 @@ class Month:
 
 
 def month_key(day: date) -> str:
-    return f"{day.year}-{day.month:02d}"
+    return f"{day.year:04d}-{day.month:02d}"
 
 
 def _counted(day: date) -> int:
@@ -40,7 +40,7 @@ def _counted(day: date) -> int:
 
 def _month(counted: int) -> Month:
     year, month = divmod(counted, 12)
-    return Month(key=f"{year}-{month + 1:02d}", label=LABELS[month], year=year)
+    return Month(key=f"{year:04d}-{month + 1:02d}", label=LABELS[month], year=year)
 
 
 def last_months(today: date, count: int = COUNT) -> list[Month]:

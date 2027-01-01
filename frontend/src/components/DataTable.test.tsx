@@ -66,11 +66,9 @@ function show(rows: Row[] | undefined, address = "/", extra = {}) {
   return handlers;
 }
 
+/** Each row's first cell. Read from the DOM, because finding 50 rows by role takes a fifth of a second. */
 function names() {
-  return screen
-    .getAllByRole("row")
-    .slice(1)
-    .map((row) => within(row).getAllByRole("cell")[0].textContent);
+  return Array.from(document.querySelectorAll("tbody tr"), (row) => row.querySelector("td")?.textContent);
 }
 
 function address() {
@@ -177,12 +175,12 @@ describe("paging", () => {
     expect(screen.getByText("1-50 of 120")).toBeTruthy();
   });
 
-  it("moves between pages", async () => {
+  it("moves between pages", () => {
     show(many(120));
-    await user().click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.click(screen.getByText("Next"));
     expect(names()[0]).toBe("Row 051");
     expect(address()).toBe("?page=2");
-    await user().click(screen.getByRole("button", { name: "Previous" }));
+    fireEvent.click(screen.getByText("Previous"));
     expect(names()[0]).toBe("Row 001");
     expect(address()).toBe("");
   });

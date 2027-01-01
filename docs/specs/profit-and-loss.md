@@ -4,14 +4,16 @@ Part of the [spec](../spec.md), which has the summary, the terms, the quality ru
 
 ## Profit and loss
 
-The Profit and loss page under Accounting says whether the business is making a profit, and where its money goes. It replaces that page's "This report is coming soon" placeholder ([J16](books.md#the-accounting-pages)). The menu link and the address, `/accounting/profit-and-loss`, are the books' ([J15](books.md#the-accounting-pages)). Apart from the [Journal](journal.md#the-journal), the other Accounting pages stay placeholders.
+**Designed, not built yet.** Until it is, its page says "This report is coming soon. It will show revenue, expenses by category, and the profit or loss, month by month."
+
+The Profit and loss page under Accounting says whether the business is making a profit, and where its money goes. It replaces that page's "This report is coming soon" placeholder ([J15](accounting.md#the-accounting-section)). The section's links and the address, `/accounting/profit-and-loss`, are as [J14](accounting.md#the-accounting-section) says. Apart from the [Journal](journal.md#the-journal), the other Accounting pages stay placeholders.
 
 ### Figures
 
-- **Z1.** Every figure comes from the books' journal entries ([The books](books.md#the-books)), never worked out from the invoices and bills. **Revenue** is the Revenue account's credits less its debits, over the entries dated in the period. Each **category's expenses** are that expense account's debits less its credits. **Total expenses** is the six categories added up, and **profit** is revenue less total expenses, below zero for a loss. The opening balance, payments and bills marked paid touch none of these accounts, so they change nothing here.
-- **Z2.** Revenue is before sales tax, dated by the invoice's issue date. An expense includes the bill's tax, dated by the bill date (J5). A voided invoice and a deleted or changed bill are cancelled by reversing entries with the same date (J6), so they net to nothing in the period they were in.
+- **Z1.** Every figure comes from the books' journal entries ([The books](accounting.md#the-books)), never worked out from the invoices and bills. **Revenue** is the Revenue account's credits less its debits, over the entries dated in the period. Each **category's expenses** are that expense account's debits less its credits. **Total expenses** is the six categories added up, and **profit** is revenue less total expenses, below zero for a loss. The opening balance, payments and bills marked paid touch none of these accounts, so they change nothing here.
+- **Z2.** Revenue is before sales tax, dated by the invoice's issue date. An expense includes the bill's tax, dated by the bill date (J3). A voided invoice and a deleted or changed bill are cancelled by reversing entries with the same date (J5), so they net to nothing in the period they were in.
 - **Z3.** The **profit margin** is profit as a percentage of revenue, to one decimal place, such as 23.4%, or -12.0% for a loss. With no revenue it shows a dash, and nothing divides by zero.
-- **Z4.** Every figure is exact to the cent however large it gets, past the 2^53 cents a browser's numbers hold exactly, as the books' sums are (J12). The backend works out every figure, change and percentage from its own today, and stores none of them. The page adds nothing up itself. The figures are read again when the day changes, and after any save.
+- **Z4.** Every figure is exact to the cent however large it gets, past the 2^53 cents a browser's numbers hold exactly, as the books' sums are. The backend works out every figure, change and percentage from its own today, and stores none of them. The page adds nothing up itself. The figures are read again when the day changes, and after any save.
 - **Z5.** The page says in one line, under its title: "Revenue counts when an invoice is issued and expenses on the bill date, so profit isn't the same as cash."
 
 ### Periods
@@ -50,10 +52,10 @@ The Profit and loss page under Accounting says whether the business is making a 
 
 ### Profit and loss page
 
-The page keeps the top bar, with no section marked as current (J15). Under the title "Profit and loss" is the line in Z5, in muted ink. Then come two panels, 12px apart, and the page scrolls.
+The page has the [Accounting pages](accounting.md#accounting-pages)' title and links, with Accounting marked as current in the top bar. Under them is the line in Z5, in muted ink. Then come two panels, 12px apart, and the page scrolls.
 
 ```
-Profit and loss
+Accounting   [Profit and loss]  Balance sheet  Journal  Aged balances
 Revenue counts when an invoice is issued and expenses on the bill date, so profit isn't the same as cash.
 +--------------------------------------------------------------------------------------------+
 | Last 12 months          (o) Revenue  (o) Software ... (o) Other  -o- Profit                |

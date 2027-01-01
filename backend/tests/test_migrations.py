@@ -2,11 +2,15 @@ import io
 from datetime import date, datetime
 
 import pytest
-from accountable import db
+from accountable import books, cli, db
+from accountable.bills import books as bills_books
 from accountable.bills.tables import bill_number_key, bills
+from accountable.books import journal_entries, journal_lines
+from accountable.company import books as company_books
 from accountable.company import documents
 from accountable.company.tables import company_logo, company_settings, number_counters
 from accountable.crm.tables import activities, contacts, deals, organizations, stage_changes
+from accountable.invoices import books as invoices_books
 from accountable.invoices.tables import invoice_lines, invoices, payments
 from accountable.products.tables import products
 from accountable.quotes.tables import quote_lines, quotes
@@ -16,9 +20,10 @@ from alembic.autogenerate import compare_metadata
 from alembic.config import Config
 from alembic.migration import MigrationContext
 from alembic.script import ScriptDirectory
-from conftest import insert_row
+from conftest import NOW, TODAY, insert_row
 from sqlalchemy import Date, DateTime, Integer, Text, column, delete, func, insert, inspect, select, table, update
 from sqlalchemy.exc import IntegrityError
+from test_books_checks import check_the_books
 
 
 def live() -> dict:
@@ -609,6 +614,8 @@ def test_the_migrations_see_every_areas_tables():
     assert {"bills", "company", "crm", "products", "quotes"} <= set(areas)
     for area in areas:
         assert f"from accountable.{area} import tables" in env, area
+    # The books are the top level's, not an area's.
+    assert "from accountable import books" in env
 
 
 @pytest.fixture(scope="module")
@@ -662,6 +669,11 @@ def test_on_postgres_bill_amounts_are_64_bit(postgres_sql):
     """A bill's amount and tax each go up to $1 trillion in cents, as a price does (E4)."""
     assert "amount_cents BIGINT NOT NULL" in created(postgres_sql, "bills")
     assert "tax_cents BIGINT NOT NULL" in created(postgres_sql, "bills")
+
+
+def test_on_postgres_the_books_cents_are_64_bit(postgres_sql):
+    assert "debit_cents BIGINT NOT NULL" in created(postgres_sql, "journal_lines")
+    assert "credit_cents BIGINT NOT NULL" in created(postgres_sql, "journal_lines")
 
 
 def test_on_postgres_every_table_gets_row_level_security(postgres_sql):
@@ -875,3 +887,104 @@ def test_on_postgres_the_opening_balance_is_64_bit_and_kept_whole(postgres_sql):
         "ALTER TABLE company_settings ADD CONSTRAINT ck_company_settings_opening_balance_together "
         "CHECK ((opening_balance_cents IS NULL) = (opening_balance_on IS NULL));"
     ) in postgres_sql
+
+
+# The books (J8)
+
+
+def back_to_before_the_books() -> None:
+    """Takes a database back to 0011, which drops the books and leaves every record."""
+    config = Config()
+    config.set_main_option("script_location", str(db.MIGRATIONS))
+    with db.engine().begin() as connection:
+        config.attributes["connection"] = connection
+        command.downgrade(config, "0011")
+    db.dispose()
+
+
+def posted_entries() -> list[tuple]:
+    """Every entry without its ids and the time it was posted, which differ however it's posted."""
+    originals = journal_entries.alias("originals")
+    query = select(journal_entries, originals.c.event.label("reverses")).outerjoin(
+        originals, journal_entries.c.reverses_id == originals.c.id
+    )
+    with db.reading() as conn:
+        lines: dict[int, list[tuple]] = {}
+        for line in conn.execute(select(journal_lines).order_by(journal_lines.c.id)):
+            lines.setdefault(line.entry_id, []).append((line.account, line.debit_cents, line.credit_cents))
+        return sorted(
+            (
+                row.kind,
+                row.record_id,
+                row.event,
+                row.reverses or "",
+                row.invoice_id or 0,
+                row.entry_date,
+                row.label,
+                tuple(lines[row.id]),
+                row.created_by or "",
+            )
+            for row in conn.execute(query)
+        )
+
+
+def add_records_naming_nobody(make) -> None:
+    """A bill and an issued invoice from before sign-in, the invoice issued to no one, posted as the app would."""
+    make.bill(make.organization("Nobody's supplier"))
+    make.bill(make.organization("Free of charge"), amount_cents=0)
+    deal = make.deal(stage="won", close_date=TODAY)
+    invoice = make.invoice(
+        deal,
+        status="issued",
+        number="INV-9999",
+        issue_date=TODAY,
+        due_date=TODAY,
+        subtotal_cents=100,
+        tax_cents=0,
+        total_cents=100,
+    )
+    with db.writing() as conn:
+        for row in conn.execute(_bills_with_supplier().where(bills.c.created_by.is_(None))):
+            bills_books.post_new(conn, row._mapping, None, NOW)
+        row = conn.execute(select(invoices).where(invoices.c.id == invoice)).one()
+        books.post(conn, [invoices_books.issued(row._mapping, None, None, NOW)])
+
+
+def _bills_with_supplier():
+    return select(bills, organizations.c.name.label("supplier_name")).join(
+        organizations, organizations.c.id == bills.c.organization_id
+    )
+
+
+def overdraw_the_opening_balance() -> None:
+    with db.writing() as conn:
+        conn.execute(update(company_settings).values(opening_balance_cents=-2500))
+        opening = select(journal_entries.c.id).where(journal_entries.c.kind == "opening_balance")
+        conn.execute(delete(journal_lines).where(journal_lines.c.entry_id.in_(opening)))
+        conn.execute(delete(journal_entries).where(journal_entries.c.kind == "opening_balance"))
+        row = conn.execute(select(company_settings)).one()
+        company_books.post_opening(conn, row._mapping, row.updated_by, NOW)
+
+
+@pytest.mark.parametrize("overdrawn", [False, True])
+def test_upgrading_to_the_books_posts_what_the_app_would_have(api, make, overdrawn):
+    with db.writing() as conn:
+        cli.fill_sample(conn)
+    add_records_naming_nobody(make)
+    if overdrawn:
+        overdraw_the_opening_balance()
+    app_posted = posted_entries()
+    # The check is looking at every kind of entry.
+    assert {entry[0] for entry in app_posted} == set(books.KINDS)
+    assert {entry[2] for entry in app_posted} == {"issued", "voided", "recorded", "added", "paid", "set"}
+
+    back_to_before_the_books()
+    assert journal_entries.name not in inspect(db.engine()).get_table_names()
+    assert db.prepare_database(nothing) is False
+
+    assert posted_entries() == app_posted
+    check_the_books(api)
+
+
+def test_a_new_database_has_empty_books(database):
+    assert posted_entries() == []

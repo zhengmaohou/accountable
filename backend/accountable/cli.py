@@ -21,11 +21,13 @@ import sys
 
 from sqlalchemy import Connection, delete, func, select
 
-from accountable import db, users
+from accountable import books, db, users
 from accountable.bills import sample_data as bills_sample_data
 from accountable.bills import tables as bills_tables
+from accountable.company import books as company_books
 from accountable.company import sample_data as company_sample_data
 from accountable.company import tables as company_tables
+from accountable.company.documents import current_settings
 from accountable.crm import sample_data as crm_sample_data
 from accountable.crm import tables as crm_tables
 from accountable.invoices import sample_data as invoices_sample_data
@@ -83,11 +85,20 @@ def _reaches_the_shared_app() -> bool:
 def _wipe(conn: Connection) -> None:
     """Every row of every table but the kept ones, each table before those it points at.
 
-    That includes the counters that number quotes and invoices, so each count starts again at 1 (B15).
+    That includes the counters that number quotes and invoices, so each count starts again at 1 (B15),
+    and the books, which are cleared with the records they came from.
     """
     for table in reversed(db.metadata.sorted_tables):
         if table not in KEPT:
             conn.execute(delete(table))
+
+
+def _post_kept_opening_balance(conn: Connection) -> None:
+    """The opening balance stays with the settings, so it goes back into the emptied books."""
+    settings = current_settings(conn)
+    entry = company_books.opening(settings._mapping, settings.updated_by, db.utc_now())
+    if entry is not None:
+        books.post(conn, [entry])
 
 
 def _confirmed() -> bool:
@@ -136,6 +147,8 @@ def main(arguments: list[str] | None = None) -> int:
         _wipe(conn)
         if seeding:
             fill_sample(conn)
+        else:
+            _post_kept_opening_balance(conn)
 
     print("Sample data restored." if seeding else "Database emptied.")
     return 0

@@ -4,7 +4,9 @@ Part of the [spec](../spec.md), which has the summary, the terms, the quality ru
 
 ## The journal and ledgers
 
-The [books](books.md#the-books) post an entry whenever money moves. The journal is where people see them: an Accounting panel on each invoice and bill, the Journal page with every entry, and a ledger for each account. All of it is read only. Nothing here adds, changes or deletes an entry, and nothing is worked out again from the invoices and bills: every figure comes from the entries (J12).
+**Designed, not built yet.** It was designed against another version of the books than the one in [accounting.md](accounting.md), so the names here and in the files that link here, such as the `/books` routes and the `books/` folders, aren't in the code. [STATUS.md](../STATUS.md) lists what its build has to settle.
+
+The [books](accounting.md#the-books) post an entry whenever money moves. The journal is where people see them: an Accounting panel on each invoice and bill, the Journal page with every entry, and a ledger for each account. All of it is read only. Nothing here adds, changes or deletes an entry, and nothing is worked out again from the invoices and bills: every figure comes from the entries (J12).
 
 ### What an entry shows
 

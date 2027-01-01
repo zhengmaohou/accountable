@@ -22,6 +22,8 @@ from starlette.responses import Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from accountable import api, auth, cli, db, search, settings, users
+from accountable.accounting import router as accounting
+from accountable.accounting import schemas as accounting_schemas
 from accountable.bills import cash as bills_cash
 from accountable.bills import router as bills
 from accountable.bills import schemas as bills_schemas
@@ -107,6 +109,8 @@ AREAS = [
     Area(routers=[bills.router], messages=bills_schemas.FIELD_MESSAGES, holds=bills_tables.HOLDS, cash=bills_cash.CASH),
     # The cash flow keeps no records, and reads every area's money from the app.
     Area(routers=[cashflow.router], messages=cashflow_schemas.FIELD_MESSAGES),
+    # Accounting reads the books, which every area that moves money posts to.
+    Area(routers=[accounting.router], messages=accounting_schemas.FIELD_MESSAGES),
 ]
 
 
