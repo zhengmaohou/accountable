@@ -269,9 +269,9 @@ The [journal](journal.md#the-journal-and-ledgers) adds these to the books' folde
 ```
 backend/accountable/
   books/
-    documents.py                  each record's number and party, which the areas write as they save (X4)
+    post.py                       also writes each record's number and party, as the areas save (X4)
     journal.py                    entries' descriptions, the search and the ledger's queries (X10 to X14)
-  migrations/versions/            0013 adds journal_documents, filled from the invoices and bills already there
+  migrations/versions/            0013 adds book_documents, filled from the invoices and bills already there
 frontend/src/books/
   queries.ts                      the books' types and reads
   AccountingPanel.tsx             an invoice's or a bill's entries (X6 to X9)

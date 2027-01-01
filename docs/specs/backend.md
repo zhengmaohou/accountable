@@ -225,7 +225,7 @@ A line's amount is worked out, never saved. A quote has at most 100 lines (Q14).
 
 The bills table belongs to `bills/tables.py`. It has no total column: the backend adds the amount and the tax in its queries and replies, so a total can never disagree with its parts. Overdue isn't kept either, because it changes with the day (E8). A unique index on `(organization_id, bill_number_key)` keeps each supplier's numbers apart (E3), and a check constraint keeps `category` to the six. The rules that need today, such as a paid date not in the future, are the API's, because a database constraint can't know the team's today.
 
-**journal_documents**
+**book_documents**
 
 What the journal calls each record that has posted to the [books](books.md#the-books) ([X4](journal.md#what-an-entry-shows)). It's kept apart from the entries, which never change.
 
@@ -389,7 +389,7 @@ The [journal](journal.md#the-journal-and-ledgers) adds to the books' reads, all 
 - `GET /books/entries` also takes `q`, `invoice_id` and `bill_id`. `q` keeps the entries whose description holds it, ignoring case. `invoice_id` keeps the entries that link to that invoice, its payments' included, and `bill_id` those that link to that bill. An id that names nothing gives no entries, and one that couldn't be an id gets a 422. Each entry also gives its `description` and `number` (X4), the number null where there's none. Entries on one date come latest posted first (X10).
 - `GET /books/ledger?account=&limit=&offset=` gives one account's ledger: its key, name and type, today, its balance today, the balance at the end of each of the last 12 months counting nothing after today, the total number of lines and a page of them, newest first, each with its entry's id, date, description, link and reversal marks, its debit and credit, and the running balance (X12). Balances are strings of digits. `account` is required. `limit` and `offset` are as for entries. It's a query parameter because every part of a path that varies is a record's id.
 
-The running balance is worked out by the backend over all the account's lines, so a page's figures don't depend on what else is loaded. The description is put together in the query from the event and `journal_documents`, so search and display can't differ. A ledger and a page of entries each take the same few reads however many entries there are, with no raw SQL and the same on SQLite and Postgres.
+The running balance is worked out by the backend over all the account's lines, so a page's figures don't depend on what else is loaded. The description is put together in the query from the event and `book_documents`, so search and display can't differ. A ledger and a page of entries each take the same few reads however many entries there are, with no raw SQL and the same on SQLite and Postgres.
 
 The local copy also has these two, which need no token and which the shared app doesn't have (U16):
 
