@@ -1,9 +1,15 @@
-"""The reads the accounting reports are made from: balances on a date, each account's totals
-month by month, the entries behind a figure (J9 to J12) and the balance sheet's stops (Z17).
-Nothing here writes.
+"""Accounting: Aged balances, the balance sheet, and the reads the other reports are made from.
 
-Everything is worked out from the journal each time it's asked for. The one balance that isn't the
-plain sum of its lines is the Cash rule (J10), which is _counted_in() and nowhere else.
+GET /accounting/aged-balances (J16 to J30) is what's owed on a day, by organization, split into
+five parts by how long it's past due. The open invoices and bills come from the app, in the terms
+of the top-level aged.py, so this names neither area.
+
+The other reads are from the books: balances on a date, each account's totals month by month, and
+the entries behind a figure (J9 to J12) and the balance sheet's stops (Z17). Everything is worked
+out from the journal each time it's asked for. The one balance that isn't the plain sum of its
+lines is the Cash rule (J10), which is _counted_in() and nowhere else.
+
+Nothing here writes or stores anything, and every figure is in whole cents.
 """
 
 from collections import defaultdict
@@ -15,6 +21,7 @@ from sqlalchemy import Connection, Row, Select, func, select
 
 from accountable import api, books, db
 from accountable.accounting import schemas
+from accountable.aged import PARTS, AppAged, OpenItem, Side, days_past_due, late_group
 from accountable.books import journal_entries, journal_lines
 from accountable.company.documents import current_settings
 from accountable.months import Month, last_months
@@ -294,3 +301,58 @@ def entries(
             found = sorted(found, key=lambda entry: page.index(entry.id))
             total = len(ids)
     return schemas.Entries(total=total, entries=[_reply(entry, lines[entry.id], to, opening_on) for entry in found])
+
+
+def _oldest_first(item: OpenItem) -> tuple[date, int]:
+    return item.due_date, item.id
+
+
+def _item(item: OpenItem, on: date) -> schemas.Item:
+    return schemas.Item(
+        id=item.id,
+        number=item.number,
+        issued_on=item.issued_on,
+        due_date=item.due_date,
+        days_past_due=days_past_due(item.due_date, on),
+        part=late_group(item.due_date, on),
+        owed_cents=item.owed_cents,
+    )
+
+
+def _organization(items: Sequence[OpenItem], on: date) -> schemas.Organization:
+    ordered = sorted(items, key=_oldest_first)
+    listed = [_item(item, on) for item in ordered]
+    parts = dict.fromkeys(PARTS, 0)
+    for item in listed:
+        parts[item.part] += item.owed_cents
+    return schemas.Organization(
+        id=ordered[0].organization_id,
+        name=ordered[0].organization,
+        parts=parts,
+        total=sum(parts.values()),
+        items=listed,
+    )
+
+
+def _list_order(organization: schemas.Organization) -> tuple[date, int, str, int]:
+    """Whoever has the oldest money first, then the larger total, then the name, ignoring case (J26)."""
+    return organization.items[0].due_date, -organization.total, organization.name.casefold(), organization.id
+
+
+def _balances(items: Sequence[OpenItem], on: date) -> schemas.AgedBalances:
+    by_organization: dict[int, list[OpenItem]] = defaultdict(list)
+    for item in items:
+        by_organization[item.organization_id].append(item)
+    organizations = sorted((_organization(theirs, on) for theirs in by_organization.values()), key=_list_order)
+    parts = {part: sum(organization.parts[part] for organization in organizations) for part in PARTS}
+    return schemas.AgedBalances(on=on, organizations=organizations, parts=parts, total=sum(parts.values()))
+
+
+@router.get("/aged-balances")
+def aged_balances(side: Side, aged: AppAged, today: api.Today, on: schemas.DayQuery = None) -> schemas.AgedBalances:
+    day = on or today
+    if day > today:
+        raise api.FieldError({"on": "Choose today or an earlier day"})
+    with db.reading() as conn:
+        items = [item for area in aged if area.side == side for item in area.open_on(conn, day)]
+    return _balances(items, day)

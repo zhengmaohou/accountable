@@ -67,7 +67,10 @@ DESCRIBED = app.openapi()
 SAMPLE_QUERY_VALUES = {"string": "harbor", "integer": "1"}
 # A value a route's own check takes, where it needs one. The fixed today is Oct 31, 2026,
 # so November is a forecast month.
-SAMPLE_QUERIES = {("GET", "/api/cash-flow/expected"): {"month": "2026-11"}}
+SAMPLE_QUERIES = {
+    ("GET", "/api/accounting/aged-balances"): {"side": "customers"},
+    ("GET", "/api/cash-flow/expected"): {"month": "2026-11"},
+}
 # Text JSON can carry that a database can't store: Postgres refuses a NUL character
 # outright, and neither database can encode half of a two-part character.
 UNSTORABLE_TEXT = {"a NUL character": "Harbor\x00Pine", "half of a two-part character": "\ud800"}
@@ -175,9 +178,12 @@ def test_the_routes_were_found():
     assert ("GET", "/api/cash-flow") in READS
     assert ("GET", "/api/cash-flow/expected") in READS
     assert target("GET", "/api/cash-flow/expected") == "/api/cash-flow/expected?month=2026-11"
+    assert ("GET", "/api/accounting/aged-balances") in READS
     for read in ["balances", "months", "entries", "balance-sheet"]:
         assert ("GET", f"/api/accounting/{read}") in READS
     assert QUERY_TEXT == [
+        ("GET", "/api/accounting/aged-balances", "side"),
+        ("GET", "/api/accounting/aged-balances", "on"),
         ("GET", "/api/accounting/balances", "on"),
         ("GET", "/api/accounting/entries", "account"),
         ("GET", "/api/accounting/entries", "from"),

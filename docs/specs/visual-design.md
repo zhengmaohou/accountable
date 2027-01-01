@@ -33,8 +33,11 @@ Dark mode keeps the brand skill's page and Sea Mist ink, but not its black panel
 | Sea Green text | `#047A5B` | `#51E2BC` | If Sea Green is ever needed as text, and a switch's track while it's on |
 | Marigold text | `#866522` | `#FFD47D` | If Marigold is ever needed as text |
 | Raspberry text | `#D23E62` | `#F591A9` | Error messages beside a field. Light mode uses the Alert chip's shade |
-| Information | `#118AB2` Cerulean, white text | Same | Stage-change entries, charts, the Not yet due bar in How late, and the icon before the Company settings page's ask for a company name |
-| Alert | `#EF476F` Raspberry, white text | Same | Delete buttons, charts, the late bars in How late, the owed part of an overdue invoice's bar |
+| Information | `#118AB2` Cerulean, white text | Same | Stage-change entries, charts, the Not yet due part in How late and on Aged balances, and the icon before the Company settings page's ask for a company name |
+| Alert | `#EF476F` Raspberry, white text | Same | Delete buttons, charts, Over 90 days in How late and on Aged balances, the owed part of an overdue invoice's bar |
+| Late 1 | `#F9B5C5` | `#663A53` | 1 to 30 days past due |
+| Late 2 | `#F591A9` | `#943F5C` | 31 to 60 days past due |
+| Late 3 | `#F26C8C` | `#C14366` | 61 to 90 days past due |
 | Small chip, Information | `#107FA4`, white text | Same | Negotiation and Unpaid chips |
 | Small chip, Alert | `#D23E62`, white text | Same | Late, Overdue and Lost chips, the connection message |
 | Late tint | `#FDECF1` | `#4B2436` | Late cards |
@@ -89,6 +92,18 @@ Within a mode, a stage keeps its color everywhere. Negotiation and Lost chips us
 | Activity type | Call | Email | Note |
 
 Stage-change entries use Cerulean, which marks them as information.
+
+The five parts by days past due, on Aged balances and in How late, go from calm to alarming:
+
+| Part | Color |
+|---|---|
+| Not yet due | Cerulean `#118AB2` |
+| 1 to 30 days | Late 1 |
+| 31 to 60 days | Late 2 |
+| 61 to 90 days | Late 3 |
+| Over 90 days | Raspberry `#EF476F` |
+
+The four late parts are Raspberry mixed with white, or with the dark panel, at 40%, 60%, 80% and 100%, so each is stronger than the one before in both modes. The lighter ones are below 3:1 against a panel, so a part's name and amount are always written out, in the columns, the tooltip or beside the bar.
 
 Bill categories are six, like the stages, and share the brand's five colors in the brand's order. The sixth, Other, takes the soft bar's grey rather than the ink, so the leftover category stays quiet beside the others:
 
@@ -164,11 +179,12 @@ Numbers are always in JetBrains Mono, so columns of figures line up. Quotes and 
 - **Spending by category:** each month's segments are stacked in the categories' order from Software at the bottom to Other at the top, in the category colors, with 2px gaps in the panel color between segments, so neighboring colors stay apart, and 4px rounded corners on top of each column. A segment too small to see at the chart's scale is drawn 4px tall above its 2px gap, and the axis's top makes room for it. Pointing at it still gives its real figure. The current month is marked by its "so far" label, never by a lighter color, because color means the category here. The legend sits at the right of the heading and figures, in three columns of two in the same order, each category's swatch beside its name, so the chart starts and ends level with the payments chart beside it.
 - **Due in the next 30 days:** a timeline from today to 30 days on, with a thin bar at each bill's due date in its category color and 4px rounded tops. Bills due on the same day stack, with 2px gaps, and a bill too small to see is drawn 4px tall, as in Spending by category. The axis starts at "Today" and marks each week. It has no direct labels: the total due sits beside its heading as a figure. Its money axis is as wide as the spending chart's below it.
 - **All charts:** one axis per chart, so revenue and deal count are never on the same one. Faint horizontal grid lines only, in the grid color. Direct labels on the current month only, which is usually the highest in the sample data. Text is in ink, never the series color, apart from Midnight text on the bright fills. Each chart has a hover tooltip, on the raised surface.
-- **How late:** five horizontal bars, one per group in order of lateness, sized against the largest, with 4px rounded ends. Not yet due is Cerulean and the four late groups Raspberry, and each bar has its group's name before it and its amount and count after it, in ink.
+- **How late:** five horizontal bars, one per group in order of lateness, sized against the largest, with 4px rounded ends. Each is in its [part color](#stage-chip-and-chart-colors), and each bar has its group's name before it and its amount and count after it, in ink.
 - **Payments received:** in ink, with the current month in the soft bar color, as the deals-won bars are, and laid out as Spending by category beside it.
 - **Cash flow:** one money axis, on the right, for the bars and the line alike, since both are money, running below zero for money out. It fits what's shown, so the bars can be read with the switch off, and grows to make room for the likely deals' band while the switch is on. Its figures are $0, then each end of the axis and halfway to each, each only where it has 20px to itself, so a short run below zero for money out never crowds $0, and the chart leaves room under the axis's lowest end for its figure. Money in rises from the zero line as a thin bar in Sea Green, and money out drops below it as a thin bar in Coral, each with 4px rounded ends away from the line, so in and out read by their place as well as their color. The zero line is 1px in the line color, and the other grid lines stay faint. This month's bars are in their full colors, marked by "so far", never by a lighter color, because a lighter color means the forecast here. What's still expected this month carries on past the end of each bar, after a 2px gap in the panel color, in Soft Sea Green or Soft Coral, and the forecast months' bars are in those soft colors throughout. A sliver too small to see is drawn 4px long, as in Spending by category. The cash balance is a 2px line in ink through each month's end-of-month point, at the middle of its month: solid up to last month's point, which is a dot in ink ringed in the panel color, as the revenue line's current month is, then dashed to the end. The likely deals' band is Soft Marigold, from the forecast line up to the balance with the likely deals, behind the bars and the line, with no line of its own. Nothing on the chart has a direct label other than "so far" and "Forecast", because the figures above it say where the balance stands.
 - **Profit and loss:** a column pair a month for the last 12: revenue as a bar in ink, and beside it the expenses stacked by category, drawn as Spending by category draws them, each 18px wide with 4px rounded tops. Profit is a 3px line in ink through the middle of each month, cased in 2px of the panel color so it stays apart from the revenue bars it crosses, with a ringed dot at each month and its last segment dashed, as the month isn't over. One money axis, on the right, runs below zero for a loss, with a 1px zero line in the line color. The current month is marked "so far", never by a lighter color. The legend names Revenue, the six categories and Profit.
 - **Money on axes:** shortened with the currency, such as `$40k` and `$1.2M`, and `-$40k` below zero.
+- **Aged balances:** one stacked horizontal bar in each organization's row, with no axis or grid, since the amounts are in the columns beside it. [J27](accounting.md#the-page) has its parts and length.
 
 A ledger's chart is a column for each month's balance, drawn like the payments chart, with columns below zero drawn downwards ([Ledger page](journal.md#ledger-page)).
 
@@ -184,7 +200,7 @@ Plain business English, short labels, no exclamation marks.
 |---|---|
 | Buttons | Add deal, Save deal, Delete deal, Log activity, Add product, Save product, Archive, Restore, New quote, Save quote, Mark as sent, Accept, Decline, Copy to new draft, New invoice, Add line, Save draft, Issue invoice, Delete draft, Record payment, Void, Download PDF, Choose logo, Remove logo, Add bill, Save bill, Delete bill, Mark paid, Mark unpaid, Undo, Show all bills |
 | Menu button, for screen readers | Menu for Alex Rivera |
-| Menu | Theme. Light. Dark. System. Company settings. Sign out. |
+| Menu | Accounting. Aged balances. Theme. Light. Dark. System. Company settings. Sign out. |
 | Sign-in | Sign in. Email. Password. |
 | Sign-in failed | That email and password don't match. |
 | Sign-in service unreachable | Can't reach the sign-in service. Check your internet connection. |
@@ -227,6 +243,8 @@ Plain business English, short labels, no exclamation marks.
 | Cash flow tooltip | Money in. Money out. 3 payments. 2 bills. Cash at the end of October. So far. Still expected. Expected in. Expected out. 4 invoices. Expected cash at the end of December. Likely deals. 2 deals. With likely deals. |
 | Cash flow month | Expected in December 2026. Still expected in November 2026. Coming in. Going out. Likely deals. Due Oct 12, 2026. Expected Nov 6, 2026. Closes Dec 18, 2026. Pays 6 days late on average. Close. |
 | Cash flow, empty | No opening balance yet. Add one in Company settings to see the cash balance. Cash flow will show here once money comes in or goes out. Nothing expected in December 2026. |
+| Aged balances | Aged balances. Customers owe us. We owe suppliers. Balances on. Customer. Supplier. Not yet due. 1 to 30 days. Total. Organization's page. |
+| Aged balances, empty | Nothing owed to us. We owe nothing. Nothing was owed to us on Nov 30, 2026. We owed nothing on Nov 30, 2026. |
 | Empty follow-ups | No follow-ups due. |
 | Connection lost, local copy | Can't reach Accountable. Check that it's still running. |
 | Connection lost, shared app | Can't reach Accountable. Check your internet connection. |
@@ -236,7 +254,7 @@ Plain business English, short labels, no exclamation marks.
 | Deleting a bill | Delete bill INV-0042 from Northwind Software? It will leave the dashboard's Money section. This can't be undone. |
 | An organization with bills | Harbor & Pine can't be deleted. This organization has 12 bills, so it can't be deleted. |
 
-Money always carries its currency, as in `$48,000`. A product's price also carries its cents, as in `$49.50` and `$1,250.00`, and so does every amount on an invoice and a payment, and a bill's amounts, as in `$1,240.00`, the Money section's figures included, while deal values stay in whole dollars. The cash flow's figures carry their cents too, a likely deal's included, and a balance below zero has a minus sign before the currency, as in `-$4,250.00`. Dates read `Oct 31, 2026`, and times read `Oct 31, 3:20 PM`.
+Money always carries its currency, as in `$48,000`. A product's price also carries its cents, as in `$49.50` and `$1,250.00`, and so does every amount on an invoice, a payment and Aged balances, and a bill's amounts, as in `$1,240.00`, the Money section's figures included, while deal values stay in whole dollars. The cash flow's figures carry their cents too, a likely deal's included, and a balance below zero has a minus sign before the currency, as in `-$4,250.00`. Dates read `Oct 31, 2026`, and times read `Oct 31, 3:20 PM`.
 
 The journal's words are Accounting, Journal, Date, Description, Account, Debit, Credit, Balance, Total, Balance today, Balance, last 12 months, All accounts, From, To, Reversal, Reversed, After today, Load more and Clear filters, with the messages in [journal.md](journal.md#loading-and-empty-lists).
 

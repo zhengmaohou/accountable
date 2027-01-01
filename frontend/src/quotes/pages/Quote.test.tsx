@@ -162,7 +162,8 @@ function backend(quote: QuoteDetail, routes: Record<string, unknown> = {}) {
 async function showQuote(quote: QuoteDetail, routes: Record<string, unknown> = {}) {
   const held = backend(quote, routes);
   const client = show(`/quotes/${quote.id}`);
-  await screen.findByRole("heading", { level: 1, name: quote.number });
+  // Found by its words, which is much quicker than by its role on a page this full.
+  await screen.findByText(quote.number, { selector: "h1" });
   return { ...held, client };
 }
 
@@ -562,7 +563,7 @@ describe("a new draft", () => {
     await retype(quantityBox(), "25");
     release();
 
-    expect(await screen.findByRole("heading", { level: 1, name: "QT-0004" })).toBeTruthy();
+    expect(await screen.findByText("QT-0004", { selector: "h1" })).toBeTruthy();
     expect(quantityBox().value).toBe("25");
     await waitFor(() => expect(document.activeElement).toBe(quantityBox()));
     await user().click(screen.getByRole("button", { name: "Save quote" }));

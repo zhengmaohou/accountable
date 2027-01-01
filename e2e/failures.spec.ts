@@ -177,6 +177,12 @@ const SCREENS: Screen[] = [
     shown: (page) => heading(page, "Bill SOLID-1"),
   },
   {
+    name: "Aged balances",
+    address: () => "/accounting/aged-balances?view=suppliers",
+    read: () => "/api/accounting/aged-balances",
+    shown: (page) => page.getByRole("button", { name: "Solid Supplies" }),
+  },
+  {
     name: "bills' side of the Money section",
     address: () => "/",
     read: () => "/api/bills/dashboard",

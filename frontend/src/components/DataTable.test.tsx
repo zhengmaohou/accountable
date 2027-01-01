@@ -66,9 +66,14 @@ function show(rows: Row[] | undefined, address = "/", extra = {}) {
   return handlers;
 }
 
-/** Each row's first cell. Read from the DOM, because finding 50 rows by role takes a fifth of a second. */
+/** Each row's first cell, read from the page itself: finding 50 rows by their roles takes far longer. */
 function names() {
-  return Array.from(document.querySelectorAll("tbody tr"), (row) => row.querySelector("td")?.textContent);
+  return [...document.querySelectorAll("tbody tr")].map((row) => row.querySelector("td")!.textContent);
+}
+
+/** A button by its words, which is quicker to find than by its role among a long table's buttons. */
+function button(words: string) {
+  return screen.getByText<HTMLButtonElement>(words, { selector: "button" });
 }
 
 function address() {
@@ -76,7 +81,7 @@ function address() {
 }
 
 async function sortBy(header: string) {
-  await user().click(screen.getByRole("button", { name: header }));
+  await user().click(within(document.querySelector("thead")!).getByRole("button", { name: header }));
 }
 
 describe("search", () => {
@@ -193,7 +198,7 @@ describe("paging", () => {
   it("stops at the last page", () => {
     show(many(120), "/?page=3");
     expect(names()).toHaveLength(20);
-    expect((screen.getByRole("button", { name: "Next" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(button("Next").disabled).toBe(true);
   });
 });
 
@@ -372,7 +377,7 @@ describe("changes that land before the table has redrawn", () => {
 
   it("counts two clicks on Next", () => {
     show(many(120));
-    const next = screen.getByRole("button", { name: "Next" });
+    const next = button("Next");
     act(() => {
       next.click();
       next.click();
@@ -384,7 +389,7 @@ describe("changes that land before the table has redrawn", () => {
     show(many(120));
     act(() => {
       fireEvent.change(screen.getByRole("searchbox"), { target: { value: "Row" } });
-      screen.getByRole("button", { name: "Next" }).click();
+      button("Next").click();
     });
     expect(address()).toContain("q=Row");
     expect(address()).toContain("page=2");

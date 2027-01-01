@@ -147,9 +147,9 @@ describe("the cash flow", () => {
 });
 
 describe("the Accounting section", () => {
-  it("imports no area", () => {
+  it("imports no other area", () => {
     const importing = appCode()
-      .filter((file) => file.startsWith("accounting/"))
+      .filter((file) => areaOf(file) === "accounting")
       .flatMap((file) => imported(file).map((target) => ({ file, target })));
     expect(importing.map(({ target }) => target)).toContain("components/PageHeader.tsx"); // Looking in the right place.
     expect(importing.filter(({ target }) => ![undefined, "accounting"].includes(areaOf(target)))).toEqual([]);

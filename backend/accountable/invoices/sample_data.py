@@ -24,6 +24,7 @@ from typing import Any
 from sqlalchemy import Connection, Row, func, insert, select
 
 from accountable import books, months, who
+from accountable.aged import late_group
 from accountable.company import documents, tax
 from accountable.crm.tables import contacts, deals, organizations, stage_changes
 from accountable.invoices import books as invoices_books
@@ -103,11 +104,11 @@ def _latest_of_each_month(wins: Sequence[Row]) -> set[int]:
 
 def _closest(candidates: list[Planned], days_late: int, today: date, terms: int) -> Planned | None:
     """The invoice whose lateness is nearest the days given, in the same group of How late."""
-    wanted = figures.late_group(today - timedelta(days=days_late), today)
+    wanted = late_group(today - timedelta(days=days_late), today)
     fitting = [
         plan
         for plan in candidates
-        if plan.issue_date is not None and figures.late_group(plan.issue_date + timedelta(days=terms), today) == wanted
+        if plan.issue_date is not None and late_group(plan.issue_date + timedelta(days=terms), today) == wanted
     ]
     due = today - timedelta(days=days_late + terms)
 

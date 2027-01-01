@@ -160,7 +160,8 @@ const button = (name: string | RegExp) => screen.getByRole("button", { name });
 
 async function draftPage(invoice = DRAFT, routes: Record<string, unknown> = {}, settings = SETTINGS) {
   const opened = open(invoice, routes, settings);
-  await screen.findByRole("heading", { level: 1, name: "Draft invoice" });
+  // Found by its words, which is much quicker than by its role on a page this full.
+  await screen.findByText("Draft invoice", { selector: "h1" });
   return opened;
 }
 
@@ -342,15 +343,18 @@ describe("a draft's page", () => {
     const saved = { ...DRAFT, lines: [...DRAFT.lines, { ...added, unit_price_cents: 125000, amount_cents: 125000 }] };
     const said = vi.spyOn(toast, "success");
     const { calls } = await draftPage(DRAFT, { "PATCH /invoices/7": leaves(saved) });
-    await user().click(button("Add line"));
-    await user().click(await screen.findByRole("option", { name: /Training day/ }));
+    const addLine = screen.getByText("Add line", { selector: "button" });
+    await user().click(addLine);
+    fireEvent.click(await screen.findByRole("option", { name: /Training day/ }));
     const release = holdSaves();
-    await user().click(button("Save draft"));
-    await retype(screen.getByRole("textbox", { name: "Bill to" }), "Harbor & Pine Ltd");
+    const save = screen.getByText("Save draft", { selector: "button" });
+    await user().click(save);
+    const billTo = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Bill to" });
+    fireEvent.change(billTo, { target: { value: "Harbor & Pine Ltd" } });
     release();
     await waitFor(() => expect(said).toHaveBeenCalledWith("Draft saved."));
-    expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Bill to" }).value).toBe("Harbor & Pine Ltd");
-    await user().click(button("Save draft"));
+    expect(billTo.value).toBe("Harbor & Pine Ltd");
+    await user().click(save);
     await waitFor(() => expect(sent(calls, "PATCH")).toHaveLength(2));
     const [first, second] = sent(calls, "PATCH").map((call) => (call.body as DraftRequest).lines[3]);
     expect([first.id, second.id]).toEqual([undefined, 99]);

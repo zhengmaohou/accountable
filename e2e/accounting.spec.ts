@@ -21,8 +21,9 @@ const PAGES = [
   ["Profit and loss", "/accounting/profit-and-loss", "It will show revenue, expenses by category"],
   ["Balance sheet", "/accounting/balance-sheet", "What the business owns"],
   ["Journal", "/accounting/journal", "It will list every journal entry"],
-  ["Aged balances", "/accounting/aged-balances", "It will show what customers owe"],
 ];
+// Aged balances is built, so it shows its figures rather than saying they're coming.
+const NAMES = [...PAGES.map(([name]) => name), "Aged balances"];
 
 // The spec's Color tokens, as the browser reports them.
 const COLORS = {
@@ -73,6 +74,14 @@ test("the top bar's Accounting opens Profit and loss, and each link shows its pa
     await expect(reports(page).getByRole("link", { name })).toHaveAttribute("aria-current", "page");
     await expect(sectionLink(page)).toHaveAttribute("aria-current", "page");
   }
+
+  await reports(page).getByRole("link", { name: "Aged balances" }).click();
+  await expect(page).toHaveURL(/\/accounting\/aged-balances$/);
+  await page.reload();
+  await expect(page.getByLabel("Balances on")).toBeVisible();
+  await expect(page).toHaveTitle("Aged balances | Accountable");
+  await expect(reports(page).getByRole("link", { name: "Aged balances" })).toHaveAttribute("aria-current", "page");
+  await expect(sectionLink(page)).toHaveAttribute("aria-current", "page");
 });
 
 test("the keyboard reaches the four links, each with a focus ring", async ({ page }) => {
@@ -82,14 +91,14 @@ test("the keyboard reaches the four links, each with a focus ring", async ({ pag
   // Past the search box and the menu.
   await page.keyboard.press("Tab");
   await page.keyboard.press("Tab");
-  for (const [name] of PAGES) {
+  for (const name of NAMES) {
     await page.keyboard.press("Tab");
     const link = reports(page).getByRole("link", { name });
     await expect(link).toBeFocused();
     await expect(link).toHaveCSS("outline-style", "solid");
   }
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("heading", { level: 2, name: "Aged balances" })).toBeVisible();
+  await expect(page.getByLabel("Balances on")).toBeVisible();
 });
 
 test("the pages follow light and dark mode", async ({ page }) => {
