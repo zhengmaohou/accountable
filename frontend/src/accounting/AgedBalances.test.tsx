@@ -87,10 +87,13 @@ function Address() {
 
 const address = () => screen.getByTestId("address").textContent;
 
+let client: QueryClient;
+
 function open(routes: Record<string, unknown> = ROUTES, ...entries: string[]) {
   const calls = mockApi(routes);
+  client = new QueryClient({ defaultOptions: queryDefaults });
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: queryDefaults })}>
+    <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={entries.length ? entries : ["/accounting/aged-balances"]}>
         <AgedBalances />
         <Address />
@@ -297,6 +300,33 @@ describe("the date", () => {
 
     await waitFor(() => expect(calls).toHaveLength(2));
     expect(dateBox().value).toBe("2027-01-01");
+  });
+
+  const broken = () => ({ status: 500, body: { detail: "Broken" } });
+  const offline = () => {
+    throw new TypeError("Failed to fetch");
+  };
+
+  it.each([
+    ["the backend fails", broken, true],
+    ["there's no connection", offline, false],
+  ])("keeps the balances and open rows when a new day's read fails because %s (J15, N6)", async (_, fail, warns) => {
+    let failing = false;
+    const calls = open({ [URL]: () => (failing ? fail() : { body: CUSTOMERS }) });
+    await table();
+    await user().click(screen.getByRole("button", { name: "Ironwood" }));
+
+    failing = true;
+    vi.setSystemTime(parseISO("2027-01-01T00:01"));
+    window.dispatchEvent(new Event("focus"));
+
+    await waitFor(() => expect(calls).toHaveLength(2));
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    expect(screen.getByRole("list", { name: "Open with Ironwood" })).toBeTruthy();
+    expect(screen.queryByText("Couldn't load this.")).toBeNull();
+    const warned = screen.queryByText("Couldn't refresh this, so it may be out of date.");
+    // A lost connection has its own message across the top instead.
+    expect(warned !== null).toBe(warns);
   });
 });
 

@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { useEffect, useRef } from "react";
 
 import type { LatePart } from "../components/charts/lateParts";
 import { api } from "../lib/api";
@@ -40,15 +41,26 @@ export type AgedBalancesReply = {
 };
 
 /**
- * The balances on the chosen day, or today's with none chosen. Keyed by today too, so they're
- * read again when the day changes (J15). While another day is read, the one before stays on
+ * The balances on the chosen day, or today's with none chosen, read again when the day changes
+ * (J15). The day isn't in the key, because a new key whose first read fails shows nothing, and
+ * what's on screen has to stay (N6). While another date is read, the one before stays on
  * screen, but never the other side's.
  */
 export function useAgedBalances(side: Side, date: string | null) {
-  const today = useToday();
-  return useQuery({
-    queryKey: ["aged-balances", side, date, today],
+  const balances = useQuery({
+    queryKey: ["aged-balances", side, date],
     queryFn: () => api<AgedBalancesReply>(`/accounting/aged-balances?side=${side}${date ? `&on=${date}` : ""}`),
     placeholderData: (previous, query) => (query?.queryKey[1] === side ? previous : undefined),
   });
+
+  const today = useToday();
+  const readFor = useRef(today);
+  const { refetch } = balances;
+  useEffect(() => {
+    if (readFor.current === today) return;
+    readFor.current = today;
+    void refetch();
+  }, [today, refetch]);
+
+  return balances;
 }
