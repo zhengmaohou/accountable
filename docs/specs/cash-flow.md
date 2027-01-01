@@ -2,6 +2,8 @@
 
 Part of the [spec](../spec.md), which has the summary, the terms, the quality rules and the index of every area file.
 
+The cash flow is worked out from the records, not from the books. The books' Cash on today is the same figure as Cash today ([J10](accounting.md#balances-and-figures)).
+
 ## Cash flow
 
 The cash flow answers the question a small business asks every week: how much cash will we have, and when? It's a chart in a full-width row at the top of the dashboard's Money section, worked out from what other areas already hold: the payments received against invoices, the bills marked paid, the invoices still owed, the bills still unpaid and the open deals. It keeps no records of its own. The one thing it needs that nothing else holds, the opening balance, is a company setting ([B23](settings.md#cash)).

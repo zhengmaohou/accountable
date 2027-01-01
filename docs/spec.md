@@ -10,13 +10,13 @@ A small business keeps track of its customers and sales in spreadsheets, inboxes
 
 ## What Accountable is
 
-Accountable is a business management system: a sales CRM that will grow into a full Business OS, including ERP. Today it's a complete sales CRM for a small team, shared on the web: a private Salesforce that does the everyday CRM essentials really well. Beyond the CRM, it holds the business's price list and the quotes made from it, each on its deal, which a customer's yes turns into a won deal. It bills customers for won deals: invoices made from the price list, the payments against them, and what's still owed. And it keeps the bills the business receives from suppliers, with what it owes and what it spends. From the money coming in and going out, it shows the business's cash month by month, and what it's likely to be over the next three months. It also lists who owes the business and whom it owes, by how long the money is past due. It shows its books too: the entries each invoice and bill made, a journal of every entry, and a ledger for each account. It should feel sharp, modern and professional, and be a pleasure to use.
+Accountable is a business management system: a sales CRM that will grow into a full Business OS, including ERP. Today it's a complete sales CRM for a small team, shared on the web: a private Salesforce that does the everyday CRM essentials really well. Beyond the CRM, it holds the business's price list and the quotes made from it, each on its deal, which a customer's yes turns into a won deal. It bills customers for won deals: invoices made from the price list, the payments against them, and what's still owed. And it keeps the bills the business receives from suppliers, with what it owes and what it spends. From the money coming in and going out, it shows the business's cash month by month, and what it's likely to be over the next three months. Behind all of it, it keeps double-entry books, ready for the accounting reports to come. The journal, designed and not built yet, will show them: the entries each invoice and bill made, a journal of every entry, and a ledger for each account. It also lists who owes the business and whom it owes, by how long the money is past due. It should feel sharp, modern and professional, and be a pleasure to use.
 
 **Who uses it:** a small sales team, sharing one Accountable every day with their own real data. Each person signs in with their own email and password, everyone works on the same records, and each record shows who added it. They start from the sample data to look around, then clear it and type in their own records. No other systems are involved yet.
 
 **Two ways to run it:** the **shared app** is the team's, on Render, with its data in Postgres on Supabase. The **local copy** runs on one computer with `npm run dev`, with the sample data and made-up teammates to sign in as, and needs neither Supabase nor the internet. It's where the app is built and tried out, and nothing done in it reaches the team's data. [running.md](specs/running.md) has both.
 
-**Nine sections:**
+**Ten sections:**
 
 | Section | What it's for |
 |---|---|
@@ -29,8 +29,9 @@ Accountable is a business management system: a sales CRM that will grow into a f
 | Quotes | The prices offered to customers, each quote on its deal, with its status and a PDF to send |
 | Invoices | What customers have been billed for won deals, what they've paid and what they still owe |
 | Bills | The bills the business receives from suppliers: what's unpaid, what's overdue and what's been paid |
+| Accounting | Aged balances: who owes us and whom we owe, by how long past due. Profit and loss, Balance sheet and Journal are pages that say their report is coming soon |
 
-Around them, a search box in the top bar finds any organization, contact, deal or active product, and a menu under your initials holds Accounting, the theme, Company settings and Sign out. Accounting has one page so far, Aged balances: what each customer owes the business and what it owes each supplier, split by how long past due, on today or an earlier day. Below the dashboard's own part, a Money section shows the cash flow first: the money in and out in each of the last 12 months and the cash balance at each month's end, carried on as a forecast for the next three from the open invoices and unpaid bills, with the likely deals on top if wanted. Under it, it puts what customers owe us beside what the business owes its suppliers. One side shows what customers owe, how late it is, and the payments received each month. The other shows what the business owes, what's overdue, the bills due in the next 30 days, and spending by category.
+Around them, a search box in the top bar finds any organization, contact, deal or active product, and a menu under your initials holds Accounting, the theme, Company settings and Sign out. The menu's Accounting is a shortcut to Aged balances, which shows what each customer owes the business and what it owes each supplier, split by how long past due, on today or an earlier day. Below the dashboard's own part, a Money section shows the cash flow first: the money in and out in each of the last 12 months and the cash balance at each month's end, carried on as a forecast for the next three from the open invoices and unpaid bills, with the likely deals on top if wanted. Under it, it puts what customers owe us beside what the business owes its suppliers. One side shows what customers owe, how late it is, and the payments received each month. The other shows what the business owes, what's overdue, the bills due in the next 30 days, and spending by category.
 
 **Nine kinds of record:**
 
@@ -43,6 +44,8 @@ Around them, a search box in the top bar finds any organization, contact, deal o
 - **Invoice:** a bill for a won deal, made of lines from the price list, with tax from the company settings. It starts as a draft, gets its number when it's issued and never changes after, and can be voided but not deleted once issued.
 - **Payment:** money received against an issued invoice, in full or in part, with a date, an amount, a method and an optional reference.
 - **Bill:** a bill the business has received from a supplier, which is an organization. It has the supplier's own bill number, a bill date and a due date, an amount before tax, the tax, a category and notes, and is unpaid or paid. An unpaid bill is overdue once its due date has passed.
+
+**The books:** issuing or voiding an invoice, recording or deleting a payment, adding, changing or deleting a bill, marking one paid or unpaid, and the opening balance each post a journal entry by themselves, against a fixed chart of accounts. Entries are never changed or deleted: a mistake or a change is cancelled by a reversing entry ([accounting.md](specs/accounting.md#the-books)).
 
 **One set of company settings:** the business's own details for its quotes and invoices, shared by the whole team: its name, address, email and phone, a tax label and rate, the payment terms, the prefixes for quote and invoice numbers, and how quotes and invoices look, with one of three designs, an accent color and a logo. Quotes and invoices share the counter that numbers them and the sums for their totals ([B15 to B17](specs/settings.md#for-quotes-and-invoices)). Quotes use the settings for their numbers, their tax and the company's details on their PDFs, and keep the details and the tax as they were when each was sent. An invoice keeps them as they were when it was issued. Quotes and invoices both take their look from the settings as they are when the page shows them or the PDF is made, and share the code that saves their lines, adds them up and lays out their pages. Bills don't use the settings: a bill's tax is the supplier's, and its due date is 30 days after its bill date. The settings also hold the opening balance, the cash the business had at the start of a chosen day, which the dashboard's cash flow counts from, and the cash flow takes the payment terms for when the likely deals would be paid ([B23](specs/settings.md#cash), [Y13](specs/cash-flow.md#likely-deals)).
 
@@ -66,8 +69,9 @@ Around them, a search box in the top bar finds any organization, contact, deal o
 - Purchase orders, receipts, or approving bills before they're paid
 - Paying part of a bill, or recurring bills
 - Attaching a scan of a bill
-- Accounting reports other than the journal, the ledgers and Aged balances
+- Accounting reports other than the journal, the ledgers and Aged balances: profit and loss and balance sheet. Their pages, and the Journal's until it's built, say they're coming soon.
 - Entering or editing journal entries by hand, changing the chart of accounts, or exporting the journal
+- Closing a year, tax returns, or claiming tax back on bills
 - Personal settings. The theme belongs to the browser (L2), and the company settings to the team.
 - AI features
 - Email, calendar or phone integrations
@@ -134,7 +138,7 @@ Around them, a search box in the top bar finds any organization, contact, deal o
 | Overdue invoice | An issued invoice with money owed after its due date. One due today isn't overdue. Not to be confused with an overdue follow-up |
 | Days late | How many days an overdue invoice is past its due date |
 | Days past due | For money owed on a chosen date, the days from its due date to that date, 0 or less meaning not yet due. For an overdue invoice on today, its days late |
-| Aged balances | What's owed to the business and by it, split into five parts by days past due ([J9](specs/accounting.md#the-five-parts)) |
+| Aged balances | What's owed to the business and by it, split into five parts by days past due ([J24](specs/accounting.md#the-five-parts)) |
 | Shows as | Which of Draft, Issued, Part paid, Overdue, Paid and Void an invoice's chip and mark say ([V3](specs/invoices.md#invoices)) |
 | Design | One of the three ways an invoice can look, Classic, Banner or Ledger, chosen in Company settings |
 | Accent color | The color a design picks things out in, chosen in Company settings, at least 4.5:1 against white |
@@ -159,6 +163,12 @@ Around them, a search box in the top bar finds any organization, contact, deal o
 | Expected date | When the forecast expects an open invoice, an unpaid bill or a likely deal to be paid, never before tomorrow |
 | Days paid late | For a fully paid invoice, the days from its due date to its last payment. Paying on time or early counts as 0. Not to be confused with an overdue invoice's days late |
 | Likely deals | The open deals' expected revenue, each expected on its close date plus the payment terms, shown as a band on top of the forecast when the switch is on, and never part of the forecast itself |
+| Books | The journal entries, and the balances worked out from them |
+| Account | One of the fixed chart's headings, such as Cash or Revenue ([J2](specs/accounting.md#the-books)) |
+| Journal entry | What one event posts to the books: a date and two or more entry lines that balance |
+| Entry line | A debit or a credit to one account. Not to be confused with a line on a quote or an invoice |
+| Reversing entry | An entry that cancels an earlier one, with its debits and credits swapped, on the same date |
+| Account balance | What an account comes to on a date. Not to be confused with an invoice's balance |
 | Journal | Every entry in the books, newest first ([X10](specs/journal.md#the-journal)) |
 | Ledger | One account's balance over the last 12 months and every line that touched it, with a running balance ([X11 to X14](specs/journal.md#ledgers)). Not to be confused with the Ledger design of invoices |
 | Document number | On an entry, the invoice's number or the supplier's bill number ([X4](specs/journal.md#what-an-entry-shows)) |
@@ -174,7 +184,7 @@ Around them, a search box in the top bar finds any organization, contact, deal o
 
 ## Quality
 
-- **Q1.** At 1,000 contacts, 500 deals, 5,000 activities, 500 products, 1,000 quotes with 5,000 lines between them, 1,000 invoices with 3,000 lines and 1,500 payments, and 1,000 bills, in the local copy: the dashboard's data, and each part of the Money section's, the cash flow and a month's list included, arrive in under 200ms, and so do a page of the journal, searched or not, and a ledger, a table opens in under a second, an invoice's PDF downloads in under a second, a table's search keystroke updates within 100ms, the top bar's search shows its results within 300ms of the last keystroke, and dragging a card stays smooth, meaning no task longer than about 250ms, which leaves room for cards to slide apart during a drag. Aged balances' data arrives in under 200ms, and its page opens in under a second. A quote with 100 lines updates its preview within 100ms of a keystroke, and its PDF downloads in under a second. The shared app on Render's free plan is slower, and isn't held to these figures ([deploy.md](specs/deploy.md#free-plan-limits)).
+- **Q1.** At 1,000 contacts, 500 deals, 5,000 activities, 500 products, 1,000 quotes with 5,000 lines between them, 1,000 invoices with 3,000 lines and 1,500 payments, and 1,000 bills, in the local copy: the dashboard's data, and each part of the Money section's, the cash flow and a month's list included, arrive in under 200ms, and so do a page of the journal, searched or not, and a ledger, an account's balances, its monthly totals and one month's entries arrive from the API in under 200ms, a table opens in under a second, an invoice's PDF downloads in under a second, a table's search keystroke updates within 100ms, the top bar's search shows its results within 300ms of the last keystroke, and dragging a card stays smooth, meaning no task longer than about 250ms, which leaves room for cards to slide apart during a drag. Aged balances' data arrives in under 200ms, and its page opens in under a second. A quote with 100 lines updates its preview within 100ms of a keystroke, and its PDF downloads in under a second. The shared app on Render's free plan is slower, and isn't held to these figures ([deploy.md](specs/deploy.md#free-plan-limits)).
 - **Q2.** No errors in the browser's console, on any screen, at any time.
 - **Q3.** All controls can be reached by keyboard, with a visible focus ring. Animations respect the system's reduced motion setting.
 - **Q4.** Chrome is the one supported and tested browser. Safari and Firefox may work, but nobody has checked.
@@ -198,9 +208,9 @@ Each area of the product has a file in `docs/specs/` with its requirements and, 
 | [invoices.md](specs/invoices.md) | Invoices and payments: drafts, issuing, voiding, payments, the invoice page, the panels on deals and organizations, the Invoices table, the PDF, the three designs quotes share, invoices' side of the dashboard's Money section, and their screens | V1 to V31 |
 | [bills.md](specs/bills.md) | Bills from suppliers: amounts in cents, unique bill numbers, due dates, categories, paid, unpaid and overdue, the table, the form, the bill page, an organization's bills, bills' side of the dashboard's Money section, and their screens | E1 to E24 |
 | [cash-flow.md](specs/cash-flow.md) | The cash flow: money in and out by month, the cash balance from the opening balance, the forecast from open invoices and unpaid bills, likely deals, the cash flow's row at the top of the dashboard's Money section and its month dialog | Y1 to Y22 |
-| [accounting.md](specs/accounting.md) | Accounting's Aged balances page: what customers and suppliers are owed on a chosen date, the five parts by days past due, and its screen | J1 to J15 |
 | [journal.md](specs/journal.md) | The journal and ledgers: the Accounting panel on invoices and bills, the Journal page with its filters and search, each account's ledger with its chart and running balance, and their screens | X1 to X16 |
 | [dashboard.md](specs/dashboard.md) | The dashboard's figures, charts and lists, the sections other areas add below them, and its screen | H1 to H10 |
+| [accounting.md](specs/accounting.md) | The books: the chart of accounts, what posts which entry, reversals, balances and the entries behind them, the checks that always hold, the Accounting section's pages, and the Aged balances page: what customers and suppliers are owed on a chosen date, by days past due | J1 to J30 |
 | [running.md](specs/running.md) | The local copy and the shared app, sample data, keeping data, and the commands and first run | M1 to M7, C1 to C11 |
 | [settings.md](specs/settings.md) | The company settings: the page, each field's rules, how quotes and invoices look, the opening balance, saving, who last changed them, the sample company and the defaults, the numbers and sums quotes and invoices share, and the page's screen | B1 to B24 |
 | [deploy.md](specs/deploy.md) | The shared app on Render: `render.yaml`, building, starting, settings and the free plans' limits | W1 to W10 |

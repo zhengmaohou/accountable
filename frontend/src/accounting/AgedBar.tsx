@@ -40,7 +40,7 @@ function drawn(values: number[], { width, domain }: BarScale) {
 const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
 
 /**
- * One scale for every row, so each bar's length is its total against the largest (J12). A part
+ * One scale for every row, so each bar's length is its total against the largest (J27). A part
  * drawn longer than its amount makes its bar longer, so the domain makes room for the longest.
  */
 export function barScale(organizations: AgedOrganization[], width: number): BarScale {

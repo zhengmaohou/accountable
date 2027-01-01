@@ -15,6 +15,7 @@ from sqlalchemy.exc import IntegrityError
 
 from accountable import api, db, who
 from accountable.auth import CurrentUser
+from accountable.bills import books as bills_books
 from accountable.bills import schemas
 from accountable.bills.tables import CATEGORIES, bill_number_key, bills
 from accountable.crm.tables import organizations
@@ -147,7 +148,9 @@ def add_bill(body: schemas.BillCreate, user: CurrentUser, now: api.Now, today: a
         saving.update(bill)
         values = {**bill, "bill_number_key": bill_number_key(bill["bill_number"]), **who.added(user, now)}
         new_id = conn.execute(insert(bills).values(**values).returning(bills.c.id)).scalar_one()
-        return _detail(_get(conn, new_id))
+        added = _get(conn, new_id)
+        bills_books.post_new(conn, added._mapping, user, now)
+        return _detail(added)
 
 
 # The Money section (E20 to E23). Declared before /{bill_id}, so "dashboard" is never read as an id.
@@ -233,12 +236,15 @@ def edit_bill(
             if "bill_number" in altered:
                 altered["bill_number_key"] = bill_number_key(altered["bill_number"])
             conn.execute(update(bills).where(bills.c.id == bill_id).values(**altered, **who.changed(user, now)))
-        return _detail(_get(conn, bill_id))
+        saved = _get(conn, bill_id)
+        bills_books.repost(conn, current._mapping, saved._mapping, user, now)
+        return _detail(saved)
 
 
 @router.delete("/{bill_id}", status_code=204)
-def delete_bill(bill_id: api.PathId) -> None:
-    """Nothing is deleted with a bill, and nothing points at one (E17)."""
+def delete_bill(bill_id: api.PathId, user: CurrentUser, now: api.Now) -> None:
+    """Nothing is deleted with a bill, and nothing points at one (E17). Its entries stay, reversed."""
     with db.writing() as conn:
         _get(conn, bill_id)
+        bills_books.reverse_all(conn, bill_id, user, now)
         conn.execute(delete(bills).where(bills.c.id == bill_id))

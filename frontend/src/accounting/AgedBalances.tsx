@@ -7,13 +7,13 @@ import { LATE_PARTS, latePart, type LatePart } from "../components/charts/latePa
 import { useSize } from "../components/charts/useSize";
 import { EmptyState } from "../components/EmptyState";
 import { LoadFailed } from "../components/LoadFailed";
-import { PageHeader } from "../components/PageHeader";
 import { formatDate } from "../lib/dates";
 import { price, type CentsSum } from "../lib/money";
 import { useAddress } from "../lib/useAddress";
 import { useToday } from "../lib/useToday";
 import { plural } from "../lib/words";
 import { AgedBar, barScale, type BarScale } from "./AgedBar";
+import { ReportHeader } from "./pages/Accounting";
 import { useAgedBalances, type AgedBalancesReply, type AgedOrganization, type Side } from "./queries";
 
 type Words = {
@@ -172,7 +172,7 @@ type OrganizationRowsProps = {
   onToggle: () => void;
 };
 
-/** An organization's row, and its open invoices or bills under it while it's open (J12, J13). */
+/** An organization's row, and its open invoices or bills under it while it's open (J27, J28). */
 function OrganizationRows({ side, organization, scale, open, onToggle }: OrganizationRowsProps) {
   const Chevron = open ? ChevronDown : ChevronRight;
   return (
@@ -299,7 +299,7 @@ function Balances({ side, balances, today }: { side: Side; balances: AgedBalance
   );
 }
 
-/** Accounting's Aged balances page: who owes what, and for how long, on today or an earlier day (J1 to J15). */
+/** Accounting's Aged balances page: who owes what, and for how long, on today or an earlier day (J16 to J30). */
 export function AgedBalances() {
   const { params, latest, update } = useAddress();
   const today = useToday();
@@ -309,7 +309,7 @@ export function AgedBalances() {
   const balances = useAgedBalances(side, date);
 
   // Today's balances have no date in the address, so they follow the day, and a date that
-  // can't be shown is dropped from it (J3).
+  // can't be shown is dropped from it (J18).
   useEffect(() => {
     if (asked !== null && date === null) update((address) => address.delete("date"));
   });
@@ -332,7 +332,7 @@ export function AgedBalances() {
 
   return (
     <>
-      <PageHeader title="Aged balances" />
+      <ReportHeader name="Aged balances" />
       <div className="flex items-center justify-between gap-4 px-5 pb-2.5">
         <ViewSwitch side={side} onChoose={chooseSide} />
         <DateBox today={today} shown={date ?? today} latest={latest} onChange={chooseDay} />

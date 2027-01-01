@@ -3,7 +3,7 @@ import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { isoDay, resetToSampleData } from "./helpers";
 
-// Accounting's Aged balances page (J1 to J15), on the sample data, which nothing here changes.
+// Accounting's Aged balances page (J16 to J30), on the sample data, which nothing here changes.
 test.beforeAll(resetToSampleData);
 
 const ADDRESS = "/accounting/aged-balances";
@@ -13,7 +13,7 @@ const VIEWS = [
   { view: "We owe suppliers", column: "Supplier", figure: /^What we owe\$/ },
 ];
 
-const title = (page: Page) => page.getByRole("heading", { level: 1, name: "Aged balances" });
+const title = (page: Page) => page.getByRole("heading", { level: 1, name: "Accounting" });
 const organizationRows = (page: Page) => page.locator("tbody > tr").filter({ has: page.locator("th") });
 const totalsRow = (page: Page) => page.locator("tfoot tr");
 

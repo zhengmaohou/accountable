@@ -1,4 +1,4 @@
-"""The invoices open on a day, for Aged balances (J4): issued by then, and not void, with money
+"""The invoices open on a day, for Aged balances (J19): issued by then, and not void, with money
 still owed once the payments dated up to that day are taken off. One query, however many there are (Q1)."""
 
 from datetime import date

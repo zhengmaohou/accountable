@@ -146,12 +146,12 @@ describe("the cash flow", () => {
   });
 });
 
-describe("accounting", () => {
+describe("the Accounting section", () => {
   it("imports no other area", () => {
     const importing = appCode()
       .filter((file) => areaOf(file) === "accounting")
       .flatMap((file) => imported(file).map((target) => ({ file, target })));
-    expect(importing.some(({ target }) => target.startsWith("accounting/"))).toBe(true); // Looking in the right place.
+    expect(importing.map(({ target }) => target)).toContain("components/PageHeader.tsx"); // Looking in the right place.
     expect(importing.filter(({ target }) => ![undefined, "accounting"].includes(areaOf(target)))).toEqual([]);
   });
 });

@@ -1,9 +1,10 @@
-import { FileText, Package, Receipt, ReceiptText } from "lucide-react";
+import { BookOpen, FileText, Package, Receipt, ReceiptText } from "lucide-react";
 import { useEffect } from "react";
-import { createBrowserRouter } from "react-router";
+import { createBrowserRouter, Navigate } from "react-router";
 import { RouterProvider } from "react-router/dom";
 
 import { AgedBalances } from "./accounting/AgedBalances";
+import { Accounting, REPORTS } from "./accounting/pages/Accounting";
 import { BillsPanel } from "./bills/BillsPanel";
 import { BillsMoney } from "./bills/charts/MoneySection";
 import { CashFlowRow } from "./cashflow/CashFlowRow";
@@ -43,7 +44,7 @@ import { dealQuotesPanel, organizationQuotesPanel } from "./quotes/panels";
 const ICON_SIZE = 17;
 
 // The top bar's sections, area by area. The design reference has icons for the CRM's.
-// Products, Quotes, Invoices and Bills take lucide's, drawn as Icon draws its own.
+// Products, Quotes, Invoices, Bills and Accounting take lucide's, drawn as Icon draws its own.
 const SECTIONS: Section[] = [
   { to: "/", label: "Dashboard", icon: <Icon name="dashboard" size={ICON_SIZE} /> },
   { to: "/organizations", label: "Organizations", icon: <Icon name="organizations" size={ICON_SIZE} /> },
@@ -69,6 +70,11 @@ const SECTIONS: Section[] = [
     to: "/bills",
     label: "Bills",
     icon: <Receipt size={ICON_SIZE} strokeWidth={1.75} className="flex-none" aria-hidden="true" />,
+  },
+  {
+    to: "/accounting",
+    label: "Accounting",
+    icon: <BookOpen size={ICON_SIZE} strokeWidth={1.75} className="flex-none" aria-hidden="true" />,
   },
 ];
 
@@ -124,6 +130,8 @@ const router = createBrowserRouter([
       { path: "/invoices/:id", element: <Invoice /> },
       { path: "/bills", element: <Bills /> },
       { path: "/bills/:id", element: <Bill /> },
+      { path: "/accounting", element: <Navigate to={REPORTS[0].path} replace /> },
+      ...REPORTS.map((report) => ({ path: report.path, element: <Accounting report={report} /> })),
       { path: "/accounting/aged-balances", element: <AgedBalances /> },
       { path: "/settings", element: <SettingsPage preview={SampleInvoice} /> },
       { path: "*", element: <MissingRecord word="page" to="/" section="Dashboard" /> },

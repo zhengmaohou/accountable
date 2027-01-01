@@ -71,7 +71,7 @@ class Area:
     cash: Cash | None = None
     """The money it moves or expects, for the cash flow (Y1 to Y22)."""
     aged: Aged | None = None
-    """The items open on a day, for Aged balances (J1 to J15)."""
+    """The items open on a day, for Aged balances (J16 to J30)."""
     numbered: Sequence[Numbered] = ()
     """Where its documents keep the numbers they take, so a new prefix can't match one (B6)."""
 
@@ -121,7 +121,8 @@ AREAS = [
     ),
     # The cash flow keeps no records, and reads every area's money from the app.
     Area(routers=[cashflow.router], messages=cashflow_schemas.FIELD_MESSAGES),
-    # Accounting keeps no records either, and reads the open invoices and bills from the app.
+    # Accounting keeps no records either. It reads the books, which every area that moves money
+    # posts to, and the open invoices and bills from the app.
     Area(routers=[accounting.router], messages=accounting_schemas.FIELD_MESSAGES),
 ]
 

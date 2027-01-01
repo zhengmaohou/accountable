@@ -9,13 +9,15 @@ five, and the two latest trips, are dated from the seeding day, which keeps at l
 due in the next 30 days and 5 overdue whatever the day.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Any
 
 from sqlalchemy import Connection, insert, select
 
-from accountable import who
+from accountable import books, who
+from accountable.bills import books as bills_books
 from accountable.bills.tables import bill_number_key, bills
 from accountable.crm.tables import organizations
 from accountable.sample import moment, put_down_to
@@ -258,6 +260,7 @@ def fill(conn: Connection, today: date) -> None:
     add_missing_teammates(conn)
     supplier_ids = {**_add_suppliers(conn, today), **_customers(conn)}
     counted = dict.fromkeys(NUMBERING, 0)
+    suppliers = {supplier_id: name for name, supplier_id in supplier_ids.items()}
     rows = []
     for number, bill in enumerate(sample_bills(today)):
         pattern, start = NUMBERING[bill.supplier]
@@ -279,4 +282,16 @@ def fill(conn: Connection, today: date) -> None:
                 **_put_down_to(number, bill.bill_date, paid, today),
             }
         )
-    conn.execute(insert(bills), rows)
+    bill_ids = conn.scalars(insert(bills).returning(bills.c.id, sort_by_parameter_order=True), rows).all()
+    books.post(conn, _entries(rows, bill_ids, suppliers))
+
+
+def _entries(rows: list[dict[str, Any]], bill_ids: Sequence[int], suppliers: dict[int, str]) -> list[books.Entry]:
+    """Each bill's entry, put down to who added it, and each paid one's payment, to who marked it paid."""
+    entries = []
+    for row, bill_id in zip(rows, bill_ids, strict=True):
+        bill = {**row, "id": bill_id, "supplier_name": suppliers[row["organization_id"]]}
+        entries.append(bills_books.added(bill, row["created_by"], row["created_at"]))
+        if payment := bills_books.paid(bill, row["updated_by"], row["updated_at"]):
+            entries.append(payment)
+    return entries

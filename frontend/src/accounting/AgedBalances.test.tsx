@@ -191,7 +191,7 @@ describe("the Aged balances page", () => {
     const theirs = screen.getByRole("list", { name: "Open with Harbor & Pine" });
     expect(within(theirs).getAllByRole("listitem").map(text)).toEqual([
       "INV-0009Issued Aug 1, 2026Due Aug 31, 202645 days31 to 60 days$1,100.00",
-      // Not yet due, so it gives no days past due (J13).
+      // Not yet due, so it gives no days past due (J28).
       "INV-0015Issued Aug 1, 2026Due Aug 31, 2026Not yet due$4,200.00",
     ]);
     expect(within(theirs).getByRole("link", { name: "INV-0009" }).getAttribute("href")).toBe("/invoices/9");
@@ -310,7 +310,7 @@ describe("the date", () => {
   it.each([
     ["the backend fails", broken, true],
     ["there's no connection", offline, false],
-  ])("keeps the balances and open rows when a new day's read fails because %s (J15, N6)", async (_, fail, warns) => {
+  ])("keeps the balances and open rows when a new day's read fails because %s (J30, N6)", async (_, fail, warns) => {
     let failing = false;
     const calls = open({ [URL]: () => (failing ? fail() : { body: CUSTOMERS }) });
     await table();

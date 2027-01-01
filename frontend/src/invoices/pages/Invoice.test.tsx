@@ -9,10 +9,13 @@ import type { CompanySettings } from "../../company/settings";
 import { todayIso } from "../../lib/dates";
 import { queryDefaults } from "../../lib/queryDefaults";
 import { holdSaves, mockApi, user, type Call } from "../../test-utils";
+import { TOO_MANY_LINES, draftSchema, toDraftValues } from "../DraftForm";
 import type { DraftRequest, InvoiceDetail, InvoiceLine } from "../queries";
 import { Invoice } from "./Invoice";
 
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const ALEX = { id: "teammate-alex-rivera", name: "Alex Rivera" };
 const DANA = { id: "teammate-dana-whitfield", name: "Dana Whitfield" };
@@ -206,7 +209,7 @@ describe("a draft's page", () => {
       await draftPage({ ...DRAFT, lines, tax_rate: item.rate });
       for (const [index, [quantity, cents]] of item.lines.entries()) {
         const card = lineCards()[index];
-        // Set whole rather than typed a key at a time, which redraws the preview at every key.
+        // One change a box, as typing each figure a key at a time takes most of a second.
         fireEvent.change(card.getByLabelText("Quantity"), { target: { value: String(quantity) } });
         fireEvent.change(card.getByLabelText("Unit price"), { target: { value: (cents / 100).toFixed(2) } });
       }
@@ -302,14 +305,15 @@ describe("a draft's page", () => {
     expect(sent(calls, "PATCH")).toEqual([]);
   });
 
-  it("refuses more than 100 lines", async () => {
-    const many = Array.from({ length: 101 }, (_, index) => line(index + 1));
-    const { calls } = open({ ...DRAFT, lines: many });
-    // Found by their words: finding by role among 101 lines' boxes and buttons takes far longer.
-    await screen.findByText("Draft invoice", { selector: "h1" });
-    fireEvent.click(screen.getByText("Save draft", { selector: "button" }));
-    expect(await screen.findByText("An invoice can have up to 100 lines")).toBeTruthy();
-    expect(sent(calls, "PATCH")).toEqual([]);
+  // Checked on the form's rules, as drawing 101 lines takes most of a second. The test above shows
+  // that the page puts a refusal of the lines as a whole beside them and sends nothing.
+  it("refuses more than 100 lines", () => {
+    const check = (count: number) =>
+      draftSchema.safeParse(
+        toDraftValues({ ...DRAFT, lines: Array.from({ length: count }, (_, index) => line(index + 1)) }),
+      );
+    expect(check(100).success).toBe(true);
+    expect(check(101).error?.issues.map(({ path, message }) => [path, message])).toEqual([[["lines"], TOO_MANY_LINES]]);
   });
 
   it("saves the Bill to and every line, once however quickly Save draft is pressed, and says so", async () => {

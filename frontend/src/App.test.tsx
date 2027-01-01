@@ -246,6 +246,19 @@ async function signInScreen() {
 }
 
 describe("the app, signed out", () => {
+  it.each([
+    "/accounting/profit-and-loss",
+    "/accounting/balance-sheet",
+    "/accounting/journal",
+    "/accounting/aged-balances",
+  ])("opens %s once signed in", async (path) => {
+    visit(path);
+    render(<App />);
+    await user().click(await signInScreen());
+    expect((await heading()).textContent).toBe("Accounting");
+    expect(window.location.pathname).toBe(path);
+  });
+
   it.each(["/", "/deals/7", "/no/such/page"])(
     "shows the sign-in screen at %s, with no top bar, and keeps the address",
     async (path) => {
@@ -281,7 +294,7 @@ describe("the app, signed out", () => {
 
     expect((await heading()).textContent).toBe("Deals");
     expect(window.location.pathname).toBe("/deals");
-    expect(topBar().getAllByRole("link")).toHaveLength(9);
+    expect(topBar().getAllByRole("link")).toHaveLength(10);
   });
 });
 
@@ -292,13 +305,13 @@ describe("the app, signed in", () => {
     visit("/");
     render(<App />);
     expect((await heading()).textContent).toBe("Dashboard");
-    expect(topBar().getAllByRole("link")).toHaveLength(9);
+    expect(topBar().getAllByRole("link")).toHaveLength(10);
     const bar = within(screen.getByRole("banner"));
     expect(bar.getByLabelText(SEARCH_BOX)).toBeTruthy();
     expect(await bar.findByRole("button", { name: "Menu for Alex Rivera" })).toBeTruthy();
   });
 
-  it("links the top bar to the nine sections, in order, Quotes, Invoices and Bills last", async () => {
+  it("links the top bar to the ten sections, in order, Accounting last", async () => {
     visit("/");
     render(<App />);
     await heading();
@@ -313,6 +326,7 @@ describe("the app, signed in", () => {
       ["Quotes", "/quotes"],
       ["Invoices", "/invoices"],
       ["Bills", "/bills"],
+      ["Accounting", "/accounting"],
     ]);
   });
 
@@ -340,6 +354,38 @@ describe("the app, signed in", () => {
     visit(path);
     expect((await heading()).textContent).toBe(title);
     expect(window.location.pathname).toBe(path);
+  });
+
+  it.each([
+    ["/accounting/profit-and-loss", "Profit and loss"],
+    ["/accounting/balance-sheet", "Balance sheet"],
+    ["/accounting/journal", "Journal"],
+  ])("gives %s its own address, under Accounting, which stays marked as current", async (path, report) => {
+    render(<App />);
+    visit(path);
+    expect((await heading()).textContent).toBe("Accounting");
+    expect(screen.getByRole("heading", { level: 2, name: report })).toBeTruthy();
+    expect(topBar().getByRole("link", { current: "page" }).textContent).toBe("Accounting");
+    expect(window.location.pathname).toBe(path);
+  });
+
+  it("gives Aged balances its own address, under Accounting, which stays marked as current", async () => {
+    render(<App />);
+    visit("/accounting/aged-balances");
+    expect(await screen.findByLabelText("Balances on")).toBeTruthy();
+    expect((await heading()).textContent).toBe("Accounting");
+    expect(topBar().getByRole("link", { current: "page" }).textContent).toBe("Accounting");
+    expect(window.location.pathname).toBe("/accounting/aged-balances");
+  });
+
+  it("opens Profit and loss from /accounting and from the top bar", async () => {
+    render(<App />);
+    visit("/accounting");
+    expect(await screen.findByRole("heading", { level: 2, name: "Profit and loss" })).toBeTruthy();
+    expect(window.location.pathname).toBe("/accounting/profit-and-loss");
+    visit("/accounting/journal");
+    await user().click(topBar().getByRole("link", { name: "Accounting" }));
+    expect(await screen.findByRole("heading", { level: 2, name: "Profit and loss" })).toBeTruthy();
   });
 
   it.each([
@@ -536,7 +582,7 @@ describe("the app, signed in", () => {
     render(<App />);
     visit("/no/such/page");
     expect((await heading()).textContent).toBe("This page no longer exists");
-    expect(topBar().getAllByRole("link")).toHaveLength(9);
+    expect(topBar().getAllByRole("link")).toHaveLength(10);
 
     await user().click(screen.getByRole("link", { name: "Back to Dashboard" }));
 
@@ -550,7 +596,7 @@ describe("the app, signed in", () => {
     visit("/settings");
     expect((await heading()).textContent).toBe("Company settings");
     expect(window.location.pathname).toBe("/settings");
-    expect(topBar().getAllByRole("link")).toHaveLength(9);
+    expect(topBar().getAllByRole("link")).toHaveLength(10);
     expect(topBar().queryByRole("link", { current: "page" })).toBeNull();
     expect(await screen.findByLabelText("Company name")).toBeTruthy();
   });

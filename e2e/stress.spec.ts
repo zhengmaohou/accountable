@@ -115,7 +115,7 @@ for (const [name, route] of [
   });
 }
 
-// Aged balances, each view from its own invoices or bills (J15, Q1).
+// Aged balances, each view from its own invoices or bills (J30, Q1).
 for (const side of ["customers", "suppliers"]) {
   test(`Aged balances' data for ${side} arrives in under 200ms`, async ({ page, sessionToken }) => {
     await page.goto("/");

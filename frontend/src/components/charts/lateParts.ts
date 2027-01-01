@@ -1,4 +1,4 @@
-/** The five parts money is split into by days past due, as the backend keys them (J9, V29). */
+/** The five parts money is split into by days past due, as the backend keys them (J24, V29). */
 export type LatePart = "not_due" | "1_30" | "31_60" | "61_90" | "over_90";
 
 export type LatePartStyle = {

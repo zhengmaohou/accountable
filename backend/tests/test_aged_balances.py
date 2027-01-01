@@ -1,16 +1,16 @@
-"""Aged balances (J1 to J15), with today fixed at Oct 31, 2026."""
+"""Aged balances (J16 to J30), with today fixed at Oct 31, 2026."""
 
 from datetime import date, timedelta
 from typing import Any
 
 import pytest
-from accountable import aged
+from accountable import aged, cli, db
 from conftest import TODAY, Make
 
 URL = "/api/accounting/aged-balances"
 SIDES = ["customers", "suppliers"]
 PAST = date(2026, 8, 15)
-# Days past the due date on the chosen day, and the part that puts it in (J9).
+# Days past the due date on the chosen day, and the part that puts it in (J24).
 BOUNDARIES = [
     (-1, "not_due"),
     (0, "not_due"),
@@ -307,3 +307,14 @@ def test_a_missing_or_unknown_side_is_refused(api, query):
 
     assert reply.status_code == 422
     assert reply.json()["fields"] == {"side": "Choose customers or suppliers"}
+
+
+def test_the_totals_are_the_books_receivable_and_payable_on_the_chosen_day(api):
+    with db.writing() as conn:
+        cli.fill_sample(conn)
+
+    for on in [TODAY, PAST]:
+        reply = api.get("/api/accounting/balances", params={"on": on.isoformat()})
+        books = {account["account"]: account["balance_cents"] for account in reply.json()["accounts"]}
+        for side, account in [("customers", "receivable"), ("suppliers", "payable")]:
+            assert balances(api, side, on)["total"] == books[account] != "0", (side, on)

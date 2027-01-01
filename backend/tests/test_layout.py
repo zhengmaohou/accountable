@@ -139,10 +139,11 @@ def test_the_cash_flow_imports_no_area_but_company():
 
 
 def test_accounting_imports_no_other_area():
-    """It reads the open invoices and bills from the app, in the terms of the top-level aged.py."""
+    """It reads the open invoices and bills from the app, in the terms of the top-level aged.py, and
+    the opening balance's date from company/."""
     sources_of_accounting = [path for path in sources() if area_of(path) == "accounting"]
     for path in sources_of_accounting:
-        assert {area for area, _ in imported_areas(path.read_text(encoding="utf-8"))} <= {"accounting"}, path
+        assert {area for area, _ in imported_areas(path.read_text(encoding="utf-8"))} <= {"accounting", "company"}, path
     # The check is looking in the right place.
     assert any(path.name == "router.py" for path in sources_of_accounting)
 

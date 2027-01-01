@@ -1,4 +1,4 @@
-"""The bills open on a day, for Aged balances (J5): dated by then, and unpaid now or paid after
+"""The bills open on a day, for Aged balances (J20): dated by then, and unpaid now or paid after
 that day. One query, however many there are (Q1)."""
 
 from datetime import date

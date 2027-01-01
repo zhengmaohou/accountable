@@ -177,9 +177,17 @@ def test_the_routes_were_found():
     assert ("GET", "/api/cash-flow/expected") in READS
     assert target("GET", "/api/cash-flow/expected") == "/api/cash-flow/expected?month=2026-11"
     assert ("GET", "/api/accounting/aged-balances") in READS
+    for read in ["balances", "months", "entries"]:
+        assert ("GET", f"/api/accounting/{read}") in READS
     assert QUERY_TEXT == [
         ("GET", "/api/accounting/aged-balances", "side"),
         ("GET", "/api/accounting/aged-balances", "on"),
+        ("GET", "/api/accounting/balances", "on"),
+        ("GET", "/api/accounting/entries", "account"),
+        ("GET", "/api/accounting/entries", "from"),
+        ("GET", "/api/accounting/entries", "to"),
+        ("GET", "/api/accounting/months", "from"),
+        ("GET", "/api/accounting/months", "to"),
         ("GET", "/api/cash-flow/expected", "month"),
         ("GET", "/api/search", "q"),
     ]

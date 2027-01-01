@@ -180,12 +180,12 @@ describe("paging", () => {
     expect(screen.getByText("1-50 of 120")).toBeTruthy();
   });
 
-  it("moves between pages", async () => {
+  it("moves between pages", () => {
     show(many(120));
-    await user().click(button("Next"));
+    fireEvent.click(screen.getByText("Next"));
     expect(names()[0]).toBe("Row 051");
     expect(address()).toBe("?page=2");
-    await user().click(button("Previous"));
+    fireEvent.click(screen.getByText("Previous"));
     expect(names()[0]).toBe("Row 001");
     expect(address()).toBe("");
   });

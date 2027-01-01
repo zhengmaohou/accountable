@@ -1,4 +1,4 @@
-"""What an area gives Aged balances (J1 to J15): each invoice or bill open on a day, with its
+"""What an area gives Aged balances (J16 to J30): each invoice or bill open on a day, with its
 organization, dates and what was owed, and the five parts money is split into by its days past due.
 
 Each area that is owed money, or owes it, says so as an Aged, and main.py puts every area's on
@@ -19,7 +19,7 @@ Side = Literal["customers", "suppliers"]
 
 LateGroup = Literal["not_due", "1_30", "31_60", "61_90", "over_90"]
 
-# Each part's last day past due, in order, and over 90 days after them. Not yet due includes money due that day (J9).
+# Each part's last day past due, in order, and over 90 days after them. Not yet due includes money due that day (J24).
 _LAST_DAYS: list[tuple[LateGroup, int]] = [("not_due", 0), ("1_30", 30), ("31_60", 60), ("61_90", 90)]
 PARTS: list[LateGroup] = [part for part, _ in _LAST_DAYS] + ["over_90"]
 
@@ -30,7 +30,7 @@ def days_past_due(due_date: date, on: date) -> int:
 
 
 def late_group(due_date: date, on: date) -> LateGroup:
-    """Which of the five parts money owed on a day is in, by its due date (J9, V29)."""
+    """Which of the five parts money owed on a day is in, by its due date (J24, V29)."""
     late = days_past_due(due_date, on)
     for part, last_day in _LAST_DAYS:
         if late <= last_day:
@@ -59,7 +59,7 @@ class Aged:
 
     side: Side
     open_on: Callable[[Connection, date], Sequence[OpenItem]]
-    """The items with money owed on them at the end of the given day (J4 to J7)."""
+    """The items with money owed on them at the end of the given day (J19 to J22)."""
 
 
 def app_aged(request: Request) -> Sequence[Aged]:

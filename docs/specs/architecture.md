@@ -103,15 +103,17 @@ backend/accountable/
   cash.py                         what an area's money gives the cash flow: a total for each day it came in or went
                                   out, and each item expected, with its expected date, amount and what a month's list
                                   shows of it (Y2 to Y13)
+  books.py                        the books: the chart of accounts, the journal's two tables, and posting and reversing
+                                  an entry (J1 to J7)
   aged.py                         what an area gives Aged balances: each invoice or bill open on a day, with its
-                                  organization, dates and what was owed (J4 to J7)
+                                  organization, dates and what was owed (J19 to J22)
   cli.py                          seed and empty commands, for the local copy only, across every area: each area's
                                   sample data in order, its records counted, and every table but the people's and
                                   the settings' wiped, in the order their foreign keys allow
   migrations/                     Alembic, with batch mode on. 0006 adds number_counters, 0007 bills, 0008 quotes
                                   and quote_lines, 0009 the invoices tables, company_logo, and the design and accent
-                                  color settings, 0010 each invoice's issue_order, and 0011 the opening balance's two
-                                  columns, blank
+                                  color settings, 0010 each invoice's issue_order, 0011 the opening balance's two
+                                  columns, blank, and 0012 the books, with entries for the records already there
   crm/
     tables.py                     SQLAlchemy Core tables, and RECORDS, the ones seed and empty count
     schemas.py                    the CRM's Pydantic request and reply models, and the messages for its fields
@@ -131,6 +133,7 @@ backend/accountable/
     tables.py                     the company_settings, company_logo and number_counters tables
     schemas.py                    the settings' request and reply models, their checks, and the messages for their fields
     router.py                     GET and PATCH /settings, and their queries
+    books.py                      what the opening balance posts to the books
     documents.py                  the settings as saved, for any area, and for quotes and invoices the company's
                                   details as a document shows them, the logo, and the next number with its count (B15)
     tax.py                        for quotes and invoices: a line's amount, the subtotal, the tax and the total, and
@@ -162,8 +165,9 @@ backend/accountable/
     tables.py                     the invoices, invoice_lines and payments tables, RECORDS, and HOLDS for main.py
     schemas.py                    request and reply models, and the messages for their fields
     figures.py                    what an invoice shows as, its days late and what's owed (V3), with today passed in
+    books.py                      what issuing, voiding and payments post to the books
     routers/                      invoices (with drafts, issuing and voiding), payments, pdf and money
-    aged.py                       the invoices open on a day, for Aged balances (J4)
+    aged.py                       the invoices open on a day, for Aged balances (J19)
     cash.py                       the payments, and the open invoices with their customers' average days paid late,
                                   for the cash flow (Y2, Y5, Y6)
     sample_data.py                the sample invoices and payments, dated from a given day
@@ -172,16 +176,19 @@ backend/accountable/
     schemas.py                    its request and reply models, the six categories, its checks, and the messages for
                                   its fields
     router.py                     the bills routes, the figures for bills' side of the Money section, and their queries
-    aged.py                       the bills open on a day, for Aged balances (J5)
+    books.py                      what a bill and its payment post to the books, and which changes repost them
+    aged.py                       the bills open on a day, for Aged balances (J20)
     cash.py                       the paid and unpaid bills, for the cash flow (Y2, Y7)
     sample_data.py                the sample suppliers and their bills, dated from a given day
-  accounting/                     Accounting (J1 to J15), a later area that keeps no tables and imports no other area
-    router.py                     GET /accounting/aged-balances: the open items in five parts, by organization
-    schemas.py                    its reply models
   cashflow/                       the cash flow (Y1 to Y22), a later area that keeps no tables and imports only company/
     router.py                     GET /cash-flow and GET /cash-flow/expected: every area's cash folded into the 15
                                   months, the balances and a month's list
     schemas.py                    its reply models
+  accounting/                     Accounting (J1 to J30), a later area that keeps no tables and imports only company/
+    router.py                     GET /accounting/aged-balances: the open items in five parts, by organization. And
+                                  GET /accounting/balances, /accounting/months and /accounting/entries, from the books.
+                                  Their queries too
+    schemas.py                    its reply models, and the messages for its fields
 backend/tests/
   characterization/               what each quote's and invoice's PDF says, page by page, as the characterization
                                   tests in test_quote_invoice_pdfs.py read it back
@@ -259,10 +266,6 @@ frontend/src/
                                   SpendingChart, and StackSegment, which draws a segment of a stacked column for
                                   both and keeps a small one tall enough to see
     pages/                        Bills and Bill
-  accounting/                     Accounting, a later area that imports no other area
-    AgedBalances.tsx              the page, its switch, date and table
-    AgedBar.tsx                   one organization's stacked bar and its tooltip
-    queries.ts                    its types and reads
   cashflow/                       the cash flow, a later area that imports no other area
     queries.ts                    its types, and reading the months and a month's list, keyed by the day
     CashFlowRow.tsx               the full-width row at the top of the Money section: the figures, the legend, the
@@ -270,6 +273,11 @@ frontend/src/
     CashFlowChart.tsx             the bars, the balance line and the likely deals' band, with Recharts
     MonthDialog.tsx               what's expected in a month, with links to each invoice, bill and deal
     test-cash-flow.ts             the cash flow's tests' replies, for a today of Nov 5, 2026, and the chart's size
+  accounting/                     the Accounting section, a later area that imports no other area
+    AgedBalances.tsx              the page, its switch, date and table
+    AgedBar.tsx                   one organization's stacked bar and its tooltip
+    queries.ts                    its types and reads
+    pages/                        Accounting: the header and links the four pages share, and the coming-soon panels
 frontend/dist/                    the built frontend, from npm start and Render, git-ignored
 e2e/
 data/                             the local copy's database and what it needs to sign its own tokens, created on first
@@ -298,14 +306,14 @@ frontend/src/books/
 
 Accountable will grow from a sales CRM into a Business OS, including ERP, so the layout leaves room for the next business area and adds nothing else. `backend/tests/test_layout.py` and `frontend/src/layout.test.ts` enforce the rules a test can check.
 
-- **Each business area has a folder of its own, on both sides.** `crm/` holds everything specific to the sales CRM, and `products/` the price list. A later area gets a folder beside them with its own tables, routes and pages: quotes, invoices and bills have theirs, in `quotes/`, `invoices/` and `bills/` on both sides, the cash flow has `cashflow/` and Accounting has `accounting/`, which keep no tables of their own. What areas share comes from the top level.
-- **Imports between areas go one way.** `crm/`, `products/` and `company/` are the first areas, and import no other area but `company/`, so `crm/` never imports `products/`, and neither ever imports a later area. A later area builds on them, and may import only these of theirs: on the backend, `crm/tables.py` and `products/tables.py`, for foreign keys and reads, and `crm/rules.py`, so a deal changes stage the one way however it's asked for, such as when a quote is accepted; on the frontend, `crm/queries.ts` and `products/queries.ts`, for their types and reads, and `crm/deals.ts`, such as which stages are open. Any area may import `company/`. Later areas never import each other. The cash flow reads every area's money without importing any of them: each area that moves money gives `main.py` its cash, in the terms of the top-level `cash.py`, as it gives its holds, and `main.py` puts them on the app, where the cash flow's routes read them. So `cashflow/` imports only `company/` and the top level on the backend, and nothing from another area on the frontend, where its links to invoices, bills and deals are addresses, such as `/invoices/7`. Aged balances works the same way: the invoices and bills areas give `main.py` what was open on a day, in the terms of the top-level `aged.py`, and `accounting/` imports only the top level, and links by address.
+- **Each business area has a folder of its own, on both sides.** `crm/` holds everything specific to the sales CRM, and `products/` the price list. A later area gets a folder beside them with its own tables, routes and pages: quotes, invoices and bills have theirs, in `quotes/`, `invoices/` and `bills/` on both sides, the cash flow has `cashflow/`, which keeps no tables of its own, and the Accounting section has `accounting/`, which keeps no tables of its own either. What areas share comes from the top level.
+- **Imports between areas go one way.** `crm/`, `products/` and `company/` are the first areas, and import no other area but `company/`, so `crm/` never imports `products/`, and neither ever imports a later area. A later area builds on them, and may import only these of theirs: on the backend, `crm/tables.py` and `products/tables.py`, for foreign keys and reads, and `crm/rules.py`, so a deal changes stage the one way however it's asked for, such as when a quote is accepted; on the frontend, `crm/queries.ts` and `products/queries.ts`, for their types and reads, and `crm/deals.ts`, such as which stages are open. Any area may import `company/`. Later areas never import each other. The cash flow reads every area's money without importing any of them: each area that moves money gives `main.py` its cash, in the terms of the top-level `cash.py`, as it gives its holds, and `main.py` puts them on the app, where the cash flow's routes read them. So `cashflow/` imports only `company/` and the top level on the backend, and nothing from another area on the frontend, where its links to invoices, bills and deals are addresses, such as `/invoices/7`. Aged balances works the same way: the invoices and bills areas give `main.py` what was open on a day, in the terms of the top-level `aged.py`, `accounting/` needs nothing else from them. The books are the top level's, in `books.py`, so any area can post to them: invoices, bills and `company/` each say what their records post in a `books.py` of their own, and `accounting/` reads the entries back, naming none of the areas they came from but `company/`, for the opening balance's date.
 - **A later area shows its records on the CRM's pages through `App.tsx`,** never by changing the CRM's queries or replies. A deal's quotes come from the quotes area's own route, such as `/api/quotes?deal_id=7`, in a panel the quotes area gives `App.tsx`, which hands it to the deal's page (R7). The dashboard takes sections the same way (H10). So an organization's bills come from `/api/bills?organization_id=7`, in the Bills panel, a deal's invoices from `/api/invoices?deal_id=7`, in the Invoices panel, and the Money section's cash flow row and its two sides from `/api/cash-flow`, `/api/invoices/money` and `/api/bills/dashboard`, never from `/api/dashboard`. Every area's routes start with words of their own after `/api`, which `backend/tests/test_layout.py` checks, so `main.py` can give a field error the right area's messages.
 - **A later area's record can hold a deal or an organization** (D4). The area says which of its columns hold one, as a `Hold`, and `main.py` hands every area's holds to the CRM's delete routes through the app, so the CRM never names the area. Quotes give one, on `quotes.deal_id`, with the word `quote`, invoices two, on `invoices.deal_id` and `invoices.organization_id`, with the word `invoice`, and bills one, on `bills.organization_id`, with the word `bill`.
 - **`company/` holds the company settings, on both sides.** It's an area beside `crm/` and `products/`, called `company/` because the backend's `settings.py` already decides which copy runs. It imports only the top level, and never another area. It isn't at the top level because not every area needs it: the CRM and products don't. It's the one area every other can import: later areas that need the company's details, such as quotes and invoices, can import it. `company/documents.py` gives them the settings as saved and each document's next number, and takes from `main.py` where each kind keeps the numbers it has taken, so a changed prefix is checked against them (B6). `company/tax.py` and `company/tax.ts` give them the sums on their lines, `company/lines.py` the saving of those lines, and `company/layout.py`, `company/pdf.py`, `company/layout.ts` and `company/DocumentDrawing.tsx` their pages, on the PDF and in the preview. The sample company is in `company/sample_data.py`, and the function that fills a new database fills it too.
 - **The top level holds only what every area needs.** Signing in and people are needed by every area, so `auth.py` and `users.py` sit there, and `users.py` holds the made-up teammates that any area's sample records are put down to. `sample.py` gives every area's sample data the same times of day and the same rule for which teammate added and last changed each record. It also gives quotes' and invoices' sample data their lines, from the price list each reads, because the two never read each other: a won deal's lines follow from its value alone, so its accepted quote and its invoice have the same ones. `who.py` gives every area's record tables the same four columns, `created_at`, `updated_at`, `created_by` and `updated_by`, and what saves and replies do with them. `api.py` has the base request model and its checks, the field types such as names, emails, websites, ids, dollars and cents, the sums of cents that bills, invoices and the cash flow send as digits, and the errors shown beside a field. Each area keeps the messages for its own fields, and `main.py` hands the error handler the messages of the area whose route a request reached, from the words the route starts with. Two areas can each have a field of one name with different rules: the CRM's activities need a description, and a product's is optional. The top bar's search spans every area, so `search.py` sits at the top level too: it runs the one query and puts the results in order, and each area's own `search.py` says what to look for in its tables. `holds.py` lets any area's records hold a deal or an organization (D4), `cash.py` lets any area give the cash flow its money, `aged.py` gives Aged balances what was open on a day, and `months.py` gives every area's charts by month the same 12 months, and the cash flow the 3 after them. An area can import any of these, but they never import an area, so `main.py` passes `db.py` the function that fills a new database, passes `search.py` each area's kinds and puts each area's holds and cash on the app. `main.py` keeps one list of areas, each with its routers, its fields' messages, its search kinds, its holds, its cash, its aged items and where its documents keep their numbers, so a later area joins with one entry. Only `main.py`, `cli.py` and the migrations name an area's folder.
 - **One database setup.** All tables share one `metadata` and one migration history, and anything specific to SQLite or Postgres stays in `db.py` and the migrations. There's no raw SQL, check constraints included, apart from turning on row-level security in the migrations, which SQLAlchemy can't say.
-- **A router file holds its routes and their queries.** The dashboard's figures and funnel live in its router. `products/`, `company/`, `quotes/`, `bills/`, `accounting/` and `cashflow/` each have one router, so it's `router.py` in their folder, with no folder around it. `invoices/` has four, so they're in `invoices/routers/`, as the CRM's are in `crm/routers/`. In `crm/`, a module outside `routers/` exists only because several files use it, as `quotes/document.py` does, which the router and the PDF both use, and each area's `search.py` exists because the top-level `search.py` needs it, as each area's `cash.py` does because the cash flow needs it.
+- **A router file holds its routes and their queries.** The dashboard's figures and funnel live in its router. `products/`, `company/`, `quotes/`, `bills/`, `cashflow/` and `accounting/` each have one router, so it's `router.py` in their folder, with no folder around it. `invoices/` has four, so they're in `invoices/routers/`, as the CRM's are in `crm/routers/`. In `crm/`, a module outside `routers/` exists only because several files use it, as `quotes/document.py` does, which the router and the PDF both use, and each area's `search.py` exists because the top-level `search.py` needs it, as each area's `cash.py` does because the cash flow needs it.
 - **How quotes and invoices look is in `company/`.** The choice of design, the accent color and the logo are company settings, which `company/` keeps and checks, and both areas draw the designs, so the drawing is in `company/` too, with each kind's words in `shared/document-designs.json`. Each area builds its document's plain values, the quote's in `quotes/document.py` and `quotes/QuotePreview.tsx`, and the invoice's in `invoices/routers/pdf.py` and `invoices/pages/Invoice.tsx`, and hands them to the shared layout. Each also keeps its own rules for what a new line starts from, its checks and its messages, and hands the lines to `company/lines.py` to save. The Company settings page shows the sample invoice through a component `App.tsx` hands it, so `company/` never imports `invoices/`.
 - **`components/` and `lib/` hold only what any area could use.** Anything that knows about deals or contacts goes in `crm/`, and anything that knows about products in `products/`. The search box is in `components/` and knows nothing about records: each area's `searchGroups.tsx` says what its results look like, and `App.tsx` hands them to the box and the box to the shell. `App.tsx` also gives the shell its sections, and the CRM's pages the panels and sections later areas add. What any area's chart needs, such as its tooltip and the axes' text, is in `components/charts/`, and the CRM's charts and their geometry stay in `crm/charts/`. A record page's layout, who added and last changed a record, the hooks that save and delete records, the checks on a form's fields and a save's errors shown beside them are in `components/` and `lib/`, so `products/` and any later area's pages and forms use the same ones. Among the top-level files, `components/` and `lib/`, only `App.tsx` names an area's folder, `company/` included, which it names for the Company settings route. The menu opens the page by its address, so `components/` doesn't name `company/`.
 - **Only `lib/api.ts` talks to the backend,** so every reply gets the same error handling, **and only `lib/session.ts` talks to Supabase.** **Messages go through `lib/notify.ts`,** so each stays with its session (U5). ESLint refuses `toast` from Sonner anywhere else but the tests.
