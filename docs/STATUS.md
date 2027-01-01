@@ -1040,7 +1040,8 @@ Built on the `books` branch, following `docs/changes/books/plan.md`. Accountable
 - **Deploying:** merge it while nobody is using the shared app. While Render starts the new version, the old one is still serving, and anything saved in it after the migration has run would have no entry.
 - **Clearing the sample data:** the SQL below now empties `journal_lines` and `journal_entries` too.
 - **Not run in the build:** the end-to-end and speed tests. `e2e/accounting.spec.ts` is new, and `start.spec.ts`, `menu.spec.ts`, `settings.spec.ts` and `quality.spec.ts` changed for the tenth section, so `npm run check` is still to do. The Tab counts in `quality.spec.ts` are each one more than before, worked out and not yet seen to pass.
-- **Not done in the build:** the UI check, the review and `docs/IMPROVE.md`.
+- **UI check:** done after the build, with nothing broken or off-brand found. Its report is `docs/changes/books/ui-check.md`.
+- **Still to do:** the review and `docs/IMPROVE.md`.
 - **Speed at the limits:** in the backend's tests, balances take about 13ms, 12 months' totals 51ms and one month's entries 14ms. Reading every entry at once, which nothing does yet, takes about 170ms.
 - **Beyond the plan:** month keys are now padded to four digits in `months.py`, because asking for months near year 1 crashed the new route. `PageHeader` takes an optional `tab` for the page's title. To keep unit tests under a second, a few older ones in `DataTable.test.tsx`, `QuoteForm.test.tsx` and `Invoice.test.tsx` do the same checks more cheaply, and the limits database is now filled in stages.
 - **Slow unit tests:** in the last `npm run check:quick`, on a slow 4-core machine, two tests in `test_cli.py` that run `seed` took 1.3s and 1.1s, and which ones cross a second varies from run to run. One of them already took 1.1s before this change. Alone, `seed` takes about 0.3s. It now writes the books too, so there's less room. Bringing these under a second is still to do.
