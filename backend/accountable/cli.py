@@ -21,13 +21,13 @@ import sys
 
 from sqlalchemy import Connection, delete, func, select
 
-from accountable import db, users
+from accountable import books, db, users
 from accountable.bills import sample_data as bills_sample_data
 from accountable.bills import tables as bills_tables
-from accountable.books import post as books_post
-from accountable.books import tables as books_tables
+from accountable.company import books as company_books
 from accountable.company import sample_data as company_sample_data
 from accountable.company import tables as company_tables
+from accountable.company.documents import current_settings
 from accountable.crm import sample_data as crm_sample_data
 from accountable.crm import tables as crm_tables
 from accountable.invoices import sample_data as invoices_sample_data
@@ -44,7 +44,6 @@ RECORDS = (
     *quotes_tables.RECORDS,
     *invoices_tables.RECORDS,
     *bills_tables.RECORDS,
-    *books_tables.RECORDS,
 )
 
 # What they leave: the people, so there's still someone to sign in as, and the company
@@ -86,24 +85,20 @@ def _reaches_the_shared_app() -> bool:
 def _wipe(conn: Connection) -> None:
     """Every row of every table but the kept ones, each table before those it points at.
 
-    That includes the counters that number quotes and invoices, so each count starts again at 1 (B15).
+    That includes the counters that number quotes and invoices, so each count starts again at 1 (B15),
+    and the books, which are cleared with the records they came from.
     """
     for table in reversed(db.metadata.sorted_tables):
         if table not in KEPT:
             conn.execute(delete(table))
 
 
-def _post_opening_balance_again(conn: Connection) -> None:
-    """The wipe took the books' entries and left the settings, so the opening balance is posted again from them (J10)."""
-    saved = conn.execute(select(company_tables.company_settings).where(company_tables.company_settings.c.id == 1)).one()
-    if saved.opening_balance_cents is not None:
-        books_post.opening_balance(
-            conn,
-            on=saved.opening_balance_on,
-            cents=saved.opening_balance_cents,
-            user=saved.updated_by,
-            now=db.utc_now(),
-        )
+def _post_kept_opening_balance(conn: Connection) -> None:
+    """The opening balance stays with the settings, so it goes back into the emptied books."""
+    settings = current_settings(conn)
+    entry = company_books.opening(settings._mapping, settings.updated_by, db.utc_now())
+    if entry is not None:
+        books.post(conn, [entry])
 
 
 def _confirmed() -> bool:
@@ -139,7 +134,7 @@ def main(arguments: list[str] | None = None) -> int:
         counts = _counts(conn)
 
     outcome = "replaced with the sample data" if seeding else "removed for good"
-    lost = ", ".join(_plural(count, name.replace("_", " ")) for name, count in counts.items())
+    lost = ", ".join(_plural(count, name) for name, count in counts.items())
     print(f"This will delete {lost}. They'll be {outcome}, and this can't be undone.")
     if seeding:
         print("The company settings will be replaced with the sample company's.")
@@ -153,7 +148,7 @@ def main(arguments: list[str] | None = None) -> int:
         if seeding:
             fill_sample(conn)
         else:
-            _post_opening_balance_again(conn)
+            _post_kept_opening_balance(conn)
 
     print("Sample data restored." if seeding else "Database emptied.")
     return 0

@@ -46,8 +46,8 @@ function readStops(reply: BalanceSheetReply) {
 export function useBalanceSheet() {
   const today = useToday();
   return useQuery({
-    queryKey: ["books", "balance-sheet", today],
-    queryFn: () => api<BalanceSheetReply>("/books/balance-sheet"),
+    queryKey: ["accounting", "balance-sheet", today],
+    queryFn: () => api<BalanceSheetReply>("/accounting/balance-sheet"),
     select: readStops,
     placeholderData: keepPreviousData,
   });
@@ -56,12 +56,15 @@ export function useBalanceSheet() {
 export type Entry = {
   id: number;
   entry_date: string;
+  /** What it records, such as "bill_payment", and what happened to it, such as "paid". */
+  kind: string;
   event: string;
-  link: string;
-  /** The record's name, such as "INV-0042". */
-  name: string;
+  /** Words naming the record, such as "Payment on INV-0042, Harbor & Pine". */
+  label: string;
+  record: { type: "invoice" | "bill" | "settings"; id: number | null };
   created_by: { id: string; name: string } | null;
-  lines: { account: string; debit_cents: number; credit_cents: number }[];
+  /** A line counts toward `counted_in`, which for some of Cash's is Owner's equity (J10). */
+  lines: { account: string; counted_in: string; debit_cents: number; credit_cents: number }[];
 };
 
 export type EntriesReply = { total: number; entries: Entry[] };
@@ -75,8 +78,8 @@ export function useEntries(accounts: readonly string[], until: string) {
   asked.set("to", until);
   asked.set("limit", String(ENTRIES_PAGE));
   return useInfiniteQuery({
-    queryKey: ["books", "entries", asked.toString(), today],
-    queryFn: ({ pageParam }) => api<EntriesReply>(`/books/entries?${asked.toString()}&offset=${pageParam}`),
+    queryKey: ["accounting", "entries", asked.toString(), today],
+    queryFn: ({ pageParam }) => api<EntriesReply>(`/accounting/entries?${asked.toString()}&offset=${pageParam}`),
     initialPageParam: 0,
     getNextPageParam: (last, pages) => {
       const read = pages.reduce((count, page) => count + page.entries.length, 0);

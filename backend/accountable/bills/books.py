@@ -1,80 +1,80 @@
-"""What a bill's save posts to the books, from the bill before and after it (E25, J6).
-
-The area knows what changed, so it works that out here and `books/post.py` only writes.
-"""
+"""What bills and their payments post to the books (J3, J5)."""
 
 from collections.abc import Mapping
-from datetime import datetime
+from dataclasses import replace
+from datetime import date, datetime
 from typing import Any
 
 from sqlalchemy import Connection
 
-from accountable.books import post
+from accountable import books
 
-# What the bill's entry is made of. A change to any of them reverses it and posts it again.
-_ENTRY_FIELDS = ("amount_cents", "tax_cents", "category", "bill_date")
+# A bill as the app reads it, with its supplier's name as supplier_name.
+Bill = Mapping[str, Any]
 
 
-def _total(bill: Mapping[str, Any]) -> int:
+def _entry(
+    bill: Bill, kind: str, event: str, on: date, lines: tuple[books.Line, ...], user: str | None, now: datetime
+) -> books.Entry:
+    return books.Entry(
+        kind=kind,
+        record_id=bill["id"],
+        event=event,
+        entry_date=on,
+        label=f"Bill {bill['bill_number']}, {bill['supplier_name']}",
+        lines=lines,
+        created_by=user,
+        created_at=now,
+    )
+
+
+def _total(bill: Bill) -> int:
+    # Tax is part of the expense, since Accountable doesn't claim it back.
     return bill["amount_cents"] + bill["tax_cents"]
 
 
-def added(conn: Connection, bill_id: int, bill: Mapping[str, Any], user: str, now: datetime) -> None:
-    """A new bill posts its entry, and its paid entry too if it was added paid (E25)."""
-    post.bill_added(
-        conn,
-        bill_id=bill_id,
-        on=bill["bill_date"],
-        total_cents=_total(bill),
-        category=bill["category"],
-        user=user,
-        now=now,
+def added(bill: Bill, user: str | None, now: datetime) -> books.Entry:
+    lines = (
+        books.debit(books.expense_account(bill["category"]), _total(bill)),
+        books.credit(books.PAYABLE, _total(bill)),
     )
-    _post_paid(conn, bill_id, bill, user, now, "bill_paid")
+    return _entry(bill, books.BILL, "added", bill["bill_date"], lines, user, now)
 
 
-def _post_paid(conn: Connection, bill_id: int, bill: Mapping[str, Any], user: str, now: datetime, event: str) -> None:
-    if bill["paid_on"] is not None:
-        post.bill_paid(
-            conn, bill_id=bill_id, on=bill["paid_on"], total_cents=_total(bill), user=user, now=now, event=event
-        )
+def paid(bill: Bill, user: str | None, now: datetime) -> books.Entry | None:
+    """None for an unpaid bill."""
+    if bill["paid_on"] is None:
+        return None
+    lines = (books.debit(books.PAYABLE, _total(bill)), books.credit(books.CASH, _total(bill)))
+    return _entry(bill, books.BILL_PAYMENT, "paid", bill["paid_on"], lines, user, now)
 
 
-def changed(
-    conn: Connection, bill_id: int, before: Mapping[str, Any], after: Mapping[str, Any], user: str, now: datetime
-) -> None:
-    """Reverses and posts again what the change touched, and posts nothing for one that moves no money."""
-    entry_changed = any(before[field] != after[field] for field in _ENTRY_FIELDS)
-    paid_changed = (before["paid_on"], _total(before)) != (after["paid_on"], _total(after))
-    if not entry_changed and not paid_changed:
+def post_new(conn: Connection, bill: Bill, user: str | None, now: datetime) -> None:
+    entries = [added(bill, user, now), paid(bill, user, now)]
+    books.post(conn, [entry for entry in entries if entry is not None])
+
+
+def _replace(conn: Connection, before: books.Entry, after: books.Entry) -> None:
+    """Cancels the old entry and posts the new one, if what an entry holds has changed (J5)."""
+    if before.holds == after.holds:
         return
-    if entry_changed:
-        post.reverse(conn, source=post.bill_source(bill_id), event="bill_changed", user=user, now=now)
-    if paid_changed:
-        # Marking unpaid reverses the paid entry, and marking paid again posts a new one (E10).
-        post.reverse(
-            conn,
-            source=post.bill_payment_source(bill_id),
-            event="bill_unpaid" if after["paid_on"] is None else "bill_changed",
-            user=user,
-            now=now,
-        )
-    if entry_changed:
-        post.bill_added(
-            conn,
-            bill_id=bill_id,
-            on=after["bill_date"],
-            total_cents=_total(after),
-            category=after["category"],
-            user=user,
-            now=now,
-            event="bill_changed",
-        )
-    if paid_changed:
-        _post_paid(conn, bill_id, after, user, now, "bill_paid" if before["paid_on"] is None else "bill_changed")
+    books.reverse(conn, before.kind, before.record_id, "changed", after.created_by, after.created_at)
+    books.post(conn, [replace(after, event="changed")])
 
 
-def deleted(conn: Connection, bill_id: int, user: str, now: datetime) -> None:
-    """Reverses the bill's entry, and its paid entry if it's paid."""
-    post.reverse(conn, source=post.bill_source(bill_id), event="bill_deleted", user=user, now=now)
-    post.reverse(conn, source=post.bill_payment_source(bill_id), event="bill_deleted", user=user, now=now)
+def repost(conn: Connection, before: Bill, after: Bill, user: str | None, now: datetime) -> None:
+    """The entries for a save, from the bill as it was and as it is now."""
+    _replace(conn, added(before, user, now), added(after, user, now))
+    paid_before, paid_after = paid(before, user, now), paid(after, user, now)
+    if paid_before is not None and paid_after is not None:
+        _replace(conn, paid_before, paid_after)
+    elif paid_after is not None:
+        books.post(conn, [paid_after])
+    elif paid_before is not None:
+        books.reverse(conn, books.BILL_PAYMENT, before["id"], "unpaid", user, now)
+
+
+def reverse_all(conn: Connection, bill_id: int, user: str | None, now: datetime) -> None:
+    """For a bill being deleted: its entry, and its payment's if it's paid."""
+    books.reverse(conn, books.BILL, bill_id, "deleted", user, now)
+    books.reverse(conn, books.BILL_PAYMENT, bill_id, "deleted", user, now)

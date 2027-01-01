@@ -71,7 +71,7 @@ export function behindTotal(side: Side): Behind {
 /** What an entry adds to a figure, below zero when it takes from it (Z15). */
 export function changeTo(entry: Pick<Entry, "lines">, { accounts, side }: Pick<Behind, "accounts" | "side">): bigint {
   const net = entry.lines
-    .filter((line) => accounts.includes(line.account))
+    .filter((line) => accounts.includes(line.counted_in))
     .reduce((sum, line) => sum + BigInt(line.debit_cents) - BigInt(line.credit_cents), 0n);
   return side === "owned" ? net : -net;
 }

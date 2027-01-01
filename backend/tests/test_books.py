@@ -1,564 +1,523 @@
-"""The books' postings (J3 to J8): the core, each event's exact entry, each reversal, what posts nothing,
-the same transaction, and who made each change."""
+"""What posts to the books (J1 to J7), read straight from the two tables."""
 
-import re
-from concurrent.futures import ThreadPoolExecutor
-from contextlib import nullcontext
-from datetime import date
-from pathlib import Path
+from dataclasses import dataclass
+from datetime import date, timedelta
 
 import pytest
-from accountable import db
-from accountable.books import post
-from accountable.books.tables import journal_entries, journal_lines
+from accountable import books, cli, db
+from accountable.bills.tables import CATEGORIES, bills
+from accountable.books import journal_entries, journal_lines
+from accountable.company.tables import company_settings
+from accountable.invoices.tables import ISSUED, VOID, invoices, payments
 from accountable.users import TEAMMATES
-from conftest import NOW
-from sqlalchemy import Connection, func, select
-from test_books_checks import hold
+from conftest import NOW, TODAY
+from sqlalchemy import func, insert, select
+from sqlalchemy.exc import IntegrityError
 
-ALEX, DANA = TEAMMATES[0], TEAMMATES[1]
-TOTAL = 391950  # One annual support plan, $3,600.00, with 8.875% tax.
-SUBTOTAL, TAX = 360000, 31950
-ON = date(2026, 10, 1)
+ALEX, DANA = TEAMMATES[0].id, TEAMMATES[1].id
+YESTERDAY = TODAY - timedelta(days=1)
 
 
-def journal(conn: Connection | None = None) -> list[dict]:
-    """Every entry in the order posted, with its lines as (account, debit, credit), sorted."""
-    with nullcontext(conn) if conn is not None else db.reading() as reading:
-        found = reading.execute(select(journal_entries).order_by(journal_entries.c.id)).all()
-        rows = reading.execute(select(journal_lines).order_by(journal_lines.c.id)).all()
-    return [
-        {
-            **entry._mapping,
-            "lines": sorted(
-                (line.account, line.debit_cents, line.credit_cents) for line in rows if line.entry_id == entry.id
-            ),
-        }
-        for entry in found
-    ]
+@dataclass(frozen=True)
+class Posted:
+    id: int
+    kind: str
+    record_id: int
+    invoice_id: int | None
+    event: str
+    entry_date: date
+    label: str
+    lines: dict[str, int]
+    """Each account's debit, or its credit below zero."""
+    reverses_id: int | None
+    created_by: str | None
 
 
-def since(count: int) -> list[dict]:
-    return journal()[count:]
+def posted() -> list[Posted]:
+    """Every entry, in the order posted."""
+    with db.reading() as conn:
+        lines: dict[int, dict[str, int]] = {}
+        for line in conn.execute(select(journal_lines).order_by(journal_lines.c.id)):
+            lines.setdefault(line.entry_id, {})[line.account] = line.debit_cents - line.credit_cents
+        return [
+            Posted(
+                id=row.id,
+                kind=row.kind,
+                record_id=row.record_id,
+                invoice_id=row.invoice_id,
+                event=row.event,
+                entry_date=row.entry_date,
+                label=row.label,
+                lines=lines[row.id],
+                reverses_id=row.reverses_id,
+                created_by=row.created_by,
+            )
+            for row in conn.execute(select(journal_entries).order_by(journal_entries.c.id))
+        ]
 
 
-def seen(entries: list[dict]) -> list[tuple]:
-    """What each entry is, without its ids: event, kind, date and lines."""
-    return [(entry["event"], entry["kind"], entry["entry_date"], entry["lines"]) for entry in entries]
+def since(before: list[Posted]) -> list[Posted]:
+    return posted()[len(before) :]
 
 
-def balanced(*pairs: tuple[str, int, int]) -> list[tuple[str, int, int]]:
-    return sorted(pairs)
+def assert_reverses(reversal: Posted, original: Posted, event: str) -> None:
+    assert reversal.reverses_id == original.id
+    assert reversal.event == event
+    assert reversal.entry_date == original.entry_date
+    assert reversal.label == original.label
+    assert reversal.lines == {account: -cents for account, cents in original.lines.items()}
 
 
-def swapped(lines: list[tuple[str, int, int]]) -> list[tuple[str, int, int]]:
-    return sorted((account, credit, debit) for account, debit, credit in lines)
-
-
-# The core
+def ok(reply):
+    assert reply.status_code in (200, 201, 204), reply.text
+    return reply.json() if reply.content else None
 
 
 @pytest.fixture
-def conn(database):
-    with db.writing() as connection:
-        yield connection
+def supplier(make) -> int:
+    return make.organization("Northwind Software")
 
 
-def entry_for(**values):
-    return {"on": ON, "source": post.bill_source(7), "event": "bill_added", "user": None, "now": NOW, **values}
-
-
-def test_a_balanced_entry_is_written_with_its_lines(conn):
-    lines = [post.Line("expense_other", debit_cents=500), post.Line("payable", credit_cents=500)]
-    entry_id = post.post(conn, **entry_for(lines=lines))
-    [only] = journal(conn)
-    assert (only["id"], only["entry_date"], only["kind"], only["source_id"], only["link"]) == (
-        entry_id,
-        ON,
-        "bill",
-        7,
-        "/bills/7",
-    )
-    assert only["lines"] == balanced(("expense_other", 500, 0), ("payable", 0, 500))
-
-
-def test_a_line_of_zero_is_left_out(conn):
-    lines = [
-        post.Line("receivable", debit_cents=100),
-        post.Line("revenue", credit_cents=100),
-        post.Line("tax_payable", credit_cents=0),
-    ]
-    post.post(conn, **entry_for(lines=lines))
-    assert [account for account, _, _ in journal(conn)[0]["lines"]] == ["receivable", "revenue"]
-
-
-def test_an_entry_with_no_money_in_it_is_not_posted(conn):
-    assert post.post(conn, **entry_for(lines=[post.Line("cash"), post.Line("owners_equity")])) is None
-    assert journal(conn) == []
-
-
-def test_an_entry_that_does_not_balance_is_refused_and_writes_nothing(conn):
-    lines = [post.Line("cash", debit_cents=100), post.Line("owners_equity", credit_cents=99)]
-    with pytest.raises(post.Unbalanced):
-        post.post(conn, **entry_for(lines=lines))
-    assert journal(conn) == []
-
-
-def test_a_reversal_cancels_the_entry_exactly_on_the_same_date(conn):
-    lines = [post.Line("expense_travel", debit_cents=700), post.Line("payable", credit_cents=700)]
-    first = post.post(conn, **entry_for(lines=lines, on=date(2026, 3, 9)))
-    reversal = post.reverse(conn, source=post.bill_source(7), event="bill_deleted", user=None, now=NOW)
-    original, undone = journal(conn)
-    assert (original["id"], undone["id"], undone["reverses_id"]) == (first, reversal, first)
-    assert undone["entry_date"] == date(2026, 3, 9)
-    assert (undone["kind"], undone["source_id"], undone["link"], undone["event"]) == (
-        "bill",
-        7,
-        "/bills/7",
-        "bill_deleted",
-    )
-    assert undone["lines"] == swapped(original["lines"])
-
-
-def test_an_entry_is_reversed_once_and_a_reversal_is_never_reversed(conn):
-    lines = [post.Line("expense_travel", debit_cents=700), post.Line("payable", credit_cents=700)]
-    post.post(conn, **entry_for(lines=lines))
-    post.reverse(conn, source=post.bill_source(7), event="bill_deleted", user=None, now=NOW)
-    assert post.reverse(conn, source=post.bill_source(7), event="bill_deleted", user=None, now=NOW) is None
-    assert len(journal(conn)) == 2
-
-
-def test_nothing_is_reversed_when_the_source_has_no_entry(conn):
-    assert post.reverse(conn, source=post.bill_source(99), event="bill_deleted", user=None, now=NOW) is None
-
-
-# Each event's exact entry
-
-
-def test_an_issued_invoices_three_lines(billing):
-    invoice = billing.issued(billing.line("Annual support plan"), on=date(2026, 10, 20))
-    [entry] = journal()
-    assert (entry["event"], entry["kind"], entry["source_id"], entry["entry_date"]) == (
-        "invoice_issued",
-        "invoice",
-        invoice["id"],
-        date(2026, 10, 20),
-    )
-    assert entry["link"] == f"/invoices/{invoice['id']}"
-    assert entry["created_by"] == ALEX.id
-    assert entry["lines"] == balanced(("receivable", TOTAL, 0), ("revenue", 0, SUBTOTAL), ("tax_payable", 0, TAX))
-
-
-def test_an_untaxed_invoice_has_two_lines(billing):
-    billing.api.patch("/api/settings", json={"tax_rate": "0"})
-    billing.issued(billing.line("Annual support plan"))
-    assert journal()[0]["lines"] == balanced(("receivable", SUBTOTAL, 0), ("revenue", 0, SUBTOTAL))
-
-
-def test_a_payment_debits_cash_and_credits_receivable_and_opens_its_invoice(billing):
-    invoice = billing.issued(billing.line("Annual support plan"), on=ON)
-    paid = billing.pay(invoice, 150000, on=date(2026, 10, 12))["payments"][0]
-    entry = journal()[1]
-    assert (entry["event"], entry["kind"], entry["source_id"], entry["entry_date"]) == (
-        "payment_recorded",
-        "payment",
-        paid["id"],
-        date(2026, 10, 12),
-    )
-    assert entry["link"] == f"/invoices/{invoice['id']}"
-    assert entry["lines"] == balanced(("cash", 150000, 0), ("receivable", 0, 150000))
-
-
-def bill(supplier: int, **values) -> dict:
-    return {
+def add_bill(api, supplier: int, **values):
+    bill = {
         "organization_id": supplier,
-        "bill_number": "B-1",
-        "bill_date": "2026-10-01",
-        "amount_cents": 124000,
-        "tax_cents": 11005,
+        "bill_number": "NS-10471",
+        "bill_date": str(YESTERDAY),
+        "amount_cents": 10000,
+        "tax_cents": 800,
         "category": "software",
         **values,
     }
+    return ok(api.post("/api/bills", json=bill))["id"]
 
 
-def add_bill(billing, **values) -> int:
-    reply = billing.api.post("/api/bills", json=bill(billing.organization, **values))
-    assert reply.status_code == 201, reply.text
-    return reply.json()["id"]
+def edit_bill(api, bill: int, **values):
+    ok(api.patch(f"/api/bills/{bill}", json=values))
 
 
-@pytest.mark.parametrize("category", ["software", "contractors", "travel", "office", "marketing", "other"])
-def test_a_bill_debits_its_categorys_expense_with_tax_in_it(billing, category):
-    bill_id = add_bill(billing, category=category)
-    [entry] = journal()
-    assert (entry["event"], entry["kind"], entry["source_id"], entry["entry_date"], entry["link"]) == (
-        "bill_added",
-        "bill",
-        bill_id,
-        ON,
-        f"/bills/{bill_id}",
-    )
-    assert entry["lines"] == balanced((f"expense_{category}", 135005, 0), ("payable", 0, 135005))
+def save_settings(api, **values):
+    """A save needs a company name, which an empty database has none of."""
+    ok(api.patch("/api/settings", json={"company_name": "Plainsong Systems", **values}))
 
 
-def test_a_bill_added_paid_posts_its_paid_entry_on_the_paid_date(billing):
-    bill_id = add_bill(billing, paid_on="2026-10-09")
-    added, paid = journal()
-    assert added["event"] == "bill_added"
-    assert (paid["event"], paid["kind"], paid["source_id"], paid["entry_date"], paid["link"]) == (
-        "bill_paid",
-        "bill_payment",
-        bill_id,
-        date(2026, 10, 9),
-        f"/bills/{bill_id}",
-    )
-    assert paid["lines"] == balanced(("payable", 135005, 0), ("cash", 0, 135005))
+@pytest.fixture
+def won_deal(make) -> int:
+    organization = make.organization()
+    contact = make.contact(organization_id=organization)
+    return make.deal(organization_id=organization, main_contact_id=contact, stage="won", close_date=TODAY)
 
 
-def test_marking_a_bill_paid_posts_its_paid_entry(billing):
-    bill_id = add_bill(billing)
-    assert billing.api.patch(f"/api/bills/{bill_id}", json={"paid_on": "2026-10-04"}).status_code == 200
-    [_, paid] = journal()
-    assert (paid["event"], paid["entry_date"]) == ("bill_paid", date(2026, 10, 4))
+def issue(api, make, deal: int, *, tax_rate: float = 10, price: int = 10000) -> int:
+    """An invoice of one line at the price, issued today."""
+    save_settings(api, tax_rate=tax_rate)
+    product = make.product(unit_price_cents=price)
+    invoice = ok(api.post("/api/invoices", json={"deal_id": deal}))["id"]
+    ok(api.post(f"/api/invoices/{invoice}/issue", json={"lines": [{"product_id": product}]}))
+    return invoice
 
 
-def opening(billing, cents: int | None, on: str | None = "2026-01-01"):
-    reply = billing.api.patch("/api/settings", json={"opening_balance_cents": cents, "opening_balance_on": on})
-    assert reply.status_code == 200, reply.text
+def pay(api, invoice: int, cents: int) -> int:
+    body = {"paid_on": str(TODAY), "amount_cents": cents, "method": "card"}
+    return ok(api.post(f"/api/invoices/{invoice}/payments", json=body))["payments"][-1]["id"]
 
 
-def test_the_opening_balance_debits_cash_and_credits_owners_equity(billing):
-    opening(billing, 500000)
-    [entry] = journal()
-    assert (entry["event"], entry["kind"], entry["source_id"], entry["link"], entry["entry_date"]) == (
-        "opening_balance_set",
-        "opening_balance",
-        1,
-        "/settings",
-        date(2026, 1, 1),
-    )
-    assert entry["created_by"] == ALEX.id
-    assert entry["lines"] == balanced(("cash", 500000, 0), ("owners_equity", 0, 500000))
+# The chart
 
 
-def test_an_overdrawn_opening_balance_swaps_the_sides(billing):
-    opening(billing, -120000)
-    assert journal()[0]["lines"] == balanced(("cash", 0, 120000), ("owners_equity", 120000, 0))
+def test_the_books_have_an_expense_account_for_each_bill_category():
+    expenses = [account.key for account in books.CHART if account.kind == "expense"]
+    assert expenses == [books.expense_account(category) for category in CATEGORIES]
 
 
-def test_an_opening_balance_of_zero_posts_no_entry(billing):
-    opening(billing, 0)
-    assert journal() == []
+# Each event (J3)
 
 
-# Reversals through the routes
-
-
-def test_voiding_an_invoice_reverses_its_issue_entry_on_the_issue_date(billing):
-    invoice = billing.issued(billing.line("Annual support plan"), on=date(2026, 10, 20))
-    assert billing.api.post(f"/api/invoices/{invoice['id']}/void", json={}).status_code == 200
-    issued, voided = journal()
-    assert (voided["event"], voided["entry_date"], voided["reverses_id"]) == (
-        "invoice_voided",
-        date(2026, 10, 20),
-        issued["id"],
-    )
-    assert voided["lines"] == swapped(issued["lines"])
-
-
-def test_deleting_a_payment_reverses_its_entry(billing):
-    invoice = billing.issued(billing.line("Annual support plan"), on=ON)
-    paid = billing.pay(invoice, 150000, on=date(2026, 10, 12))["payments"][0]
-    assert billing.api.delete(f"/api/invoices/{invoice['id']}/payments/{paid['id']}").status_code == 200
-    _, payment, reversal = journal()
-    assert (reversal["event"], reversal["entry_date"], reversal["reverses_id"]) == (
-        "payment_deleted",
-        date(2026, 10, 12),
-        payment["id"],
-    )
-    assert reversal["lines"] == swapped(payment["lines"])
-
-
-def test_marking_a_bill_unpaid_reverses_its_paid_entry_and_the_undo_posts_a_new_one_on_the_old_date(billing):
-    bill_id = add_bill(billing, paid_on="2026-10-09")
-    assert billing.api.patch(f"/api/bills/{bill_id}", json={"paid_on": None}).status_code == 200
-    _, paid, unpaid = journal()
-    assert (unpaid["event"], unpaid["entry_date"], unpaid["reverses_id"]) == (
-        "bill_unpaid",
-        date(2026, 10, 9),
-        paid["id"],
-    )
-    assert billing.api.patch(f"/api/bills/{bill_id}", json={"paid_on": "2026-10-09"}).status_code == 200
-    again = journal()[-1]
-    assert (again["event"], again["entry_date"], again["lines"], again["reverses_id"]) == (
-        "bill_paid",
-        date(2026, 10, 9),
-        paid["lines"],
-        None,
+def test_issuing_posts_the_total_the_subtotal_and_the_tax(api, make, won_deal):
+    invoice = issue(api, make, won_deal)
+    [entry] = posted()
+    assert entry == Posted(
+        id=entry.id,
+        kind="invoice",
+        record_id=invoice,
+        invoice_id=invoice,
+        event="issued",
+        entry_date=TODAY,
+        label="INV-0001, Harbor & Pine",
+        lines={"receivable": 11000, "revenue": -10000, "tax_payable": -1000},
+        reverses_id=None,
+        created_by=ALEX,
     )
 
 
-def test_deleting_an_unpaid_bill_reverses_its_entry(billing):
-    bill_id = add_bill(billing)
-    assert billing.api.delete(f"/api/bills/{bill_id}").status_code == 204
-    added, deleted = journal()
-    assert (deleted["event"], deleted["reverses_id"], deleted["lines"]) == (
-        "bill_deleted",
-        added["id"],
-        swapped(added["lines"]),
-    )
+def test_a_payment_posts_cash_against_receivable(api, make, won_deal, sign_in_as):
+    invoice = issue(api, make, won_deal)
+    before = posted()
+    sign_in_as(DANA)
+    payment = pay(api, invoice, 4000)
+    [entry] = since(before)
+    assert (entry.kind, entry.record_id, entry.invoice_id, entry.event) == ("payment", payment, invoice, "recorded")
+    assert entry.entry_date == TODAY
+    assert entry.label == "Payment on INV-0001, Harbor & Pine"
+    assert entry.lines == {"cash": 4000, "receivable": -4000}
+    assert entry.created_by == DANA
 
 
-def test_deleting_a_paid_bill_reverses_both_entries_and_the_links_stay(billing):
-    bill_id = add_bill(billing, paid_on="2026-10-09")
-    assert billing.api.delete(f"/api/bills/{bill_id}").status_code == 204
-    entries = journal()
-    assert [entry["event"] for entry in entries] == ["bill_added", "bill_paid", "bill_deleted", "bill_deleted"]
-    assert {entry["link"] for entry in entries} == {f"/bills/{bill_id}"}
-    assert [entry["reverses_id"] for entry in entries[2:]] == [entries[0]["id"], entries[1]["id"]]
+def test_adding_a_bill_posts_its_expense_tax_included(api, supplier):
+    bill = add_bill(api, supplier)
+    [entry] = posted()
+    assert (entry.kind, entry.record_id, entry.invoice_id, entry.event) == ("bill", bill, None, "added")
+    assert entry.entry_date == YESTERDAY
+    assert entry.label == "Bill NS-10471, Northwind Software"
+    assert entry.lines == {"expense_software": 10800, "payable": -10800}
+    assert entry.created_by == ALEX
 
 
-EXPENSE = ("expense_software", 135005, 0)
-PAYABLE = ("payable", 0, 135005)
-PAID = [("cash", 0, 135005), ("payable", 135005, 0)]
+def test_a_bill_added_paid_posts_both_entries(api, supplier):
+    bill = add_bill(api, supplier, paid_on=str(TODAY))
+    added, paid = posted()
+    assert (added.kind, added.event) == ("bill", "added")
+    assert (paid.kind, paid.record_id, paid.event, paid.entry_date) == ("bill_payment", bill, "paid", TODAY)
+    assert paid.lines == {"payable": 10800, "cash": -10800}
 
 
-def the_bill_entry(total: int, category: str = "software", on: date = ON) -> list:
-    return [(f"expense_{category}", total, 0), ("payable", 0, total)]
+def test_marking_a_bill_paid_posts_the_payment_alone(api, supplier):
+    bill = add_bill(api, supplier)
+    before = posted()
+    edit_bill(api, bill, paid_on=str(TODAY))
+    [entry] = since(before)
+    assert (entry.kind, entry.event, entry.entry_date) == ("bill_payment", "paid", TODAY)
+    assert entry.lines == {"payable": 10800, "cash": -10800}
+
+
+def test_saving_an_opening_balance_posts_it(api):
+    save_settings(api, opening_balance_cents=500000, opening_balance_on=str(YESTERDAY))
+    [entry] = posted()
+    assert (entry.kind, entry.record_id, entry.invoice_id, entry.event) == ("opening_balance", 1, None, "set")
+    assert (entry.entry_date, entry.label, entry.created_by) == (YESTERDAY, "Opening balance", ALEX)
+    assert entry.lines == {"cash": 500000, "owners_equity": -500000}
+
+
+def test_an_overdrawn_opening_balance_is_the_other_way_round(api):
+    save_settings(api, opening_balance_cents=-500, opening_balance_on=str(TODAY))
+    assert posted()[0].lines == {"cash": -500, "owners_equity": 500}
+
+
+# Reversing (J5)
+
+
+def test_voiding_reverses_the_issue_on_its_date(api, make, won_deal, sign_in_as):
+    invoice = issue(api, make, won_deal)
+    [issued] = posted()
+    sign_in_as(DANA)
+    ok(api.post(f"/api/invoices/{invoice}/void", json={}))
+    [reversal] = since([issued])
+    assert_reverses(reversal, issued, "voided")
+    assert (reversal.invoice_id, reversal.created_by) == (invoice, DANA)
+
+
+def test_deleting_a_payment_reverses_it(api, make, won_deal):
+    invoice = issue(api, make, won_deal)
+    payment = pay(api, invoice, 4000)
+    before = posted()
+    ok(api.delete(f"/api/invoices/{invoice}/payments/{payment}"))
+    [reversal] = since(before)
+    assert_reverses(reversal, before[-1], "deleted")
+    assert reversal.invoice_id == invoice
 
 
 @pytest.mark.parametrize(
-    ("change", "new_lines", "new_date"),
+    ("change", "lines", "on"),
     [
-        ({"amount_cents": 150000}, the_bill_entry(161005), ON),
-        ({"tax_cents": 0}, the_bill_entry(124000), ON),
-        ({"category": "travel"}, the_bill_entry(135005, "travel"), ON),
-        ({"bill_date": "2026-09-20", "due_date": "2026-10-20"}, the_bill_entry(135005), date(2026, 9, 20)),
+        ({"amount_cents": 20000}, {"expense_software": 20800, "payable": -20800}, YESTERDAY),
+        ({"tax_cents": 0}, {"expense_software": 10000, "payable": -10000}, YESTERDAY),
+        ({"category": "travel"}, {"expense_travel": 10800, "payable": -10800}, YESTERDAY),
+        (
+            {"bill_date": str(YESTERDAY - timedelta(days=40))},
+            {"expense_software": 10800, "payable": -10800},
+            YESTERDAY - timedelta(days=40),
+        ),
     ],
 )
-def test_a_changed_unpaid_bill_is_reversed_and_posted_again(billing, change, new_lines, new_date):
-    bill_id = add_bill(billing)
-    start = len(journal())
-    assert billing.api.patch(f"/api/bills/{bill_id}", json=change).status_code == 200
-    reversal, fresh = since(start)
-    assert (reversal["event"], reversal["entry_date"], reversal["lines"]) == (
-        "bill_changed",
-        ON,
-        swapped(sorted(the_bill_entry(135005))),
-    )
-    assert (fresh["event"], fresh["entry_date"], fresh["lines"], fresh["kind"]) == (
-        "bill_changed",
-        new_date,
-        sorted(new_lines),
+def test_changing_what_a_bills_entry_holds_reverses_it_and_posts_anew(api, supplier, change, lines, on):
+    bill = add_bill(api, supplier)
+    [added] = posted()
+    edit_bill(api, bill, **change)
+    reversal, new = since([added])
+    assert_reverses(reversal, added, "changed")
+    assert (new.kind, new.record_id, new.event, new.entry_date, new.reverses_id) == (
         "bill",
+        bill,
+        "changed",
+        on,
+        None,
     )
+    assert new.lines == lines
 
 
-def test_changing_a_paid_bills_total_reverses_and_posts_both_entries_again(billing):
-    bill_id = add_bill(billing, paid_on="2026-10-09")
-    start = len(journal())
-    assert billing.api.patch(f"/api/bills/{bill_id}", json={"amount_cents": 150000}).status_code == 200
-    assert [(event, kind) for event, kind, _, _ in seen(since(start))] == [
-        ("bill_changed", "bill"),
-        ("bill_changed", "bill_payment"),
-        ("bill_changed", "bill"),
-        ("bill_changed", "bill_payment"),
-    ]
-    assert since(start)[3]["lines"] == sorted([("cash", 0, 161005), ("payable", 161005, 0)])
-    assert since(start)[3]["entry_date"] == date(2026, 10, 9)
+def test_a_paid_bills_new_amount_reposts_both_entries(api, supplier):
+    bill = add_bill(api, supplier, paid_on=str(TODAY))
+    added, paid = posted()
+    edit_bill(api, bill, amount_cents=500)
+    reversed_added, new_added, reversed_paid, new_paid = since([added, paid])
+    assert_reverses(reversed_added, added, "changed")
+    assert_reverses(reversed_paid, paid, "changed")
+    assert new_added.lines == {"expense_software": 1300, "payable": -1300}
+    assert new_paid.lines == {"payable": 1300, "cash": -1300}
 
 
-def test_moving_a_paid_bills_paid_date_reposts_only_the_paid_entry(billing):
-    bill_id = add_bill(billing, paid_on="2026-10-09")
-    start = len(journal())
-    assert billing.api.patch(f"/api/bills/{bill_id}", json={"paid_on": "2026-10-12"}).status_code == 200
-    reversal, fresh = since(start)
-    assert (reversal["kind"], reversal["entry_date"]) == ("bill_payment", date(2026, 10, 9))
-    assert (fresh["kind"], fresh["entry_date"], fresh["lines"]) == ("bill_payment", date(2026, 10, 12), sorted(PAID))
+def test_a_new_paid_date_reposts_the_payment_alone(api, supplier):
+    bill = add_bill(api, supplier, paid_on=str(TODAY))
+    before = posted()
+    edit_bill(api, bill, paid_on=str(YESTERDAY))
+    reversal, new = since(before)
+    assert_reverses(reversal, before[1], "changed")
+    assert (new.kind, new.event, new.entry_date) == ("bill_payment", "changed", YESTERDAY)
 
 
-def test_changing_a_paid_bills_category_leaves_the_paid_entry_alone(billing):
-    bill_id = add_bill(billing, paid_on="2026-10-09")
-    start = len(journal())
-    assert billing.api.patch(f"/api/bills/{bill_id}", json={"category": "office"}).status_code == 200
-    assert {entry["kind"] for entry in since(start)} == {"bill"}
+def test_unpaying_reverses_the_payment_and_paying_again_posts_a_new_one(api, supplier):
+    bill = add_bill(api, supplier, paid_on=str(TODAY))
+    before = posted()
+    edit_bill(api, bill, paid_on=None)
+    [reversal] = since(before)
+    assert_reverses(reversal, before[1], "unpaid")
+
+    edit_bill(api, bill, paid_on=str(TODAY))
+    [again] = since([*before, reversal])
+    assert (again.kind, again.event, again.lines) == ("bill_payment", "paid", before[1].lines)
 
 
-def test_changing_the_opening_balances_amount_or_date_reverses_it_and_posts_the_new_one(billing):
-    opening(billing, 500000)
-    opening(billing, 750000)
-    opening(billing, 750000, "2026-02-01")
-    entries = journal()
-    assert [entry["event"] for entry in entries] == ["opening_balance_set"] + ["opening_balance_changed"] * 4
-    assert entries[1]["reverses_id"] == entries[0]["id"]
-    assert (entries[2]["entry_date"], entries[2]["lines"]) == (
-        date(2026, 1, 1),
-        sorted([("cash", 750000, 0), ("owners_equity", 0, 750000)]),
-    )
-    assert entries[4]["entry_date"] == date(2026, 2, 1)
+def test_deleting_an_unpaid_bill_reverses_its_entry(api, supplier, sign_in_as):
+    bill = add_bill(api, supplier)
+    [added] = posted()
+    sign_in_as(DANA)
+    ok(api.delete(f"/api/bills/{bill}"))
+    [reversal] = since([added])
+    assert_reverses(reversal, added, "deleted")
+    assert reversal.created_by == DANA
 
 
-def test_clearing_the_opening_balance_reverses_it(billing):
-    opening(billing, 500000)
-    opening(billing, None, None)
-    first, cleared = journal()
-    assert (cleared["event"], cleared["reverses_id"], cleared["lines"]) == (
-        "opening_balance_cleared",
-        first["id"],
-        swapped(first["lines"]),
-    )
+def test_deleting_a_paid_bill_reverses_both(api, supplier):
+    bill = add_bill(api, supplier, paid_on=str(TODAY))
+    added, paid = posted()
+    ok(api.delete(f"/api/bills/{bill}"))
+    reversed_added, reversed_paid = since([added, paid])
+    assert_reverses(reversed_added, added, "deleted")
+    assert_reverses(reversed_paid, paid, "deleted")
+
+
+def test_a_reversal_keeps_the_words_it_reverses(api, supplier):
+    bill = add_bill(api, supplier)
+    edit_bill(api, bill, bill_number="NS-2", amount_cents=1)
+    added, reversal, new = posted()
+    assert reversal.label == added.label == "Bill NS-10471, Northwind Software"
+    assert new.label == "Bill NS-2, Northwind Software"
+
+
+@pytest.mark.parametrize(
+    ("change", "lines", "on"),
+    [
+        ({"opening_balance_cents": 900}, {"cash": 900, "owners_equity": -900}, YESTERDAY),
+        ({"opening_balance_on": str(TODAY)}, {"cash": 500, "owners_equity": -500}, TODAY),
+        ({"opening_balance_cents": -500}, {"cash": -500, "owners_equity": 500}, YESTERDAY),
+    ],
+)
+def test_changing_the_opening_balance_reposts_it(api, change, lines, on):
+    save_settings(api, opening_balance_cents=500, opening_balance_on=str(YESTERDAY))
+    [first] = posted()
+    save_settings(api, **change)
+    reversal, new = since([first])
+    assert_reverses(reversal, first, "changed")
+    assert (new.event, new.entry_date, new.lines) == ("changed", on, lines)
+
+
+def test_removing_the_opening_balance_reverses_it(api):
+    save_settings(api, opening_balance_cents=500, opening_balance_on=str(YESTERDAY))
+    [first] = posted()
+    save_settings(api, opening_balance_cents=None, opening_balance_on=None)
+    [reversal] = since([first])
+    assert_reverses(reversal, first, "removed")
 
 
 # What posts nothing
 
 
-def test_a_draft_a_deleted_draft_and_a_quote_post_nothing(billing, open_deal):
-    draft = billing.draft()
-    assert (
-        billing.api.patch(f"/api/invoices/{draft['id']}", json={"lines": [billing.line("Pro license")]}).status_code
-        == 200
+def test_editing_what_no_entry_holds_posts_nothing(api, make, supplier):
+    bill = add_bill(api, supplier, paid_on=str(TODAY))
+    before = posted()
+    other = make.organization("Wayfarer Travel")
+    edit_bill(api, bill, notes="Seats", bill_number="NS-2", organization_id=other, due_date=str(TODAY))
+    edit_bill(api, bill, amount_cents=10000, paid_on=str(TODAY))
+    edit_bill(api, bill)
+    assert since(before) == []
+
+
+def test_other_company_settings_post_nothing(api):
+    save_settings(api, opening_balance_cents=500, opening_balance_on=str(YESTERDAY))
+    before = posted()
+    save_settings(api, tax_rate=5)
+    save_settings(api, opening_balance_cents=500, opening_balance_on=str(YESTERDAY))
+    assert since(before) == []
+
+
+def test_a_draft_and_its_delete_post_nothing(api, make, won_deal):
+    product = make.product()
+    invoice = ok(api.post("/api/invoices", json={"deal_id": won_deal}))["id"]
+    ok(api.patch(f"/api/invoices/{invoice}", json={"lines": [{"product_id": product}]}))
+    ok(api.delete(f"/api/invoices/{invoice}"))
+    assert posted() == []
+
+
+def test_an_accepted_quote_posts_nothing(api, make):
+    organization = make.organization()
+    deal = make.deal(organization_id=organization)
+    product = make.product()
+    save_settings(api)
+    lines = [{"product_id": product, "quantity": 1, "unit_price_cents": 4950}]
+    quote = ok(api.post("/api/quotes", json={"deal_id": deal, "lines": lines}))["id"]
+    ok(api.post(f"/api/quotes/{quote}/send", json={}))
+    ok(api.post(f"/api/quotes/{quote}/accept", json={}))
+    assert posted() == []
+
+
+# Zero amounts (J4)
+
+
+def test_an_invoice_with_no_tax_has_no_tax_line(api, make, won_deal):
+    issue(api, make, won_deal, tax_rate=0)
+    assert posted()[0].lines == {"receivable": 10000, "revenue": -10000}
+
+
+def test_a_bill_of_zero_posts_nothing_until_it_has_an_amount(api, supplier):
+    bill = add_bill(api, supplier, amount_cents=0, tax_cents=0, paid_on=str(TODAY))
+    assert posted() == []
+
+    edit_bill(api, bill, amount_cents=700)
+    added, paid = posted()
+    assert (added.kind, added.event, added.reverses_id) == ("bill", "changed", None)
+    assert (paid.kind, paid.event, paid.reverses_id) == ("bill_payment", "changed", None)
+
+    edit_bill(api, bill, amount_cents=0)
+    reversals = since([added, paid])
+    assert [reversal.reverses_id for reversal in reversals] == [added.id, paid.id]
+
+
+def test_a_zero_opening_balance_posts_nothing(api):
+    save_settings(api, opening_balance_cents=0, opening_balance_on=str(TODAY))
+    assert posted() == []
+    save_settings(api, opening_balance_cents=None, opening_balance_on=None)
+    assert posted() == []
+
+
+# The same transaction (J6) and the balance rule
+
+
+def an_entry(
+    lines: tuple[books.Line, ...] = (books.debit(books.CASH, 5), books.credit(books.PAYABLE, 5)),
+) -> books.Entry:
+    return books.Entry(
+        kind="bill",
+        record_id=1,
+        event="added",
+        entry_date=TODAY,
+        label="Bill 1",
+        lines=lines,
+        created_by=None,
+        created_at=NOW,
     )
-    assert billing.api.delete(f"/api/invoices/{draft['id']}").status_code == 204
-    quote = billing.api.post("/api/quotes", json={"deal_id": open_deal})
-    assert quote.status_code == 201, quote.text
-    assert journal() == []
 
 
-def test_a_bills_notes_due_date_number_and_supplier_post_nothing(billing, make):
-    bill_id = add_bill(billing)
-    other = make.organization("Other supplier")
-    start = len(journal())
-    changes = {"notes": "Hello", "due_date": "2026-11-20", "bill_number": "B-9", "organization_id": other}
-    assert billing.api.patch(f"/api/bills/{bill_id}", json=changes).status_code == 200
-    assert since(start) == []
+def test_an_entry_that_does_not_balance_is_refused(database):
+    lopsided = an_entry(lines=(books.debit(books.CASH, 5), books.credit(books.PAYABLE, 4)))
+    with pytest.raises(ValueError, match="doesn't balance"), db.writing() as conn:
+        books.post(conn, [an_entry(), lopsided])
+    assert posted() == []
 
 
-def test_a_settings_save_that_leaves_the_opening_balance_posts_nothing(billing):
-    opening(billing, 500000)
-    start = len(journal())
-    assert (
-        billing.api.patch(
-            "/api/settings", json={"company_name": "Renamed", "opening_balance_cents": 500000}
-        ).status_code
-        == 200
-    )
-    assert since(start) == []
+def test_no_entry_is_reversed_twice(database):
+    with db.writing() as conn:
+        books.post(conn, [an_entry()])
+        books.reverse(conn, "bill", 1, "deleted", None, NOW)
+        books.reverse(conn, "bill", 1, "deleted", None, NOW)
+    original, reversal = posted()
+    assert reversal.reverses_id == original.id
+
+    second = {"entry_date": TODAY, "kind": "bill", "record_id": 1, "event": "deleted", "label": "Bill 1"}
+    with pytest.raises(IntegrityError), db.writing() as conn:
+        conn.execute(insert(journal_entries).values(**second, reverses_id=original.id))
 
 
-# The same transaction
+def test_a_posting_that_fails_leaves_the_record_unchanged(api, supplier, monkeypatch):
+    bill = add_bill(api, supplier)
 
+    def fail(*_args):
+        raise RuntimeError("The books are broken")
 
-def count(table) -> int:
+    monkeypatch.setattr(books, "post", fail)
+    with pytest.raises(RuntimeError):
+        edit_bill(api, bill, amount_cents=1)
+    with pytest.raises(RuntimeError):
+        add_bill(api, supplier, bill_number="NS-2")
     with db.reading() as conn:
-        return conn.execute(select(func.count()).select_from(table)).scalar_one()
+        assert conn.execute(select(bills.c.bill_number, bills.c.amount_cents)).all() == [("NS-10471", 10000)]
 
 
-def test_an_issue_that_cannot_post_leaves_the_invoice_a_draft(billing):
-    from accountable.invoices.tables import invoices
+def test_a_refused_save_leaves_no_entry(api, make, won_deal, supplier):
+    invoice = issue(api, make, won_deal)
+    before = posted()
+    body = {"paid_on": str(TODAY), "amount_cents": 999999, "method": "card"}
+    assert api.post(f"/api/invoices/{invoice}/payments", json=body).status_code == 422
+    assert api.post("/api/bills", json={"organization_id": supplier}).status_code == 422
+    assert since(before) == []
 
-    draft = billing.draft()
-    with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(post, "_write", lambda *_a, **_k: (_ for _ in ()).throw(RuntimeError("down")))
-        with pytest.raises(RuntimeError):
-            billing.api.post(f"/api/invoices/{draft['id']}/issue", json={"lines": [billing.line("Pro license")]})
+
+# The sample data, seed and empty
+
+
+def count(conn, table, *where) -> int:
+    return conn.execute(select(func.count()).select_from(table).where(*where)).scalar_one()
+
+
+def test_the_sample_datas_entries_match_its_records_one_for_one(database):
+    with db.writing() as conn:
+        cli.fill_sample(conn)
+    entries = posted()
+    live = {(entry.kind, entry.record_id): entry for entry in entries if entry.reverses_id is None}
+    assert len(live) == sum(entry.reverses_id is None for entry in entries)
+    reversed_ids = {entry.reverses_id for entry in entries if entry.reverses_id}
+
     with db.reading() as conn:
-        assert conn.execute(select(invoices.c.status, invoices.c.number)).one() == ("draft", None)
-    assert journal() == []
+        issued = conn.execute(select(invoices).where(invoices.c.status.in_([ISSUED, VOID]))).all()
+        for invoice in issued:
+            entry = live.pop(("invoice", invoice.id))
+            assert entry.lines["receivable"] == invoice.total_cents
+            assert (entry.id in reversed_ids) == (invoice.status == VOID)
+        for payment in conn.execute(select(payments)):
+            assert live.pop(("payment", payment.id)).lines["cash"] == payment.amount_cents
+        for bill in conn.execute(select(bills)):
+            total = bill.amount_cents + bill.tax_cents
+            assert live.pop(("bill", bill.id)).lines["payable"] == -total
+            if bill.paid_on is not None:
+                paid = live.pop(("bill_payment", bill.id))
+                assert (paid.entry_date, paid.lines["cash"]) == (bill.paid_on, -total)
+        opening = conn.execute(select(company_settings.c.opening_balance_cents)).scalar_one()
+        assert live.pop(("opening_balance", 1)).lines["cash"] == opening
+        assert count(conn, invoices, invoices.c.status == VOID) == 1 == len(reversed_ids)
+    assert live == {}
 
 
-def test_a_payment_a_void_and_a_delete_that_cannot_post_change_nothing(billing):
-    from accountable.invoices.tables import invoices, payments
+def test_emptying_leaves_only_the_opening_balances_entry(database):
+    with db.writing() as conn:
+        cli.fill_sample(conn)
 
-    invoice = billing.issued(billing.line("Annual support plan"), on=ON)
-    paid = billing.pay(invoice, 150000, on=ON)["payments"][0]
-    other = billing.issued(billing.line("Pro license"), on=ON)
-    entries = len(journal())
-    with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(post, "_write", lambda *_a, **_k: (_ for _ in ()).throw(RuntimeError("down")))
-        with pytest.raises(RuntimeError):
-            billing.pay(invoice, 100, on=ON)
-        with pytest.raises(RuntimeError):
-            billing.api.delete(f"/api/invoices/{invoice['id']}/payments/{paid['id']}")
-        with pytest.raises(RuntimeError):
-            billing.api.post(f"/api/invoices/{other['id']}/void", json={})
-    assert count(payments) == 1
-    with db.reading() as conn:
-        assert {row.status for row in conn.execute(select(invoices.c.status))} == {"issued"}
-    assert len(journal()) == entries
+    assert cli.main(["empty", "--yes"]) == 0
+
+    [entry] = posted()
+    assert (entry.kind, entry.event, entry.lines["cash"]) == ("opening_balance", "set", 4_000_000)
 
 
-def test_a_bills_add_edit_and_delete_that_cannot_post_change_nothing(billing):
-    from accountable.bills.tables import bills
+def test_emptying_with_no_opening_balance_leaves_no_entry(api, supplier):
+    add_bill(api, supplier)
 
-    bill_id = add_bill(billing)
-    entries = len(journal())
-    with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(post, "_write", lambda *_a, **_k: (_ for _ in ()).throw(RuntimeError("down")))
-        with pytest.raises(RuntimeError):
-            billing.api.post("/api/bills", json=bill(billing.organization, bill_number="B-2"))
-        with pytest.raises(RuntimeError):
-            billing.api.patch(f"/api/bills/{bill_id}", json={"amount_cents": 1})
-        with pytest.raises(RuntimeError):
-            billing.api.delete(f"/api/bills/{bill_id}")
-    with db.reading() as conn:
-        assert conn.execute(select(bills.c.amount_cents)).scalars().all() == [124000]
-    assert len(journal()) == entries
+    assert cli.main(["empty", "--yes"]) == 0
 
-
-def test_a_settings_save_that_cannot_post_leaves_the_settings_alone(billing):
-    with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(post, "_write", lambda *_a, **_k: (_ for _ in ()).throw(RuntimeError("down")))
-        with pytest.raises(RuntimeError):
-            opening(billing, 500000)
-    assert billing.api.get("/api/settings").json()["opening_balance_cents"] is None
-    assert journal() == []
-
-
-def test_a_refused_save_leaves_no_entry(billing):
-    reply = billing.api.post("/api/bills", json=bill(billing.organization, paid_on="2030-01-01"))
-    assert reply.status_code == 422
-    assert journal() == []
-
-
-def test_twenty_payments_and_bills_at_once_keep_the_four_checks(billing):
-    invoice = billing.issued(billing.line("Annual support plan"), on=ON)
-
-    def pay(number: int):
-        return billing.api.post(
-            f"/api/invoices/{invoice['id']}/payments",
-            json={"paid_on": "2026-10-10", "amount_cents": 1000, "method": "card"},
-        ).status_code
-
-    def add(number: int):
-        return billing.api.post("/api/bills", json=bill(billing.organization, bill_number=f"N-{number}")).status_code
-
-    with ThreadPoolExecutor(8) as pool:
-        codes = list(pool.map(pay, range(10))) + list(pool.map(add, range(10)))
-    assert codes == [201] * 20
-    hold()
-
-
-# Who made each change
-
-
-def test_each_entry_is_put_down_to_the_signed_in_person_whatever_the_request_says(billing, sign_in_as):
-    sign_in_as(DANA.id)
-    add_bill(billing, created_by=ALEX.id, updated_by=ALEX.id)
-    assert {entry["created_by"] for entry in journal()} == {DANA.id}
-
-
-def test_no_function_updates_or_deletes_a_journal_row_but_the_clearing_steps():
-    package = Path(post.__file__).parents[1]
-    pattern = re.compile(r"(update|delete)\(\s*(books_tables\.)?journal_|journal_\w+\.(update|delete)\(")
-    found = [
-        path.relative_to(package).as_posix()
-        for path in package.rglob("*.py")
-        if "migrations" not in path.parts and pattern.search(path.read_text(encoding="utf-8"))
-    ]
-    assert found == []
-
-
-@pytest.mark.parametrize("method", ["post", "patch", "put", "delete"])
-@pytest.mark.parametrize("path", ["balances", "months", "entries"])
-def test_the_books_have_no_route_that_writes(api, method, path):
-    assert getattr(api, method)(f"/api/books/{path}", **({} if method == "delete" else {"json": {}})).status_code == 405
+    assert posted() == []

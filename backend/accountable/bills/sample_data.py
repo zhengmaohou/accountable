@@ -8,15 +8,16 @@ left overdue. Those three, and the two latest trips, are dated from the seeding 
 keeps at least 6 bills due in the next 30 days and 3 overdue whatever the day.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Any
 
 from sqlalchemy import Connection, insert, select
 
-from accountable import months, who
+from accountable import books, who
+from accountable.bills import books as bills_books
 from accountable.bills.tables import bill_number_key, bills
-from accountable.books import post as books_post
 from accountable.crm.tables import organizations
 from accountable.sample import moment, put_down_to
 from accountable.users import add_missing_teammates, teammate
@@ -210,15 +211,11 @@ def sample_bills(today: date) -> list[SampleBill]:
 
 
 def paid_on(bill: SampleBill, number: int, today: date) -> date | None:
-    """A few days before its due date, once that's passed, and never before its bill date or after today.
-
-    Nor before the cash flow's first day, where the opening balance starts, so the sample data moves no
-    cash before it and the books' Cash agrees with the cash flow's (J13).
-    """
+    """A few days before its due date, once that's passed, and never before its bill date or after today."""
     due = bill.bill_date + DUE_AFTER
     if due >= today or bill.left_overdue:
         return None
-    return max(due - timedelta(days=2 + number % 5), months.last_months(today)[0].first_day)
+    return due - timedelta(days=2 + number % 5)
 
 
 def _put_down_to(number: int, bill_date: date, paid: date | None, today: date) -> dict[str, Any]:
@@ -262,6 +259,7 @@ def fill(conn: Connection, today: date) -> None:
     add_missing_teammates(conn)
     supplier_ids = {**_add_suppliers(conn, today), **_customers(conn)}
     counted = dict.fromkeys(NUMBERING, 0)
+    suppliers = {supplier_id: name for name, supplier_id in supplier_ids.items()}
     rows = []
     for number, bill in enumerate(sample_bills(today)):
         pattern, start = NUMBERING[bill.supplier]
@@ -283,24 +281,16 @@ def fill(conn: Connection, today: date) -> None:
                 **_put_down_to(number, bill.bill_date, paid, today),
             }
         )
-    ids = conn.scalars(insert(bills).returning(bills.c.id, sort_by_parameter_order=True), rows)
-    for bill_id, row in zip(ids, rows, strict=True):
-        _post(conn, bill_id, row)
+    bill_ids = conn.scalars(insert(bills).returning(bills.c.id, sort_by_parameter_order=True), rows).all()
+    books.post(conn, _entries(rows, bill_ids, suppliers))
 
 
-def _post(conn: Connection, bill_id: int, row: dict[str, Any]) -> None:
-    """The bill's entry, put down to who added it, and its paid entry, put down to who marked it paid."""
-    total = row["amount_cents"] + row["tax_cents"]
-    books_post.bill_added(
-        conn,
-        bill_id=bill_id,
-        on=row["bill_date"],
-        total_cents=total,
-        category=row["category"],
-        user=row["created_by"],
-        now=row["created_at"],
-    )
-    if row["paid_on"] is not None:
-        books_post.bill_paid(
-            conn, bill_id=bill_id, on=row["paid_on"], total_cents=total, user=row["updated_by"], now=row["updated_at"]
-        )
+def _entries(rows: list[dict[str, Any]], bill_ids: Sequence[int], suppliers: dict[int, str]) -> list[books.Entry]:
+    """Each bill's entry, put down to who added it, and each paid one's payment, to who marked it paid."""
+    entries = []
+    for row, bill_id in zip(rows, bill_ids, strict=True):
+        bill = {**row, "id": bill_id, "supplier_name": suppliers[row["organization_id"]]}
+        entries.append(bills_books.added(bill, row["created_by"], row["created_at"]))
+        if payment := bills_books.paid(bill, row["updated_by"], row["updated_at"]):
+            entries.append(payment)
+    return entries

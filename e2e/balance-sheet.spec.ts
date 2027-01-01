@@ -9,7 +9,7 @@ test.describe.configure({ mode: "serial" });
 test.beforeAll(resetToSampleData);
 
 type Stop = Record<string, string> & { on: string };
-type Entry = { id: number; lines: { account: string; debit_cents: number; credit_cents: number }[] };
+type Entry = { id: number; lines: { counted_in: string; debit_cents: number; credit_cents: number }[] };
 
 const FIGURES = [
   ["Cash", "cash"],
@@ -44,7 +44,7 @@ function written(day: string) {
 }
 
 async function stopsOf(request: APIRequestContext) {
-  const reply = await request.get("/api/books/balance-sheet");
+  const reply = await request.get("/api/accounting/balance-sheet");
   expect(reply.ok()).toBe(true);
   return ((await reply.json()) as { stops: Stop[] }).stops;
 }
@@ -69,28 +69,25 @@ async function barHeights(page: Page) {
   });
 }
 
-test("from the menu, every stop shows the books' balances on its date, balanced, with nothing at zero", async ({
+test("from the top bar, every stop shows the books' balances on its date, balanced, with nothing at zero", async ({
   page,
   request,
 }) => {
   const stops = await stopsOf(request);
   expect(stops).toHaveLength(12);
   await page.goto("/");
-  await page
-    .getByRole("banner")
-    .getByRole("button", { name: /^Menu( for .+)?$/ })
-    .click();
-  await page.getByRole("menuitem", { name: "Balance sheet" }).click();
+  await page.getByRole("navigation", { name: "Sections" }).getByRole("link", { name: "Accounting" }).click();
+  await page.getByRole("navigation", { name: "Reports" }).getByRole("link", { name: "Balance sheet" }).click();
   await expect(asOf(page)).toHaveText(`As of ${written(stops[11].on)} (today)`);
 
   for (const [place, stop] of stops.entries()) {
     await slider(page).fill(String(place));
     await expect(asOf(page)).toContainText(written(stop.on));
-    const reply = await request.get(`/api/books/balances?on=${stop.on}`);
-    const { accounts } = (await reply.json()) as { accounts: { key: string; balance_cents: string }[] };
-    const balance = Object.fromEntries(accounts.map((each) => [each.key, BigInt(each.balance_cents)]));
+    const reply = await request.get(`/api/accounting/balances?on=${stop.on}`);
+    const { accounts } = (await reply.json()) as { accounts: { account: string; balance_cents: string }[] };
+    const balance = Object.fromEntries(accounts.map((each) => [each.account, BigInt(each.balance_cents)]));
     const expenses = accounts
-      .filter(({ key }) => key.startsWith("expense_"))
+      .filter(({ account }) => account.startsWith("expense_"))
       .reduce((total, { balance_cents }) => total + BigInt(balance_cents), 0n);
     for (const [label, key] of FIGURES) {
       const value = key === "profit" ? balance.revenue - expenses : balance[key];
@@ -164,7 +161,7 @@ async function entriesUpTo(request: APIRequestContext, accounts: string[], day: 
   const asked = accounts.map((account) => `account=${account}`).join("&");
   const found: Entry[] = [];
   for (;;) {
-    const reply = await request.get(`/api/books/entries?${asked}&to=${day}&limit=500&offset=${found.length}`);
+    const reply = await request.get(`/api/accounting/entries?${asked}&to=${day}&limit=500&offset=${found.length}`);
     const page = (await reply.json()) as { total: number; entries: Entry[] };
     found.push(...page.entries);
     if (found.length >= page.total) return found;
@@ -177,7 +174,7 @@ function changes(entries: Entry[], accounts: string[]) {
     money(
       String(
         entry.lines
-          .filter((line) => accounts.includes(line.account))
+          .filter((line) => accounts.includes(line.counted_in))
           .reduce((total, line) => total + line.debit_cents - line.credit_cents, 0),
       ),
     ),

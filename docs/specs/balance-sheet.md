@@ -4,11 +4,11 @@ Part of the [spec](../spec.md), which has the summary, the terms, the quality ru
 
 ## Balance sheet
 
-The Balance sheet page under Accounting shows what the business owns and what it owes on a day in the last 12 months, and that the two are equal. Every figure comes from the books ([The books](books.md#the-books)). The page keeps no records of its own. It takes the place of that page's "coming soon" placeholder, and the other three Accounting pages stay as they are ([J15, J16](books.md#the-accounting-pages)).
+The Balance sheet page under Accounting shows what the business owns and what it owes on a day in the last 12 months, and that the two are equal. Every figure comes from the books ([The books](accounting.md#the-books)). The page keeps no records of its own. The other three Accounting pages still say their reports are coming soon ([J14, J15](accounting.md#the-accounting-section)).
 
 ### The figures
 
-- **Z1.** A day's figures count every entry in the books dated on or before it, and none dated after it. An entry is counted by its date, not by when it was recorded. A reversal is dated the same as the entry it reverses (J6), so voiding, deleting or correcting something today also changes the earlier days it was counted in.
+- **Z1.** A day's figures count every entry in the books dated on or before it, and none dated after it. An entry is counted by its date, not by when it was recorded. A reversal is dated the same as the entry it reverses (J5), so voiding, deleting or correcting something today also changes the earlier days it was counted in. Cash that moved before the opening balance's date counts as Owner's equity from that date on, as in any balance (J10).
 - **Z2.** There are six figures, in two columns:
 
   | Column | Figure | What it is |
@@ -23,7 +23,7 @@ The Balance sheet page under Accounting shows what the business owns and what it
 - **Z3.** Each column's total adds up its figures, below zero ones included. The two totals are equal to the cent. The backend works out each total from its own column, never one from the other, so a difference can't be hidden.
 - **Z4.** When the totals are equal, a check mark and "Balanced" show between them. When they differ, "The two sides don't balance." shows in their place with the difference, and which side is larger, such as "What the business owns is $120.00 more than the other side." The figures still show as the books have them. Both come from the day shown, so the slider can move from a day that balances to one that doesn't.
 - **Z5.** A figure below zero, such as an overdrawn Cash or a loss, stays in its column and shows with a minus sign, as in `-$4,250.00`. An account with nothing in it shows `$0.00`, never a blank.
-- **Z6.** Every amount carries its cents and is exact however large it gets, as the books' sums are (J12). The backend works out every figure, total and difference from its own today, and stores none of them.
+- **Z6.** Every amount carries its cents and is exact however large it gets, as the books' sums are. The backend works out every figure, total and difference from its own today, and stores none of them.
 
 ### The slider
 
@@ -40,14 +40,14 @@ The Balance sheet page under Accounting shows what the business owns and what it
 
 ### Behind a figure
 
-- **Z14.** Each of the six figures and the two totals is a button that opens a dialog of the entries behind it: every entry dated on or before the day shown that has a line on one of the figure's accounts, newest first and then as the books order them (J12). A figure's accounts are its own. Profit to date's are Revenue and the six expense accounts, and a total's are all those of its column. Reversed entries and their reversals are both listed, and so is an entry that leaves a total unchanged, such as a payment moving Receivable to Cash.
-- **Z15.** Each row shows the entry's date, what happened in words, such as "Invoice issued" or "Payment deleted", the record it came from, as a link to the entry's page (J4), the teammate who made the change, if one is recorded, and what the entry added to or took from the figure. The rows' amounts add up to the figure. The record is named by what its page is: an invoice's number, such as "INV-0042", a bill's supplier and bill number, such as "Northwind Software INV-881", or "Opening balance". A bill since deleted reads "Deleted bill", and one with no supplier left shows its bill number alone.
+- **Z14.** Each of the six figures and the two totals is a button that opens a dialog of the entries behind it: every entry dated on or before the day shown that has a line counting toward one of the figure's accounts (J10, J12), newest first and then in the order posted. A figure's accounts are its own. Profit to date's are Revenue and the six expense accounts, and a total's are all those of its column. Reversed entries and their reversals are both listed, and so is an entry that leaves a total unchanged, such as a payment moving Receivable to Cash.
+- **Z15.** Each row shows the entry's date, what happened in words, such as "Invoice issued" or "Payment deleted", the record it came from, as a link, the teammate who made the change, if one is recorded, and what the entry added to or took from the figure. The rows' amounts add up to the figure. The record is named by the words its entry keeps (J7), such as "INV-0042, Harbor & Pine", "Payment on INV-0042, Harbor & Pine", "Bill NS-10471, Northwind Software" or "Opening balance", and the link goes to the invoice, the bill or Company settings (J12). A record since deleted or renamed keeps those words.
 - **Z16.** The dialog shows the newest 100 entries, with how many there are in all, and "Show more" adds the next 100 until all are listed. A figure with no entries says "No entries up to Nov 30, 2025." Close and Escape close it, and focus goes back to the figure.
 
 ### The reads
 
-- **Z17.** `GET /api/books/balance-sheet` gives every stop in one reply, oldest first, each with its date, the six figures, the two totals and the difference, all as strings of digits (J12).
-- **Z18.** `GET /api/books/entries` takes `account` more than once, and then gives the entries with a line on any of them, each once. Each entry also has `name`, the record's name in Z15.
+- **Z17.** `GET /api/accounting/balance-sheet` gives every stop in one reply, oldest first, each with its date, the six figures, the two totals and the difference, all as strings of digits.
+- **Z18.** `GET /api/accounting/entries` takes `account` more than once, and then gives the entries with a line on any of them, each once. With `limit`, from 1 to 500, and `offset`, it gives that page of them, newest first. `total` is how many there are in all, and each line's `counted_in` is the account it counts toward (J10).
 - **Z19.** At the limits in Q1, the balance sheet and a page of entries each arrive in under 200ms, without a read for each stop or entry.
 - **Z20.** A page that can't load says so, as in N6.
 
@@ -59,12 +59,13 @@ The Balance sheet page under Accounting shows what the business owns and what it
 
 ### Balance sheet page
 
-The title "Balance sheet" sits at the top left, as on the other Accounting pages. Under it is one panel in the panel color, up to 880px wide and left-aligned with the title, holding the slider, the bars and the columns. The title and panel fit a 1440 by 900 window without scrolling.
+The title "Accounting" and the links to the four pages sit at the top, as on the other Accounting pages ([Accounting pages](accounting.md#accounting-pages)). Under them is one panel in the panel color, up to 880px wide and left-aligned with the title, holding the heading "Balance sheet", the slider, the bars and the columns. The title and panel fit a 1440 by 900 window without scrolling.
 
 ```
-Balance sheet
+Accounting   Profit and loss  [Balance sheet]  Journal  Aged balances
 
 +--------------------------------------------------------------------------------+
+|  Balance sheet                                                                 |
 |  As of Dec 31, 2026 (today)                                                    |
 |  o----o----o----o----o----o----o----o----o----o----o----(O)                    |
 |  Jan  Feb  Mar  Apr  May  Jun  Jul  Aug  Sep  Oct  Nov  Today           $150k  |

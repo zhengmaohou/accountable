@@ -8,7 +8,7 @@ import { plural } from "../lib/words";
 import { changeTo, type Behind } from "./figures";
 import { useEntries, type Entry, type Stop } from "./queries";
 
-/** What happened, for each of the books' events (Z15). */
+/** What happened, for each kind of entry and event the books post (Z15). */
 const EVENTS: Record<string, string> = {
   invoice_issued: "Invoice issued",
   invoice_voided: "Invoice voided",
@@ -16,22 +16,29 @@ const EVENTS: Record<string, string> = {
   payment_deleted: "Payment deleted",
   bill_added: "Bill added",
   bill_changed: "Bill changed",
-  bill_paid: "Bill paid",
-  bill_unpaid: "Bill marked unpaid",
   bill_deleted: "Bill deleted",
+  bill_payment_paid: "Bill paid",
+  bill_payment_changed: "Bill changed",
+  bill_payment_unpaid: "Bill marked unpaid",
+  bill_payment_deleted: "Bill deleted",
   opening_balance_set: "Opening balance set",
   opening_balance_changed: "Opening balance changed",
-  opening_balance_cleared: "Opening balance cleared",
+  opening_balance_removed: "Opening balance cleared",
 };
+
+/** The page of the record an entry came from. The settings have no id. */
+function address({ type, id }: Entry["record"]) {
+  return type === "settings" ? "/settings" : `/${type}s/${id}`;
+}
 
 function Row({ entry, behind }: { entry: Entry; behind: Behind }) {
   return (
     <li className="flex items-start gap-4 py-2.5">
       <span className="w-[92px] flex-none text-muted">{formatDate(entry.entry_date)}</span>
       <div className="min-w-0 flex-1">
-        <div>{EVENTS[entry.event] ?? entry.event}</div>
-        <Link to={entry.link} className="font-medium break-words">
-          {entry.name}
+        <div>{EVENTS[`${entry.kind}_${entry.event}`] ?? entry.event}</div>
+        <Link to={address(entry.record)} className="font-medium break-words">
+          {entry.label}
         </Link>
         {entry.created_by && <div className="text-[13px] leading-[18px] text-muted">{entry.created_by.name}</div>}
       </div>

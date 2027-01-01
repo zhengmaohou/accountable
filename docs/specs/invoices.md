@@ -2,6 +2,8 @@
 
 Part of the [spec](../spec.md), which has the summary, the terms, the quality rules and the index of every area file.
 
+Issuing and voiding an invoice, and recording and deleting a payment, also post to the books ([J3, J5](accounting.md#the-books)).
+
 ## Invoices
 
 - **V1.** Invoices is where billing happens: what the business has charged its customers for won deals, what they've paid and what they still owe. It's the eighth section in the top bar, after Quotes ([N1](shell.md#app-shell)), at `/invoices`, and each invoice has its own page at `/invoices/<id>` (N2).
@@ -123,8 +125,6 @@ The page is paper, white with its own ink, `#1F2A30`, and muted ink, `#5B6970`, 
 - **V31.** The row follows today, so invoices move into Overdue, and along the groups, as days pass, and it reads its figures again when the day changes, as the dashboard does.
 
 Invoices also give the cash flow at the top of the Money section its money in, the payments by the date they were paid, and its money expected in, the open invoices, each on its due date plus its customer's average days paid late ([Y2, Y5 and Y6](cash-flow.md#the-forecast)).
-
-- **V32.** Invoices post to the books ([J5 and J6](books.md#entries)), each inside the save that causes it (J7). Issuing an invoice debits Receivable with its total and credits Revenue with its subtotal and Tax payable with its tax, dated its issue date. Recording a payment debits Cash and credits Receivable, dated the payment's date. Voiding an invoice reverses its issue entry, and deleting a payment reverses its entry, each dated as the entry it reverses. A draft, saving a draft and deleting a draft post nothing. So Receivable always equals what issued invoices say is still owed (J11).
 
 An invoice's page also has an Accounting panel with the entries the invoice and its payments posted ([X6 to X9](journal.md#the-accounting-panel)), drafts included.
 

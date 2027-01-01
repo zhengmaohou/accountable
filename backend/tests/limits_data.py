@@ -1,8 +1,8 @@
 """Fills a database to the Q1 limits: 1,000 contacts, 500 deals, 5,000 activities, 500 products,
 1,000 quotes with 5,000 lines between them, the last a draft with 100 lines for the speed tests,
 1,000 invoices with 3,000 lines and 1,500 payments, and 1,000 bills, with an opening balance
-from before the oldest payment, so the cash flow folds every day of them, and the books' entries for
-all of them, posted by the code every save uses.
+from before the oldest payment, so the cash flow folds every day of them. Then gives all
+of it its entries in the books, as the app would have.
 
 Run on its own, it replaces everything in the ACCOUNTABLE_DB database, for the
 end-to-end stress tests. It refuses to touch the real data folder.
@@ -13,9 +13,8 @@ import sys
 from collections.abc import Sequence
 from datetime import date, datetime, timedelta
 from pathlib import Path
-from typing import Any
 
-from sqlalchemy import Connection, insert, select, update
+from sqlalchemy import Connection, Table, insert, select, update
 
 ORGANIZATIONS = 120
 CONTACTS = 1000
@@ -54,25 +53,27 @@ STAGE_SHARE = (
 
 def fill(conn: Connection, today: date) -> None:
     """Every record is put down to one of the made-up teammates, as in the sample data."""
+    for stage in STAGES:
+        stage(conn, today)
+
+
+def _now(today: date) -> datetime:
     from accountable import sample
 
-    now = sample.moment(today - timedelta(days=1), 3)
-    organization_ids, deal_ids, product_ids = _crm_and_products(conn, today, now)
-    _quotes(conn, today, now, deal_ids, product_ids)
-    _invoices(conn, today, now, organization_ids, deal_ids, product_ids)
-    _bills(conn, today, now, organization_ids)
-    _opening_balance(conn, today)
+    return sample.moment(today - timedelta(days=1), 3)
 
 
-def _crm_and_products(
-    conn: Connection, today: date, now: datetime
-) -> tuple[Sequence[int], Sequence[int], Sequence[int]]:
-    """The organizations', deals' and products' ids, in the order they were added."""
+def _ids(conn: Connection, table: Table) -> Sequence[int]:
+    """The ids an earlier stage added, in the order they were added."""
+    return conn.scalars(select(table.c.id).order_by(table.c.id)).all()
+
+
+def fill_organizations_contacts_and_products(conn: Connection, today: date) -> None:
     from accountable import users, who
-    from accountable.crm import rules
-    from accountable.crm.tables import activities, contacts, organizations
+    from accountable.crm.tables import contacts, organizations
     from accountable.products.tables import name_key, products
 
+    now = _now(today)
     users.add_missing_teammates(conn)
 
     organization_ids = conn.scalars(
@@ -88,8 +89,8 @@ def _crm_and_products(
         ],
     ).all()
 
-    contact_ids = conn.scalars(
-        insert(contacts).returning(contacts.c.id, sort_by_parameter_order=True),
+    conn.execute(
+        insert(contacts),
         [
             {
                 "name": f"Contact {number:04d}",
@@ -102,10 +103,40 @@ def _crm_and_products(
             }
             for number in range(CONTACTS)
         ],
-    ).all()
+    )
+    conn.execute(
+        insert(products),
+        [
+            {
+                "name": f"Product {number:03d} for a long stretch of work",
+                "name_key": name_key(f"Product {number:03d} for a long stretch of work"),
+                "description": f"Description of product {number}, long enough to be cut short in the table",
+                "unit_price_cents": 4950 + number * 13_757 % 9_000_000,
+                "active": number % 10 != 0,
+                **who.added(users.teammate(number), now),
+            }
+            for number in range(PRODUCTS)
+        ],
+    )
 
-    deal_ids = []
-    for number in range(DEALS):
+
+def fill_first_deals(conn: Connection, today: date) -> None:
+    _deals(conn, today, range(DEALS // 2))
+
+
+def fill_other_deals(conn: Connection, today: date) -> None:
+    _deals(conn, today, range(DEALS // 2, DEALS))
+
+
+def _deals(conn: Connection, today: date, numbers: range) -> None:
+    """Deals go through the app's rules one at a time, so they're the slowest to add."""
+    from accountable import users
+    from accountable.crm import rules
+    from accountable.crm.tables import contacts, organizations
+
+    now = _now(today)
+    organization_ids, contact_ids = _ids(conn, organizations), _ids(conn, contacts)
+    for number in numbers:
         stage = STAGE_SHARE[number]
         steps = [*rules.OPEN_STAGES[: 1 + number % 4]]
         close = (
@@ -141,8 +172,14 @@ def _crm_and_products(
                 now=now,
                 user_id=users.teammate(number + 1),
             )
-        deal_ids.append(deal_id)
 
+
+def fill_activities(conn: Connection, today: date) -> None:
+    from accountable import users, who
+    from accountable.crm.tables import activities, contacts, deals
+
+    now = _now(today)
+    contact_ids, deal_ids = _ids(conn, contacts), _ids(conn, deals)
     rows = []
     for number in range(ACTIVITIES):
         on_deal = number % 2 == 0
@@ -161,30 +198,18 @@ def _crm_and_products(
         )
     conn.execute(insert(activities), rows)
 
-    product_ids = conn.scalars(
-        insert(products).returning(products.c.id, sort_by_parameter_order=True),
-        [
-            {
-                "name": f"Product {number:03d} for a long stretch of work",
-                "name_key": name_key(f"Product {number:03d} for a long stretch of work"),
-                "description": f"Description of product {number}, long enough to be cut short in the table",
-                "unit_price_cents": 4950 + number * 13_757 % 9_000_000,
-                "active": number % 10 != 0,
-                **who.added(users.teammate(number), now),
-            }
-            for number in range(PRODUCTS)
-        ],
-    ).all()
-    return organization_ids, deal_ids, product_ids
 
-
-def _quotes(conn: Connection, today: date, now: datetime, deal_ids: Sequence[int], product_ids: Sequence[int]) -> None:
+def fill_quotes(conn: Connection, today: date) -> None:
     """Two quotes on each deal, all four statuses among them with no deal accepting two, and a
     company name, so the 100-line draft's PDF can be made."""
     from accountable import users, who
     from accountable.company.tables import company_settings, number_counters
     from accountable.crm.tables import deals
+    from accountable.products.tables import products
     from accountable.quotes.tables import quote_lines, quotes
+
+    now = _now(today)
+    deal_ids, product_ids = _ids(conn, deals), _ids(conn, products)
 
     conn.execute(update(company_settings).values(company_name="Limits Company", tax_rate=8875))
     stages = {row.id: row.stage for row in conn.execute(select(deals.c.id, deals.c.stage))}
@@ -238,19 +263,17 @@ def _quotes(conn: Connection, today: date, now: datetime, deal_ids: Sequence[int
     )
 
 
-def _invoices(
-    conn: Connection,
-    today: date,
-    now: datetime,
-    organization_ids: Sequence[int],
-    deal_ids: Sequence[int],
-    product_ids: Sequence[int],
-) -> None:
+def fill_invoices(conn: Connection, today: date) -> None:
     """Every status: a tenth drafts, a tenth void, and the rest issued over the last 11 months,
     so some are overdue in each group, with payments on most of them."""
     from accountable import users, who
     from accountable.company import tax
+    from accountable.crm.tables import deals, organizations
     from accountable.invoices.tables import invoice_lines, invoices, payments
+    from accountable.products.tables import products
+
+    now = _now(today)
+    organization_ids, deal_ids, product_ids = _ids(conn, organizations), _ids(conn, deals), _ids(conn, products)
 
     won = [deal_id for number, deal_id in enumerate(deal_ids) if STAGE_SHARE[number] == "won"]
     rows, lines = [], []
@@ -304,46 +327,7 @@ def _invoices(
             for place, (quantity, price) in enumerate(quantities, start=1)
         ],
     )
-    made = _payments(rows, invoice_ids, today, now)
-    payment_ids = conn.scalars(insert(payments).returning(payments.c.id, sort_by_parameter_order=True), made).all()
-    _post_invoices(conn, rows, invoice_ids, now)
-    _post_payments(conn, made, payment_ids, now)
-
-
-def _post_invoices(conn: Connection, rows: list[dict], invoice_ids: Sequence[int], now: datetime) -> None:
-    """Each issued and void invoice's entry, and a void one's reversal, through the code every save uses."""
-    from accountable.books import post
-
-    for invoice_id, row in zip(invoice_ids, rows, strict=True):
-        if row["status"] == "draft":
-            continue
-        post.invoice_issued(
-            conn,
-            invoice_id=invoice_id,
-            on=row["issue_date"],
-            subtotal_cents=row["subtotal_cents"],
-            tax_cents=row["tax_cents"],
-            total_cents=row["total_cents"],
-            user=row["issued_by"],
-            now=now,
-        )
-        if row["status"] == "void":
-            post.reverse(conn, source=post.invoice_source(invoice_id), event="invoice_voided", user=None, now=now)
-
-
-def _post_payments(conn: Connection, made: list[dict], payment_ids: Sequence[int], now: datetime) -> None:
-    from accountable.books import post
-
-    for payment_id, payment in zip(payment_ids, made, strict=True):
-        post.payment_recorded(
-            conn,
-            payment_id=payment_id,
-            invoice_id=payment["invoice_id"],
-            on=payment["paid_on"],
-            cents=payment["amount_cents"],
-            user=payment["created_by"],
-            now=now,
-        )
+    conn.execute(insert(payments), _payments(rows, invoice_ids, today, now))
 
 
 def _payments(rows: list[dict], invoice_ids, today: date, now) -> list[dict]:
@@ -382,13 +366,15 @@ class _Line:
         self.quantity, self.unit_price_cents = quantity, unit_price_cents
 
 
-def _bills(conn: Connection, today: date, now: datetime, organization_ids: Sequence[int]) -> None:
+def fill_bills(conn: Connection, today: date) -> None:
     """Dated over the last year, due 30 days on. Those due before today are paid, but for one in 10."""
     from accountable import users, who
     from accountable.bills.tables import bill_number_key, bills
-    from accountable.books import post
+    from accountable.crm.tables import organizations
 
-    bill_rows: list[dict[str, Any]] = []
+    now = _now(today)
+    organization_ids = _ids(conn, organizations)
+    bill_rows = []
     for number in range(BILLS):
         bill_date = today - timedelta(days=number * 7 % 360)
         due_date = bill_date + timedelta(days=30)
@@ -409,26 +395,105 @@ def _bills(conn: Connection, today: date, now: datetime, organization_ids: Seque
                 **who.added(users.teammate(number), now),
             }
         )
-    bill_ids = conn.scalars(insert(bills).returning(bills.c.id, sort_by_parameter_order=True), bill_rows).all()
-    for bill_id, row in zip(bill_ids, bill_rows, strict=True):
-        total = row["amount_cents"] + row["tax_cents"]
-        user = row["created_by"]
-        post.bill_added(
-            conn, bill_id=bill_id, on=row["bill_date"], total_cents=total, category=row["category"], user=user, now=now
-        )
-        if row["paid_on"] is not None:
-            post.bill_paid(conn, bill_id=bill_id, on=row["paid_on"], total_cents=total, user=user, now=now)
+    conn.execute(insert(bills), bill_rows)
+    _opening_balance(conn, today)
 
 
 def _opening_balance(conn: Connection, today: date) -> None:
     """400 days back, before the oldest payment and paid bill, which are under a year old."""
-    from accountable import sample
-    from accountable.books import post
     from accountable.company.tables import company_settings
 
-    on = today - timedelta(days=400)
-    conn.execute(update(company_settings).values(opening_balance_cents=25_000_000, opening_balance_on=on))
-    post.opening_balance(conn, on=on, cents=25_000_000, user=None, now=sample.moment(today - timedelta(days=1), 3))
+    conn.execute(
+        update(company_settings).values(
+            opening_balance_cents=25_000_000, opening_balance_on=today - timedelta(days=400)
+        )
+    )
+
+
+def post_invoice_books(conn: Connection, today: date) -> None:
+    from accountable import books, users
+    from accountable.crm.tables import organizations
+    from accountable.invoices import books as invoices_books
+    from accountable.invoices.tables import invoices
+
+    now = _now(today)
+    issued = conn.execute(
+        select(invoices, organizations.c.name.label("organization_name"))
+        .join(organizations, organizations.c.id == invoices.c.organization_id)
+        .where(invoices.c.status != "draft")
+        .order_by(invoices.c.id)
+    ).all()
+    books.post(
+        conn,
+        [invoices_books.issued(row._mapping, row.organization_name, row.issued_by, now) for row in issued],
+    )
+    for number, row in enumerate(issued):
+        if row.status == "void":
+            books.reverse(conn, books.INVOICE, row.id, "voided", users.teammate(number), now)
+
+
+def post_payment_books(conn: Connection, today: date) -> None:
+    from accountable import books
+    from accountable.crm.tables import organizations
+    from accountable.invoices import books as invoices_books
+    from accountable.invoices.tables import invoices, payments
+
+    now = _now(today)
+    made = conn.execute(
+        select(payments, invoices.c.number, organizations.c.name.label("organization_name"))
+        .join(invoices, invoices.c.id == payments.c.invoice_id)
+        .join(organizations, organizations.c.id == invoices.c.organization_id)
+        .order_by(payments.c.id)
+    ).all()
+    books.post(
+        conn,
+        [invoices_books.recorded(row._mapping, row.number, row.organization_name, row.created_by, now) for row in made],
+    )
+
+
+def post_bill_books(conn: Connection, today: date) -> None:
+    """The bills' entries and their payments', then the opening balance's."""
+    from accountable import books
+    from accountable.bills import books as bills_books
+    from accountable.bills.tables import bills
+    from accountable.company import books as company_books
+    from accountable.company.documents import current_settings
+    from accountable.crm.tables import organizations
+
+    now = _now(today)
+    entries = []
+    for row in conn.execute(
+        select(bills, organizations.c.name.label("supplier_name"))
+        .join(organizations, organizations.c.id == bills.c.organization_id)
+        .order_by(bills.c.id)
+    ):
+        entries.append(bills_books.added(row._mapping, row.created_by, now))
+        if payment := bills_books.paid(row._mapping, row.updated_by, now):
+            entries.append(payment)
+    books.post(conn, entries)
+    company_books.post_opening(conn, current_settings(conn)._mapping, None, now)
+
+
+def post_books(conn: Connection, today: date) -> None:
+    """Gives the filled records their entries."""
+    for stage in POSTING:
+        stage(conn, today)
+
+
+POSTING = (post_invoice_books, post_payment_books, post_bill_books)
+"""The stages of post_books, for the speed tests, as STAGES is for fill."""
+
+STAGES = (
+    fill_organizations_contacts_and_products,
+    fill_first_deals,
+    fill_other_deals,
+    fill_activities,
+    fill_quotes,
+    fill_invoices,
+    fill_bills,
+)
+"""The fill in order. Each stage builds on the records the ones before it added, and the speed
+tests build them one at a time, so that none is a slow test's setup."""
 
 
 def main() -> int:
@@ -442,6 +507,7 @@ def main() -> int:
     with db.writing() as conn:
         cli._wipe(conn)
         fill(conn, date.today())
+        post_books(conn, date.today())
     print(f"Filled {Path(path).name} to the limits.")
     return 0
 

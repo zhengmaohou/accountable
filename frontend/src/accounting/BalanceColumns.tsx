@@ -33,7 +33,7 @@ export function BalanceColumns({ stop, onOpen }: { stop: Stop; onOpen: Open }) {
       <div className="grid grid-cols-2">
         {SIDES.map(({ side, heading, total }) => (
           <section key={side} aria-label={heading} className="flex min-w-0 flex-col px-3">
-            <h2 className="mb-1 text-[13px] leading-[18px] font-semibold">{heading}</h2>
+            <h3 className="mb-1 text-[13px] leading-[18px] font-semibold">{heading}</h3>
             <ul>
               {figuresOf(side).map((figure) => (
                 <li key={figure.key}>

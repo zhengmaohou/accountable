@@ -16,7 +16,7 @@ afterEach(() => {
 });
 
 async function show(reply: unknown = sheet()) {
-  const calls = mockApi({ "GET /books/balance-sheet": reply });
+  const calls = mockApi({ "GET /accounting/balance-sheet": reply });
   const view = renderApp(<BalanceSheet />);
   await screen.findByRole("slider", { name: "As of" });
   return { calls, ...view };
@@ -27,7 +27,7 @@ const choose = (place: number) => fireEvent.change(slider(), { target: { value: 
 const owned = () => within(screen.getByRole("region", { name: "What the business owns" }));
 const owed = () => within(screen.getByRole("region", { name: "What it owes and what belongs to the owner" }));
 const rows = (side: ReturnType<typeof owned>) => side.getAllByRole("button").map((button) => button.textContent);
-const reads = (calls: Call[]) => calls.filter((call) => call.path === "/books/balance-sheet").length;
+const reads = (calls: Call[]) => calls.filter((call) => call.path === "/accounting/balance-sheet").length;
 
 /** The drawn segments in an account's color, each with its left edge and height. */
 function segments(color: string) {
@@ -54,7 +54,7 @@ function axis() {
 describe("the balance sheet", () => {
   it("opens at today with the six figures, both totals and Balanced", async () => {
     await show();
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Balance sheet");
+    expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("Balance sheet");
     expect(screen.getByText(/^As of/).textContent).toBe("As of Dec 31, 2026 (today)");
     expect(slider().value).toBe("11");
     expect(rows(owned())).toEqual(["Cash $98,120.00", "Receivable $48,250.00", "Total $146,370.00"]);
@@ -148,7 +148,7 @@ describe("the balance sheet", () => {
   });
 
   it("says a failed read so, with Try again (Z20)", async () => {
-    mockApi({ "GET /books/balance-sheet": () => ({ status: 500, body: { detail: "Something went wrong." } }) });
+    mockApi({ "GET /accounting/balance-sheet": () => ({ status: 500, body: { detail: "Something went wrong." } }) });
     renderApp(<BalanceSheet />);
     expect(await screen.findByText("Couldn't load this.")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();

@@ -10,7 +10,7 @@ from pathlib import Path
 from sqlalchemy import Connection, delete, insert, update
 
 from accountable import months, who
-from accountable.books import post as books_post
+from accountable.company import books as company_books
 from accountable.company import logo
 from accountable.company.tables import company_logo, company_settings
 from accountable.users import TEAMMATES, add_missing_teammates
@@ -47,19 +47,13 @@ def fill(conn: Connection, today: date, now: datetime) -> None:
     """Writes the sample company, its opening balance and its logo over the settings, put down
     to Dana Whitfield at this moment (M7)."""
     add_missing_teammates(conn)
+    opening = {"opening_balance_cents": SAMPLE_OPENING_BALANCE_CENTS, "opening_balance_on": opening_day(today)}
     conn.execute(
         update(company_settings)
         .where(company_settings.c.id == 1)
-        .values(
-            **SAMPLE_COMPANY,
-            opening_balance_cents=SAMPLE_OPENING_BALANCE_CENTS,
-            opening_balance_on=opening_day(today),
-            **who.changed(DANA_WHITFIELD, now),
-        )
+        .values(**SAMPLE_COMPANY, **opening, **who.changed(DANA_WHITFIELD, now))
     )
-    books_post.opening_balance(
-        conn, on=opening_day(today), cents=SAMPLE_OPENING_BALANCE_CENTS, user=DANA_WHITFIELD, now=now
-    )
+    company_books.post_opening(conn, opening, DANA_WHITFIELD, now)
     image = SAMPLE_LOGO.read_bytes()
     checked = logo.check(image)
     conn.execute(delete(company_logo))

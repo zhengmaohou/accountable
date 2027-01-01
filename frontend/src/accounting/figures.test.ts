@@ -87,14 +87,14 @@ describe("a bar's drawn segments", () => {
 describe("what an entry adds to a figure", () => {
   const payment = {
     lines: [
-      { account: "cash", debit_cents: 600, credit_cents: 0 },
-      { account: "receivable", debit_cents: 0, credit_cents: 600 },
+      { account: "cash", counted_in: "cash", debit_cents: 600, credit_cents: 0 },
+      { account: "receivable", counted_in: "receivable", debit_cents: 0, credit_cents: 600 },
     ],
   };
   const bill = {
     lines: [
-      { account: "expense_travel", debit_cents: 50, credit_cents: 0 },
-      { account: "payable", debit_cents: 0, credit_cents: 50 },
+      { account: "expense_travel", counted_in: "expense_travel", debit_cents: 50, credit_cents: 0 },
+      { account: "payable", counted_in: "payable", debit_cents: 0, credit_cents: 50 },
     ],
   };
   const figure = (key: string) => behindFigure(FIGURES.find((each) => each.key === key)!);

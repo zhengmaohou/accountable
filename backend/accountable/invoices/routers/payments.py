@@ -9,9 +9,9 @@ from datetime import date
 from fastapi import APIRouter, HTTPException
 from sqlalchemy import Connection, Row, delete, func, insert, select
 
-from accountable import api, db
+from accountable import api, books, db
 from accountable.auth import CurrentUser
-from accountable.books import post as books_post
+from accountable.invoices import books as invoices_books
 from accountable.invoices import figures, schemas
 from accountable.invoices.routers.invoices import detail, get_row, refuse
 from accountable.invoices.tables import ISSUED, payments
@@ -56,21 +56,13 @@ def record_payment(
             raise refuse(schemas.NO_PAYMENT_TAKEN)
         owed = figures.owed(invoice.status, invoice.total_cents, _paid(conn, invoice_id))
         _refuse_a_bad_payment(body, invoice, owed, today)
-        received = body.model_dump()
-        payment_id = conn.execute(
+        payment = conn.execute(
             insert(payments)
-            .values(invoice_id=invoice_id, **received, created_by=user, created_at=now)
-            .returning(payments.c.id)
-        ).scalar_one()
-        books_post.payment_recorded(
-            conn,
-            payment_id=payment_id,
-            invoice_id=invoice_id,
-            on=received["paid_on"],
-            cents=received["amount_cents"],
-            user=user,
-            now=now,
-        )
+            .values(invoice_id=invoice_id, **body.model_dump(), created_by=user, created_at=now)
+            .returning(payments)
+        ).one()
+        entry = invoices_books.recorded(payment._mapping, invoice.number, invoice.organization_name, user, now)
+        books.post(conn, [entry])
         return detail(conn, invoice_id, today)
 
 
@@ -84,12 +76,6 @@ def delete_payment(
         this_payment = (payments.c.id == payment_id) & (payments.c.invoice_id == invoice_id)
         if conn.scalar(select(payments.c.id).where(this_payment)) is None:
             raise HTTPException(404, "Payment not found")
-        books_post.reverse(
-            conn,
-            source=books_post.payment_source(payment_id, invoice_id),
-            event="payment_deleted",
-            user=user,
-            now=now,
-        )
         conn.execute(delete(payments).where(this_payment))
+        books.reverse(conn, books.PAYMENT, payment_id, "deleted", user, now)
         return detail(conn, invoice_id, today)

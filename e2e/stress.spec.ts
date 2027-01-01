@@ -115,16 +115,24 @@ for (const [name, route] of [
   });
 }
 
-// The books' balances, totals by month, balance sheet and pages of entries, from the entries of every invoice, payment and bill (Q1, J14).
+// The books' balances, totals by month, balance sheet and pages of entries, from the entries of every invoice, payment and bill (Q1, Z19).
 for (const [name, route] of [
-  ["The books' balances", "/api/books/balances"],
-  ["The books' totals by month", "/api/books/months"],
-  ["A page of the books' entries", "/api/books/entries"],
-  ["The balance sheet's stops", "/api/books/balance-sheet"],
+  ["The books' balances", "/api/accounting/balances"],
+  ["The books' totals by month", "/api/accounting/months"],
+  ["A page of the books' entries", "/api/accounting/entries?limit=100"],
+  ["The balance sheet's stops", "/api/accounting/balance-sheet"],
   // The profit to date's accounts, which the most entries are on (Z19).
   [
     "A page of the entries behind the profit to date",
-    `/api/books/entries?${["revenue", "software", "contractors", "travel", "office", "marketing", "other"]
+    `/api/accounting/entries?limit=100&to=${isoDay()}&${[
+      "revenue",
+      "software",
+      "contractors",
+      "travel",
+      "office",
+      "marketing",
+      "other",
+    ]
       .map((name) => `account=${name === "revenue" ? name : `expense_${name}`}`)
       .join("&")}`,
   ],

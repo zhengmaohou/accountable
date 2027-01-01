@@ -42,14 +42,12 @@ A new Accounting section in the menu has four pages for the reports to come: Pro
 
 ## Decisions
 
-- Entries for records that already exist are posted by the migration, dated by each record's own dates, with no person recorded as having made the change.
-- A line of an entry whose amount is zero, such as the tax on an invoice with no tax, is left out; an entry with no money at all, such as a zero opening balance, isn't posted.
-- Deleting a bill reverses its bill entry, and its paid entry too if it was paid; marking a bill unpaid reverses the paid entry, each dated as the entry it reverses.
-- Changing the opening balance or its date reverses the old entry and posts a new one; clearing it only reverses.
-- "Cash today" counts entries dated up to and including today, matching the cash flow's definition, so entries dated in the future don't count.
-- "Accounting section in the menu" means the menu under the initials, as a group of four links, not a tenth top bar link: the bar's nine sections must fit at 1280px (N1), and every test that counts its links stays as it is.
-- The books are an area at the bottom of the layout, beside `company/`, importing only the top level, so invoices, bills and `company/` can post inside their own transactions without importing each other. Each posting passes plain values, never another area's table.
-- Each entry keeps the page it links to, set when it's posted: a payment's is its invoice's, since payments have no page, and the opening balance's is `/settings`. A deleted record's entries keep their address, which shows the "no longer exists" page.
-- `npm run empty` and the clearing steps are the only things that remove entries, and only with the records. Empty then posts the opening balance's entry again from the settings it leaves, so the books agree with them.
-- The ledger's Cash counts every entry, while the cash flow counts only from the opening balance's date, so they can differ if money moved before that date. The sample data moves none, which is what success criterion 4 tests. The cash flow itself isn't changed.
-- A bill save posts only when the amount, tax, category, bill date or paid date changed, and a bill with no change to money, such as its notes, due date or supplier, posts nothing.
+- Cash moved before the opening balance's date is already in that balance: entries post as above, but from that date on, Cash leaves those lines out and Owner's equity takes them in, so Cash matches the dashboard and the books still balance.
+- Only what the books hold counts as a change: editing a bill's notes, number or supplier posts nothing, a zero amount posts no line or entry, and an overdrawn opening balance credits Cash and debits Owner's equity.
+- Existing records get entries for how they stand now (a void invoice gets its issue and reversal, deleted records and earlier versions get none), credited to whoever the record names, or to nobody if it names none.
+- Receivable and Payable are matched to the records over every entry, whatever its date, so a bill dated in the future counts, while a balance on a given date counts only entries dated up to it.
+- `npm run seed` and `npm run empty` clear the books along with the records, which isn't changing history, and `empty` then posts the opening balance it keeps again.
+- "The menu" in this intent is the top bar's sections, so Accounting is a tenth link there with its four pages linked inside it, not a group in the menu under your initials.
+- Ten links don't fit at today's sizes, so below 1680px the bar drops icons and tightens its spacing and the search box; the 1280px fit is worked out from font widths and still needs checking in a browser.
+- The opening balance rule above applies to balances, including each month's closing balance, while a month's debits and credits stay as the entries stand.
+- A deleted bill's entries keep words naming it and still point at it, which shows "This bill no longer exists", and a deleted payment's entries lead to its invoice.

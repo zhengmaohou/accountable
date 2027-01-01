@@ -1,7 +1,6 @@
 import { useRef, useState } from "react";
 
 import { LoadFailed } from "../../components/LoadFailed";
-import { PageHeader } from "../../components/PageHeader";
 import { useToday } from "../../lib/useToday";
 import { BalanceBars, BARS } from "../BalanceBars";
 import { BalanceColumns } from "../BalanceColumns";
@@ -24,7 +23,7 @@ function Sheet({ stops }: { stops: Stop[] }) {
   const opener = useRef<HTMLElement>(null);
 
   return (
-    <section aria-label="Figures" className="panel w-full max-w-[880px] px-5 py-4">
+    <div className="mt-2">
       <StopSlider stops={stops} index={index} today={today} onChoose={setChosen} />
       <div className="mt-4">
         <BalanceBars stops={stops} index={index} />
@@ -47,7 +46,7 @@ function Sheet({ stops }: { stops: Stop[] }) {
           onCloseFocus={() => opener.current?.focus()}
         />
       )}
-    </section>
+    </div>
   );
 }
 
@@ -56,12 +55,10 @@ export function BalanceSheet() {
   const sheet = useBalanceSheet();
   const { data } = sheet;
   return (
-    <>
-      <PageHeader title="Balance sheet" />
-      <div className="px-6 pb-6">
-        <LoadFailed keeping={data !== undefined} error={sheet.error} onRetry={() => void sheet.refetch()} />
-        {data && <Sheet stops={data} />}
-      </div>
-    </>
+    <section aria-label="Figures" className="panel w-full max-w-[880px] px-[18px] py-4">
+      <h2>Balance sheet</h2>
+      <LoadFailed keeping={data !== undefined} error={sheet.error} onRetry={() => void sheet.refetch()} />
+      {data && <Sheet stops={data} />}
+    </section>
   );
 }

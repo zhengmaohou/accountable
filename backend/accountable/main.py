@@ -22,12 +22,12 @@ from starlette.responses import Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from accountable import api, auth, cli, db, search, settings, users
+from accountable.accounting import router as accounting
+from accountable.accounting import schemas as accounting_schemas
 from accountable.bills import cash as bills_cash
 from accountable.bills import router as bills
 from accountable.bills import schemas as bills_schemas
 from accountable.bills import tables as bills_tables
-from accountable.books import router as books_router
-from accountable.books import schemas as books_schemas
 from accountable.cash import Cash
 from accountable.cashflow import router as cashflow
 from accountable.cashflow import schemas as cashflow_schemas
@@ -49,7 +49,6 @@ from accountable.products import search as products_search
 from accountable.quotes import router as quotes
 from accountable.quotes import schemas as quotes_schemas
 from accountable.quotes import tables as quotes_tables
-from accountable.record_names import Namer
 
 FRONTEND = db.ROOT / "frontend" / "dist"
 
@@ -70,9 +69,6 @@ class Area:
     """The money it moves or expects, for the cash flow (Y1 to Y22)."""
     numbered: Sequence[Numbered] = ()
     """Where its documents keep the numbers they take, so a new prefix can't match one (B6)."""
-
-    namers: Sequence[Namer] = ()
-    """How its records are named from their pages' addresses, for the books' entries."""
 
     @property
     def route_starts(self) -> set[str]:
@@ -108,20 +104,13 @@ AREAS = [
         holds=invoices_tables.HOLDS,
         cash=invoices_cash.CASH,
         numbered=invoices_tables.NUMBERED,
-        namers=invoices_tables.NAMERS,
     ),
     # Bills aren't searched from the top bar (K1), and each one holds its supplier (D4).
-    Area(
-        routers=[bills.router],
-        messages=bills_schemas.FIELD_MESSAGES,
-        holds=bills_tables.HOLDS,
-        cash=bills_cash.CASH,
-        namers=bills_tables.NAMERS,
-    ),
+    Area(routers=[bills.router], messages=bills_schemas.FIELD_MESSAGES, holds=bills_tables.HOLDS, cash=bills_cash.CASH),
     # The cash flow keeps no records, and reads every area's money from the app.
     Area(routers=[cashflow.router], messages=cashflow_schemas.FIELD_MESSAGES),
-    # The books keep their own tables, post nothing from here, and give no holds, cash or search kinds.
-    Area(routers=[books_router.router], messages=books_schemas.FIELD_MESSAGES),
+    # Accounting reads the books, which every area that moves money posts to.
+    Area(routers=[accounting.router], messages=accounting_schemas.FIELD_MESSAGES),
 ]
 
 
@@ -143,7 +132,6 @@ def make_app(
     app.state.holds = [hold for area in AREAS for hold in area.holds]
     app.state.cash = [area.cash for area in AREAS if area.cash is not None]
     app.state.numbered = [numbered for area in AREAS for numbered in area.numbered]
-    app.state.namers = [namer for area in AREAS for namer in area.namers]
 
     # Each middleware added goes outside the ones before it, so a request meets these
     # in the opposite order: the host, then the token, then the body's size, then its

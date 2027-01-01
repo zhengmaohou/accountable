@@ -1,15 +1,11 @@
-import { FileText, Package, Receipt, ReceiptText } from "lucide-react";
+import { BookOpen, FileText, Package, Receipt, ReceiptText } from "lucide-react";
 import { useEffect } from "react";
-import { Navigate, createBrowserRouter } from "react-router";
+import { createBrowserRouter, Navigate } from "react-router";
 import { RouterProvider } from "react-router/dom";
 
+import { Accounting, REPORTS } from "./accounting/pages/Accounting";
 import { BillsPanel } from "./bills/BillsPanel";
 import { BillsMoney } from "./bills/charts/MoneySection";
-import { ACCOUNTING_LINKS } from "./books/links";
-import { AgedBalances } from "./books/pages/AgedBalances";
-import { BalanceSheet } from "./books/pages/BalanceSheet";
-import { Journal } from "./books/pages/Journal";
-import { ProfitAndLoss } from "./books/pages/ProfitAndLoss";
 import { CashFlowRow } from "./cashflow/CashFlowRow";
 import { Bill } from "./bills/pages/Bill";
 import { Bills } from "./bills/pages/Bills";
@@ -47,7 +43,7 @@ import { dealQuotesPanel, organizationQuotesPanel } from "./quotes/panels";
 const ICON_SIZE = 17;
 
 // The top bar's sections, area by area. The design reference has icons for the CRM's.
-// Products, Quotes, Invoices and Bills take lucide's, drawn as Icon draws its own.
+// Products, Quotes, Invoices, Bills and Accounting take lucide's, drawn as Icon draws its own.
 const SECTIONS: Section[] = [
   { to: "/", label: "Dashboard", icon: <Icon name="dashboard" size={ICON_SIZE} /> },
   { to: "/organizations", label: "Organizations", icon: <Icon name="organizations" size={ICON_SIZE} /> },
@@ -73,6 +69,11 @@ const SECTIONS: Section[] = [
     to: "/bills",
     label: "Bills",
     icon: <Receipt size={ICON_SIZE} strokeWidth={1.75} className="flex-none" aria-hidden="true" />,
+  },
+  {
+    to: "/accounting",
+    label: "Accounting",
+    icon: <BookOpen size={ICON_SIZE} strokeWidth={1.75} className="flex-none" aria-hidden="true" />,
   },
 ];
 
@@ -102,12 +103,9 @@ function Money() {
 
 const DASHBOARD_SECTIONS: DashboardSection[] = [{ name: "money", Section: Money }];
 
-// Each group of links in the user's menu, after the themes.
-const MENU_LINKS = [ACCOUNTING_LINKS];
-
 function AppShell() {
   useMeta(); // Fetched early, because it never changes and forms need it straight away.
-  return <Shell sections={SECTIONS} search={<Search groups={SEARCH_GROUPS} />} menuLinks={MENU_LINKS} />;
+  return <Shell sections={SECTIONS} search={<Search groups={SEARCH_GROUPS} />} />;
 }
 
 const router = createBrowserRouter([
@@ -131,11 +129,8 @@ const router = createBrowserRouter([
       { path: "/invoices/:id", element: <Invoice /> },
       { path: "/bills", element: <Bills /> },
       { path: "/bills/:id", element: <Bill /> },
-      { path: "/accounting", element: <Navigate to="/accounting/profit-and-loss" replace /> },
-      { path: "/accounting/profit-and-loss", element: <ProfitAndLoss /> },
-      { path: "/accounting/balance-sheet", element: <BalanceSheet /> },
-      { path: "/accounting/journal", element: <Journal /> },
-      { path: "/accounting/aged-balances", element: <AgedBalances /> },
+      { path: "/accounting", element: <Navigate to={REPORTS[0].path} replace /> },
+      ...REPORTS.map((report) => ({ path: report.path, element: <Accounting report={report} /> })),
       { path: "/settings", element: <SettingsPage preview={SampleInvoice} /> },
       { path: "*", element: <MissingRecord word="page" to="/" section="Dashboard" /> },
     ],

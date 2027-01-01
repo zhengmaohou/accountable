@@ -1,20 +1,6 @@
 """The invoices area's tables: invoices, their lines and the payments against them."""
 
-from collections.abc import Mapping, Sequence
-
-from sqlalchemy import (
-    BigInteger,
-    Column,
-    Connection,
-    Date,
-    DateTime,
-    ForeignKey,
-    Index,
-    Integer,
-    Table,
-    Text,
-    select,
-)
+from sqlalchemy import BigInteger, Column, Date, DateTime, ForeignKey, Index, Integer, Table, Text
 
 from accountable import who
 from accountable.company.documents import Numbered
@@ -22,7 +8,6 @@ from accountable.crm.tables import deals, organizations
 from accountable.db import TABLE_OPTIONS, metadata, utc_now
 from accountable.holds import Hold
 from accountable.products.tables import products
-from accountable.record_names import Namer
 from accountable.users import users
 
 # Paid, overdue and part paid are worked out, never kept (V3).
@@ -104,12 +89,3 @@ RECORDS = (invoices, payments)
 # Every invoice holds its deal, drafts included, and an issued one the organization it was issued to (V21).
 HOLDS = (Hold(invoices.c.deal_id, "invoice"), Hold(invoices.c.organization_id, "invoice"))
 NUMBERED = (Numbered("invoice", invoices.c.number),)
-
-
-def _numbers(conn: Connection, ids: Sequence[int]) -> Mapping[int, str]:
-    rows = conn.execute(select(invoices.c.id, invoices.c.number).where(invoices.c.id.in_(ids)))
-    # A draft has no number yet, and posts nothing to the books.
-    return {row.id: row.number for row in rows if row.number is not None}
-
-
-NAMERS = (Namer("/invoices", _numbers, "Deleted invoice"),)

@@ -23,10 +23,10 @@ from typing import Any
 
 from sqlalchemy import Connection, Row, func, insert, select
 
-from accountable import months, who
-from accountable.books import post as books_post
+from accountable import books, months, who
 from accountable.company import documents, tax
 from accountable.crm.tables import contacts, deals, organizations, stage_changes
+from accountable.invoices import books as invoices_books
 from accountable.invoices import figures
 from accountable.invoices.tables import DRAFT, ISSUED, VOID, invoice_lines, invoices, payments
 from accountable.products.tables import products
@@ -211,11 +211,23 @@ def fill(conn: Connection, today: date) -> None:
     planned = _Plan(wins, today, settings.payment_terms_days, totals).plans
     # Numbers go in the order the invoices were issued, so INV-0001 is the oldest (B15).
     in_order = sorted(planned, key=lambda plan: (plan.issue_date or date.max, plan.deal.id))
-    for number, plan in enumerate(in_order):
-        _write(conn, plan, lines[plan.deal.id], settings, number)
+    written = [_write(conn, plan, lines[plan.deal.id], settings, number) for number, plan in enumerate(in_order)]
+    books.post(conn, [entry for each in written for entry in each.entries])
+    for each in written:
+        if each.voided is not None:
+            books.reverse(conn, books.INVOICE, each.invoice_id, "voided", *each.voided)
 
 
-def _write(conn: Connection, plan: Planned, lines: list[Line], settings: Row, number: int) -> None:
+@dataclass(frozen=True)
+class _Written:
+    """An invoice as written: what it posts, and who voided it and when, if it's void."""
+
+    invoice_id: int
+    entries: list[books.Entry]
+    voided: tuple[str, datetime] | None
+
+
+def _write(conn: Connection, plan: Planned, lines: list[Line], settings: Row, number: int) -> _Written:
     """Added by a made-up teammate on the day it was issued, or for a draft the day its deal was won (M7),
     and never before the deal was won and its quote accepted."""
     deal = plan.deal
@@ -228,8 +240,12 @@ def _write(conn: Connection, plan: Planned, lines: list[Line], settings: Row, nu
     }
     if plan.issue_date is not None:
         values.update(_issued(plan, lines, settings, conn, number, added_at + AN_HOUR))
-    invoice_id = conn.execute(insert(invoices).values(**values).returning(invoices.c.id)).scalar_one()
-    _post_issue(conn, invoice_id, values, plan, added_at + AN_HOUR)
+    invoice = conn.execute(insert(invoices).values(**values).returning(invoices)).one()
+    invoice_id = invoice.id
+    entries = []
+    if plan.issue_date is not None:
+        issued_at = added_at + AN_HOUR
+        entries.append(invoices_books.issued(invoice._mapping, deal.organization_name, invoice.issued_by, issued_at))
     conn.execute(
         insert(invoice_lines),
         [
@@ -239,9 +255,7 @@ def _write(conn: Connection, plan: Planned, lines: list[Line], settings: Row, nu
     )
     for paid_number, (paid_on, cents) in enumerate(plan.paid):
         method = METHODS[(number + paid_number) % len(METHODS)]
-        recorded_at = max(moment(paid_on, number + paid_number), added_at + 2 * AN_HOUR)
-        recorder = teammate(number + paid_number + 1)
-        payment_id = conn.execute(
+        payment = conn.execute(
             insert(payments)
             .values(
                 invoice_id=invoice_id,
@@ -249,38 +263,18 @@ def _write(conn: Connection, plan: Planned, lines: list[Line], settings: Row, nu
                 amount_cents=cents,
                 method=method,
                 reference=_reference(method, number),
-                created_at=recorded_at,
-                created_by=recorder,
+                created_at=max(moment(paid_on, number + paid_number), added_at + 2 * AN_HOUR),
+                created_by=teammate(number + paid_number + 1),
             )
-            .returning(payments.c.id)
-        ).scalar_one()
-        books_post.payment_recorded(
-            conn, payment_id=payment_id, invoice_id=invoice_id, on=paid_on, cents=cents, user=recorder, now=recorded_at
+            .returning(payments)
+        ).one()
+        entries.append(
+            invoices_books.recorded(
+                payment._mapping, invoice.number, deal.organization_name, payment.created_by, payment.created_at
+            )
         )
-
-
-def _post_issue(conn: Connection, invoice_id: int, values: dict[str, Any], plan: Planned, issued_at: datetime) -> None:
-    """The issue entry of an issued or void invoice, and a void one's reversal, put down to who issued and voided it."""
-    if plan.issue_date is None:
-        return
-    books_post.invoice_issued(
-        conn,
-        invoice_id=invoice_id,
-        on=plan.issue_date,
-        subtotal_cents=values["subtotal_cents"],
-        tax_cents=values["tax_cents"],
-        total_cents=values["total_cents"],
-        user=values["issued_by"],
-        now=issued_at,
-    )
-    if plan.voided_on is not None:
-        books_post.reverse(
-            conn,
-            source=books_post.invoice_source(invoice_id),
-            event="invoice_voided",
-            user=values["voided_by"],
-            now=values["voided_at"],
-        )
+    voided = None if plan.voided_on is None else (invoice.voided_by, invoice.voided_at)
+    return _Written(invoice_id, entries, voided)
 
 
 def _issued(

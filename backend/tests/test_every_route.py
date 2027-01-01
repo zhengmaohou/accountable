@@ -175,20 +175,15 @@ def test_the_routes_were_found():
     assert ("GET", "/api/cash-flow") in READS
     assert ("GET", "/api/cash-flow/expected") in READS
     assert target("GET", "/api/cash-flow/expected") == "/api/cash-flow/expected?month=2026-11"
-    for route in [
-        ("GET", "/api/books/balances"),
-        ("GET", "/api/books/months"),
-        ("GET", "/api/books/entries"),
-        ("GET", "/api/books/balance-sheet"),
-    ]:
-        assert route in READS, route
+    for read in ["balances", "months", "entries", "balance-sheet"]:
+        assert ("GET", f"/api/accounting/{read}") in READS
     assert QUERY_TEXT == [
-        ("GET", "/api/books/balances", "on"),
-        ("GET", "/api/books/entries", "account"),
-        ("GET", "/api/books/entries", "from"),
-        ("GET", "/api/books/entries", "to"),
-        ("GET", "/api/books/months", "from"),
-        ("GET", "/api/books/months", "to"),
+        ("GET", "/api/accounting/balances", "on"),
+        ("GET", "/api/accounting/entries", "account"),
+        ("GET", "/api/accounting/entries", "from"),
+        ("GET", "/api/accounting/entries", "to"),
+        ("GET", "/api/accounting/months", "from"),
+        ("GET", "/api/accounting/months", "to"),
         ("GET", "/api/cash-flow/expected", "month"),
         ("GET", "/api/search", "q"),
     ]

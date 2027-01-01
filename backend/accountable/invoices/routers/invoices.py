@@ -13,13 +13,13 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from sqlalchemy import Connection, Row, and_, delete, func, insert, or_, select, update
 
-from accountable import api, db, who
+from accountable import api, books, db, who
 from accountable.auth import CurrentUser
-from accountable.books import post as books_post
 from accountable.company import characters, documents, tax
 from accountable.company.lines import LineToSave, document_figures, lines_of, same_lines, write_lines
 from accountable.company.schemas import rate_text
 from accountable.crm.tables import contacts, deals, organizations
+from accountable.invoices import books as invoices_books
 from accountable.invoices import figures, schemas
 from accountable.invoices.tables import DRAFT, ISSUED, VOID, invoice_lines, invoices, payments
 from accountable.products.tables import products
@@ -395,16 +395,8 @@ def _issue(conn: Connection, invoice_id: int, user: str, today: date, now: datet
             **who.changed(user, now),
         )
     )
-    books_post.invoice_issued(
-        conn,
-        invoice_id=invoice_id,
-        on=today,
-        subtotal_cents=totals.subtotal_cents,
-        tax_cents=totals.tax_cents,
-        total_cents=totals.total_cents,
-        user=user,
-        now=now,
-    )
+    issued = get_row(conn, invoice_id)
+    books.post(conn, [invoices_books.issued(issued._mapping, issued.organization_name, user, now)])
 
 
 @router.post("/{invoice_id}/issue")
@@ -433,9 +425,7 @@ def void_invoice(invoice_id: api.PathId, user: CurrentUser, today: api.Today, no
             .where(invoices.c.id == invoice_id)
             .values(status=VOID, voided_by=user, voided_at=now, **who.changed(user, now))
         )
-        books_post.reverse(
-            conn, source=books_post.invoice_source(invoice_id), event="invoice_voided", user=user, now=now
-        )
+        books.reverse(conn, books.INVOICE, invoice_id, "voided", user, now)
         return detail(conn, invoice_id, today)
 
 

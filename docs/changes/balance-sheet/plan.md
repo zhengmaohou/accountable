@@ -1,5 +1,7 @@
 # Plan: balance sheet
 
+**Since the merge of main:** main has its own books ([accounting.md](../../specs/accounting.md)), which replaced the ones this plan and its review and ui-check were written against. The balance sheet now reads them through `accounting/`, names entries by their own words instead of `record_names.py`, and sits under main's Accounting section instead of links in the user's menu. The paths below are the earlier ones.
+
 The design is [docs/specs/balance-sheet.md](../../specs/balance-sheet.md) (Z1 to Z21), and the intent beside this plan has the decisions behind it.
 
 **Before the build:** this branch must hold `origin/week2day4-books`, which has the books, the Accounting pages and `docs/specs/books.md`. It doesn't yet. A trial merge conflicts in `.prettierignore`, `eslint.config.js`, `backend/tests/test_layout.py`, `docs/STATUS.md` and `docs/specs/testing.md`, keeping both sides' intent in each. If `backend/accountable/books/` isn't there, the build stops and says so, rather than rebuilding the books. The files below are as that branch has them.

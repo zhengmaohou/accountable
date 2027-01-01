@@ -73,7 +73,7 @@ function appCode() {
 
 describe("the layout rules", () => {
   it("find every area", () => {
-    expect(AREAS).toEqual(["bills", "books", "cashflow", "crm", "invoices", "products", "quotes"]);
+    expect(AREAS).toEqual(["accounting", "bills", "cashflow", "crm", "invoices", "products", "quotes"]);
   });
 
   it("read where each import leads", () => {
@@ -146,16 +146,13 @@ describe("the cash flow", () => {
   });
 });
 
-describe("the books", () => {
-  it("import no other area, and only App.tsx names them", () => {
-    const own = appCode().filter((file) => areaOf(file) === "books");
-    expect(own).toContain("books/AccountingPage.tsx"); // The check is looking in the right place.
-    const importing = own.flatMap((file) => imported(file));
-    expect(importing.filter((target) => ![undefined, "books"].includes(areaOf(target)))).toEqual([]);
-    const naming = appCode()
-      .filter((file) => areaOf(file) !== "books")
-      .filter((file) => imported(file).some((target) => areaOf(target) === "books"));
-    expect(naming).toEqual(["App.tsx"]);
+describe("the Accounting section", () => {
+  it("imports no area", () => {
+    const importing = appCode()
+      .filter((file) => file.startsWith("accounting/"))
+      .flatMap((file) => imported(file).map((target) => ({ file, target })));
+    expect(importing.map(({ target }) => target)).toContain("components/PageHeader.tsx"); // Looking in the right place.
+    expect(importing.filter(({ target }) => ![undefined, "accounting"].includes(areaOf(target)))).toEqual([]);
   });
 });
 

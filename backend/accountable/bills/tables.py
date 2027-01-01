@@ -1,26 +1,11 @@
 import unicodedata
-from collections.abc import Mapping, Sequence
 
-from sqlalchemy import (
-    BigInteger,
-    CheckConstraint,
-    Column,
-    Connection,
-    Date,
-    ForeignKey,
-    Index,
-    Integer,
-    Table,
-    Text,
-    column,
-    select,
-)
+from sqlalchemy import BigInteger, CheckConstraint, Column, Date, ForeignKey, Index, Integer, Table, Text, column
 
 from accountable import who
 from accountable.crm.tables import organizations
 from accountable.db import TABLE_OPTIONS, metadata
 from accountable.holds import Hold
-from accountable.record_names import Namer
 
 # In the order every list, chart and legend shows them (E6).
 CATEGORIES = ("software", "contractors", "travel", "office", "marketing", "other")
@@ -53,19 +38,6 @@ HOLDS = (Hold(bills.c.organization_id, "bill"),)
 
 # The bills, which npm run seed and npm run empty count before they delete them (C4).
 RECORDS = (bills,)
-
-
-def _names(conn: Connection, ids: Sequence[int]) -> Mapping[int, str]:
-    """The supplier and the bill number, or the number alone with no supplier left."""
-    rows = conn.execute(
-        select(bills.c.id, organizations.c.name, bills.c.bill_number)
-        .outerjoin(organizations, organizations.c.id == bills.c.organization_id)
-        .where(bills.c.id.in_(ids))
-    )
-    return {row.id: " ".join(part for part in (row.name, row.bill_number) if part) for row in rows}
-
-
-NAMERS = (Namer("/bills", _names, "Deleted bill"),)
 
 
 def bill_number_key(number: str) -> str:

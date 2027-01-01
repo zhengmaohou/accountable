@@ -2,6 +2,8 @@
 
 Part of the [spec](../spec.md), which has the summary, the terms, the quality rules and the index of every area file.
 
+Adding, changing and deleting a bill, and marking it paid or unpaid, also post to the books ([J3, J5](accounting.md#the-books)).
+
 ## Bills
 
 - **E1.** Bills records the bills the business receives from its suppliers, so the team can see what it owes, when each bill is due and what it spends. It's the ninth section in the top bar, after Invoices ([N1](shell.md#app-shell)), at `/bills`. Each bill has a supplier, the supplier's own bill number, a bill date, a due date, an amount before tax, the tax, a category and notes, and is unpaid or paid.
@@ -57,8 +59,6 @@ Part of the [spec](../spec.md), which has the summary, the terms, the quality ru
 - **E24.** At the limits in Q1, the Money section's data arrives in under 200ms, as the dashboard's does.
 
 Bills also give the cash flow at the top of the Money section its money out, the paid bills by the date they were paid, and its money expected out, the unpaid bills, each on its due date ([Y2 and Y7](cash-flow.md#the-forecast)).
-
-- **E25.** Bills post to the books ([J5 and J6](books.md#entries)), each inside the save that causes it (J7). A bill debits the expense account for its category with its total, tax included, and credits Payable, dated its bill date. Marking it paid, or adding or saving it with a paid date, debits Payable and credits Cash, dated the date it was paid. Marking it unpaid reverses the paid entry. Changing the amount, tax, category or bill date reverses the bill's entry and posts a new one, and does the same for its paid entry when the total or the paid date changed. Deleting a bill reverses its entries. A save that changes none of those, such as its notes, due date, bill number or supplier, posts nothing. So Payable always equals what we owe (J11).
 
 A bill's page also has an Accounting panel with the entries the bill posted ([X6 to X9](journal.md#the-accounting-panel)).
 

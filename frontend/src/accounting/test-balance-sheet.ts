@@ -76,13 +76,14 @@ export function entry(id: number, values: Partial<Entry> = {}): Entry {
   return {
     id,
     entry_date: "2026-03-05",
-    event: "payment_recorded",
-    link: "/invoices/7",
-    name: "INV-0042",
+    kind: "payment",
+    event: "recorded",
+    label: "Payment on INV-0042",
+    record: { type: "invoice", id: 7 },
     created_by: { id: "teammate-alex-rivera", name: "Alex Rivera" },
     lines: [
-      { account: "cash", debit_cents: 60_000, credit_cents: 0 },
-      { account: "receivable", debit_cents: 0, credit_cents: 60_000 },
+      { account: "cash", counted_in: "cash", debit_cents: 60_000, credit_cents: 0 },
+      { account: "receivable", counted_in: "receivable", debit_cents: 0, credit_cents: 60_000 },
     ],
     ...values,
   };

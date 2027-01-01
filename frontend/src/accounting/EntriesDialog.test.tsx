@@ -14,14 +14,14 @@ afterEach(() => {
 });
 
 const query = (accounts: string[], offset = 0, until = "2026-12-31") =>
-  `GET /books/entries?${accounts.map((account) => `account=${account}`).join("&")}&to=${until}&limit=100&offset=${offset}`;
+  `GET /accounting/entries?${accounts.map((account) => `account=${account}`).join("&")}&to=${until}&limit=100&offset=${offset}`;
 
 const PROFIT = ["revenue", "software", "contractors", "travel", "office", "marketing", "other"].map((name) =>
   name === "revenue" ? name : `expense_${name}`,
 );
 
 async function open(routes: Record<string, unknown>, button: RegExp) {
-  const calls = mockApi({ "GET /books/balance-sheet": sheet(), ...routes });
+  const calls = mockApi({ "GET /accounting/balance-sheet": sheet(), ...routes });
   renderApp(<BalanceSheet />);
   const opener = await screen.findByRole("button", { name: button });
   opener.focus();
@@ -53,18 +53,19 @@ describe("the entries behind a figure", () => {
     const found = [
       entry(2),
       entry(1, {
-        event: "bill_deleted",
-        link: "/bills/3",
-        name: "Deleted bill",
+        kind: "bill_payment",
+        event: "unpaid",
+        label: "Bill NS-1, Northwind Software",
+        record: { type: "bill", id: 3 },
         created_by: null,
-        lines: [{ account: "receivable", debit_cents: 2_500, credit_cents: 0 }],
+        lines: [{ account: "receivable", counted_in: "receivable", debit_cents: 2_500, credit_cents: 0 }],
       }),
     ];
     const { dialog } = await open({ [query(["receivable"])]: entries(found) }, /^Receivable /);
     const [payment, bill] = await dialog.findAllByRole("listitem");
-    expect(payment.textContent).toBe("Mar 5, 2026Payment recordedINV-0042Alex Rivera-$600.00");
-    expect(within(payment).getByRole("link", { name: "INV-0042" }).getAttribute("href")).toBe("/invoices/7");
-    expect(bill.textContent).toBe("Mar 5, 2026Bill deletedDeleted bill$25.00");
+    expect(payment.textContent).toBe("Mar 5, 2026Payment recordedPayment on INV-0042Alex Rivera-$600.00");
+    expect(within(payment).getByRole("link", { name: "Payment on INV-0042" }).getAttribute("href")).toBe("/invoices/7");
+    expect(bill.textContent).toBe("Mar 5, 2026Bill marked unpaidBill NS-1, Northwind Software$25.00");
     expect(dialog.getByText("2 entries")).toBeTruthy();
     expect(dialog.queryByRole("button", { name: "Show more" })).toBeNull();
   });
@@ -72,7 +73,7 @@ describe("the entries behind a figure", () => {
   it("add the next 100 with Show more until all are listed", async () => {
     const routes = {
       [query(["cash"])]: entries([entry(3), entry(2)], 3),
-      [query(["cash"], 2)]: entries([entry(1, { name: "INV-0001" })], 3),
+      [query(["cash"], 2)]: entries([entry(1, { label: "INV-0001" })], 3),
     };
     const { dialog } = await open(routes, /^Cash /);
     fireEvent.click(await dialog.findByRole("button", { name: "Show more" }));
@@ -96,7 +97,7 @@ describe("the entries behind a figure", () => {
 
   it("are up to the stop chosen", async () => {
     mockApi({
-      "GET /books/balance-sheet": sheet(),
+      "GET /accounting/balance-sheet": sheet(),
       [query(["cash"], 0, "2026-11-30")]: entries([]),
     });
     renderApp(<BalanceSheet />);
