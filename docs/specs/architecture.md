@@ -103,6 +103,8 @@ backend/accountable/
   cash.py                         what an area's money gives the cash flow: a total for each day it came in or went
                                   out, and each item expected, with its expected date, amount and what a month's list
                                   shows of it (Y2 to Y13)
+  record_names.py                 what an area gives profit and loss about its records: the number and organization an
+                                  entry's invoice or bill is listed by (Z18)
   books.py                        the books: the chart of accounts, the journal's two tables, and posting and reversing
                                   an entry (J1 to J7)
   cli.py                          seed and empty commands, for the local copy only, across every area: each area's
@@ -168,6 +170,7 @@ backend/accountable/
     cash.py                       the payments, and the open invoices with their customers' average days paid late,
                                   for the cash flow (Y2, Y5, Y6)
     sample_data.py                the sample invoices and payments, dated from a given day
+    names.py                      each invoice's number and organization, for profit and loss (Z18)
   bills/                          the bills from suppliers (E1 to E24), a later area
     tables.py                     the bills table, its Hold on the supplier organization, and RECORDS
     schemas.py                    its request and reply models, the six categories, its checks, and the messages for
@@ -176,14 +179,17 @@ backend/accountable/
     books.py                      what a bill and its payment post to the books, and which changes repost them
     cash.py                       the paid and unpaid bills, for the cash flow (Y2, Y7)
     sample_data.py                the sample suppliers and their bills, dated from a given day
+    names.py                      each bill's number and supplier, for profit and loss (Z18)
   cashflow/                       the cash flow (Y1 to Y22), a later area that keeps no tables and imports only company/
     router.py                     GET /cash-flow and GET /cash-flow/expected: every area's cash folded into the 15
                                   months, the balances and a month's list
     schemas.py                    its reply models
-  accounting/                     reading the books (J9 to J12, Z17, Z18), a later area that keeps no tables and imports only company/
+  accounting/                     reading the books (J9 to J12), a later area that keeps no tables and imports only company/
     router.py                     GET /accounting/balances, /accounting/months, /accounting/entries and
-                                  /accounting/balance-sheet, and their queries
-    schemas.py                    its reply models, and the messages for its fields
+                                  /accounting/balance-sheet (the balance sheet's Z17 and Z18), and their queries, and
+                                  profit and loss's two routes (its Z1 to Z22, not built yet)
+    schemas.py                    its reply models, and the messages for its fields and parameters
+    profit_and_loss.py            periods, sums, the margin and the changes, with today passed in (not built yet)
 backend/tests/
   characterization/               what each quote's and invoice's PDF says, page by page, as the characterization
                                   tests in test_quote_invoice_pdfs.py read it back
@@ -211,9 +217,11 @@ frontend/src/
                                   lead, then two sides in shared rows, and the parts both sides are built from:
                                   MoneyColumn, OwingPanel, MoneyFigure and MonthsPanel
     charts/                       what any area's chart can use: ChartTooltip, useSize, and the axes' text and the top
-                                  of a money axis, and monthColumns.tsx, the layout the Money section's two month
+                                  of a money axis, monthColumns.tsx, the layout the Money section's two month
                                   charts share, and StackSegment, which draws a segment of a stacked column and
                                   keeps a small one tall enough to see
+    categories.tsx                the six expense categories in order, with their labels, colors and round swatch, for
+                                  bills and profit and loss (still in bills/ until profit and loss is built)
   crm/
     queries.ts, deals.ts, Timeline.tsx, searchGroups.tsx and others
     forms/                        organization, contact, deal and activity forms
@@ -254,7 +262,6 @@ frontend/src/
     pages/                        Invoices and Invoice
   bills/                          the bills from suppliers, a later area
     queries.ts                    its types, reads and saves, the Money figures, and marking a bill paid and unpaid
-    categories.tsx                the six categories in order, with their labels, colors and round swatch
     status.tsx                    unpaid, overdue and paid from today, their chip, and the paid date's checks
     BillForm.tsx, MarkPaidDialog.tsx, DeleteBill.tsx, and BillsPanel.tsx, an organization's bills
     charts/                       MoneySection, with BillsMoney, bills' side of the Money section, DueTimeline and
@@ -268,13 +275,20 @@ frontend/src/
     MonthDialog.tsx               what's expected in a month, with links to each invoice, bill and deal
     test-cash-flow.ts             the cash flow's tests' replies, for a today of Nov 5, 2026, and the chart's size
   accounting/                     the Accounting section, a later area that imports no other area
-    pages/                        Accounting, the layout and links the four pages share with the coming-soon panels,
-                                  and BalanceSheet
-    queries.ts                    the balance sheet's and the entries' reads, with sums read as BigInts
+    pages/                        Accounting, the layout and links the four pages share with the coming-soon panels;
+                                  BalanceSheet; and ProfitAndLoss.tsx (not built yet), the chart's panel and the
+                                  statement's, with the period from the address
+    queries.ts                    the balance sheet's and the entries' reads, with sums read as BigInts, and profit
+                                  and loss's types and reads, keyed by the day (not built yet)
     figures.ts                    the six figures' names, colors and accounts, which bar each stacks on and the bars'
                                   heights
-    StopSlider.tsx, BalanceBars.tsx, BalanceColumns.tsx and EntriesDialog.tsx, the parts of the Balance sheet page
+    StopSlider.tsx, BalanceBars.tsx and BalanceColumns.tsx, the parts of the Balance sheet page
+    EntriesDialog.tsx             the entries behind a figure
     test-balance-sheet.ts         the replies the balance sheet's tests share
+    ProfitChart.tsx               the revenue bars, stacked expenses and profit line, with Recharts, and its table
+                                  (not built yet)
+    Statement.tsx                 the period switch, the arrows and the statement (not built yet)
+    test-profit-and-loss.ts       profit and loss's tests' replies (not built yet)
 frontend/dist/                    the built frontend, from npm start and Render, git-ignored
 e2e/
 data/                             the local copy's database and what it needs to sign its own tokens, created on first
@@ -311,6 +325,7 @@ Accountable will grow from a sales CRM into a Business OS, including ERP, so the
 - **The top level holds only what every area needs.** Signing in and people are needed by every area, so `auth.py` and `users.py` sit there, and `users.py` holds the made-up teammates that any area's sample records are put down to. `sample.py` gives every area's sample data the same times of day and the same rule for which teammate added and last changed each record. It also gives quotes' and invoices' sample data their lines, from the price list each reads, because the two never read each other: a won deal's lines follow from its value alone, so its accepted quote and its invoice have the same ones. `who.py` gives every area's record tables the same four columns, `created_at`, `updated_at`, `created_by` and `updated_by`, and what saves and replies do with them. `api.py` has the base request model and its checks, the field types such as names, emails, websites, ids, dollars and cents, the sums of cents that bills, invoices and the cash flow send as digits, and the errors shown beside a field. Each area keeps the messages for its own fields, and `main.py` hands the error handler the messages of the area whose route a request reached, from the words the route starts with. Two areas can each have a field of one name with different rules: the CRM's activities need a description, and a product's is optional. The top bar's search spans every area, so `search.py` sits at the top level too: it runs the one query and puts the results in order, and each area's own `search.py` says what to look for in its tables. `holds.py` lets any area's records hold a deal or an organization (D4), `cash.py` lets any area give the cash flow its money, and `months.py` gives every area's charts by month the same 12 months, and the cash flow the 3 after them. An area can import any of these, but they never import an area, so `main.py` passes `db.py` the function that fills a new database, passes `search.py` each area's kinds and puts each area's holds and cash on the app. `main.py` keeps one list of areas, each with its routers, its fields' messages, its search kinds, its holds, its cash and where its documents keep their numbers, so a later area joins with one entry. Only `main.py`, `cli.py` and the migrations name an area's folder.
 - **One database setup.** All tables share one `metadata` and one migration history, and anything specific to SQLite or Postgres stays in `db.py` and the migrations. There's no raw SQL, check constraints included, apart from turning on row-level security in the migrations, which SQLAlchemy can't say.
 - **A router file holds its routes and their queries.** The dashboard's figures and funnel live in its router. `products/`, `company/`, `quotes/`, `bills/`, `cashflow/` and `accounting/` each have one router, so it's `router.py` in their folder, with no folder around it. `invoices/` has four, so they're in `invoices/routers/`, as the CRM's are in `crm/routers/`. In `crm/`, a module outside `routers/` exists only because several files use it, as `quotes/document.py` does, which the router and the PDF both use, and each area's `search.py` exists because the top-level `search.py` needs it, as each area's `cash.py` does because the cash flow needs it.
+- **Profit and loss is part of the Accounting section, in `accounting/` on both sides.** It reads the books' tables and accounts, from the top-level `books.py`, and writes nothing. It doesn't read invoices or bills: each of those areas gives `main.py` a function naming its records, as each gives its cash to the cash flow. Its page takes the placeholder's place at the same address. The categories' labels and colors are in `components/`, since bills and profit and loss both show them.
 - **How quotes and invoices look is in `company/`.** The choice of design, the accent color and the logo are company settings, which `company/` keeps and checks, and both areas draw the designs, so the drawing is in `company/` too, with each kind's words in `shared/document-designs.json`. Each area builds its document's plain values, the quote's in `quotes/document.py` and `quotes/QuotePreview.tsx`, and the invoice's in `invoices/routers/pdf.py` and `invoices/pages/Invoice.tsx`, and hands them to the shared layout. Each also keeps its own rules for what a new line starts from, its checks and its messages, and hands the lines to `company/lines.py` to save. The Company settings page shows the sample invoice through a component `App.tsx` hands it, so `company/` never imports `invoices/`.
 - **`components/` and `lib/` hold only what any area could use.** Anything that knows about deals or contacts goes in `crm/`, and anything that knows about products in `products/`. The search box is in `components/` and knows nothing about records: each area's `searchGroups.tsx` says what its results look like, and `App.tsx` hands them to the box and the box to the shell. `App.tsx` also gives the shell its sections, and the CRM's pages the panels and sections later areas add. What any area's chart needs, such as its tooltip and the axes' text, is in `components/charts/`, and the CRM's charts and their geometry stay in `crm/charts/`. A record page's layout, who added and last changed a record, the hooks that save and delete records, the checks on a form's fields and a save's errors shown beside them are in `components/` and `lib/`, so `products/` and any later area's pages and forms use the same ones. Among the top-level files, `components/` and `lib/`, only `App.tsx` names an area's folder, `company/` included, which it names for the Company settings route. The menu opens the page by its address, so `components/` doesn't name `company/`.
 - **Only `lib/api.ts` talks to the backend,** so every reply gets the same error handling, **and only `lib/session.ts` talks to Supabase.** **Messages go through `lib/notify.ts`,** so each stays with its session (U5). ESLint refuses `toast` from Sonner anywhere else but the tests.

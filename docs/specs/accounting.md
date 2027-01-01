@@ -56,7 +56,7 @@ Part of the [spec](../spec.md), which has the summary, the terms, the quality ru
 
 ## Balances and figures
 
-These are what the reports are made from. The [balance sheet](balance-sheet.md#balance-sheet) is the only one that shows them so far.
+These are what the reports are made from. The [balance sheet](balance-sheet.md#balance-sheet) is the only one that shows them so far. [Profit and loss](profit-and-loss.md#profit-and-loss), designed and not built, has its own reads.
 
 - **J9.** Any account's balance on any date adds up its lines in the entries dated up to and including that date. It's above zero on the account's own side (J2), and below zero on the other, such as an overdrawn Cash.
 - **J10.** The opening balance is the cash at the start of its day, so cash that moved before that day is already in it. In a balance as of that day or later, Cash leaves out its lines dated before it, and Owner's equity takes them in instead. So Cash on today is the dashboard's Cash today ([Y9](cash-flow.md#the-cash-balance)), and the books still balance. The entries themselves are as J3 says. A balance as of an earlier date, or with no opening balance, adds up every line.
@@ -73,7 +73,7 @@ These are what the reports are made from. The [balance sheet](balance-sheet.md#b
 ## The Accounting section
 
 - **J14.** Accounting is the last of the top bar's sections ([N1](shell.md#app-shell)). It has four pages: Profit and loss, at `/accounting/profit-and-loss`; Balance sheet, at `/accounting/balance-sheet`; Journal, at `/accounting/journal`; and Aged balances, at `/accounting/aged-balances`. The section's link opens Profit and loss, as does `/accounting`.
-- **J15.** The Balance sheet page is built ([Z1 to Z21](balance-sheet.md#balance-sheet)). Until its report is built, each of the other three says it's coming and what it will show, and reads nothing from the backend.
+- **J15.** The Balance sheet page is built ([Z1 to Z21](balance-sheet.md#balance-sheet)). Profit and loss is designed in [profit-and-loss.md](profit-and-loss.md#profit-and-loss), not built. Until its report is built, each of the other three pages says it's coming and what it will show, and reads nothing from the backend.
 
 | Page | Says |
 |---|---|

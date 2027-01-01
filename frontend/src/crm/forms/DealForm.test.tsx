@@ -424,16 +424,16 @@ describe("a close date that's been typed", () => {
 });
 
 describe("what else has been typed", () => {
-  async function typeTheBasics() {
-    await user().type(field("Name"), "Typed name");
-    await user().type(field("Value"), "1234");
+  function typeTheBasics() {
+    fireEvent.change(field("Name"), { target: { value: "Typed name" } });
+    fireEvent.change(field("Value"), { target: { value: "1234" } });
   }
 
   it("stays when the stage changes", async () => {
     api();
     renderApp(<DealForm onClose={vi.fn()} />);
     await ready();
-    await typeTheBasics();
+    typeTheBasics();
     await user().selectOptions(screen.getByLabelText("Stage"), "won");
     expect(field("Name").value).toBe("Typed name");
     expect(field("Value").value).toBe("1234");
@@ -443,7 +443,7 @@ describe("what else has been typed", () => {
     api();
     renderApp(<DealForm onClose={vi.fn()} />);
     await ready();
-    await typeTheBasics();
+    typeTheBasics();
     await user().type(field("Close date"), "2027-03-15");
     await choose("Organization", /Harbor/);
     expect(field("Name").value).toBe("Typed name");
@@ -473,7 +473,7 @@ describe("what else has been typed", () => {
     });
     renderApp(<DealForm onClose={vi.fn()} />);
     await ready();
-    await typeTheBasics();
+    typeTheBasics();
     await user().click(picker("Organization"));
     await user().type(await screen.findByPlaceholderText("Search organizations"), "Brand new");
     await user().click(await screen.findByRole("option", { name: /Add "Brand new"/ }));

@@ -1115,6 +1115,14 @@ Every part of `npm run check` passed on `books` on 2027-01-01, with `main` merge
 - **Not run:** the end-to-end and speed tests, and ui-check. The balance sheet has a new heading and sits under the Accounting header, so its fit at 1440 by 900 needs checking.
 
 
+`main` was merged in again, with profit and loss's design and the quicker form tests. Only docs conflicted. `npm run check:quick` passes after it, with 4,707 backend and 1,818 frontend tests; the end-to-end and speed tests weren't run. Profit and loss's design was written without the balance sheet: its rules are numbered Z too, and it plans an `accounting/EntriesDialog.tsx`, its test and a `queries.ts` that the balance sheet already has.
+
+## Quicker form tests
+
+`npm run check` passed on `profit-and-loss` on 2027-01-01, but listed 22 unit tests at a second or more, with no other run on the computer. One, `BillForm.test.tsx`'s bill number over 50 characters, took 1.1s outside the check too. The forms' tests typed each box key by key, which redraws the form for every key. Where the typing is only a step towards what's tested, `BillForm`, `ProductForm`, `DealForm`, `forms` and `Bills.test.tsx` now set the box in one go. That test takes 0.2s, and none in the ten files the frontend's slow ones were in takes over 0.8s outside the check. Tests about the typing itself still type. The bill, product and bill search rules were each broken in turn, and the changed tests caught all eight breaks. No app code changed.
+
+`npm run check` passes after it: 6,799 tests in 8m 17s, with 4,649 backend, 1,785 frontend, 346 end-to-end and 19 speed tests. 13 frontend tests are still listed, from 1.0s to 1.5s, and only under the check's own load, where everything runs at once. Only this paragraph was written after it.
+
 ## Running Accountable
 
 Accountable runs two ways:
@@ -1278,3 +1286,7 @@ You can run the tests in several worktrees at once, with nothing to set. Each ru
 To run some of the end-to-end tests on their own, such as one file, use `npm run e2e -- e2e/settings.spec.ts`. Playwright's own options work after the file, such as `-g "a save"` to pick tests by name.
 
 Each run leaves a report of the end-to-end tests, with a screenshot of each failure. `npx playwright show-report playwright-report/main` opens it, and `playwright-report/speed` has the speed tests'. CI on GitHub doesn't run the end-to-end tests, so run `npm run check` yourself before merging.
+
+## Profit and loss: designed, not built
+
+The `profit-and-loss` branch has its intent, plan and spec, and no code. It was designed against an earlier draft of the books, so when `main` was merged in, its spec and plan were moved to the books as built: `accounting/` on both sides, routes under `/accounting`, and the Accounting pages' title and links, with Accounting current in the top bar.

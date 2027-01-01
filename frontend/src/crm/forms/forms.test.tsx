@@ -208,8 +208,8 @@ describe("the contact form", () => {
     mockApi({ ...READS, "POST /organizations": { ...ORGANIZATION, id: 3, name: "Brand new" } });
     renderApp(<ContactForm onClose={vi.fn()} />);
     await screen.findByLabelText("Name");
-    await user().type(box("Name"), "Typed name");
-    await user().type(box("Email"), "typed@example.com");
+    fireEvent.change(box("Name"), { target: { value: "Typed name" } });
+    fireEvent.change(box("Email"), { target: { value: "typed@example.com" } });
 
     await user().click(screen.getByRole("combobox", { name: "Organization" }));
     await user().type(await screen.findByPlaceholderText("Search organizations"), "Brand new");
