@@ -155,6 +155,8 @@ Around them, a search box in the top bar finds any organization, contact, deal o
 | Expected date | When the forecast expects an open invoice, an unpaid bill or a likely deal to be paid, never before tomorrow |
 | Days paid late | For a fully paid invoice, the days from its due date to its last payment. Paying on time or early counts as 0. Not to be confused with an overdue invoice's days late |
 | Likely deals | The open deals' expected revenue, each expected on its close date plus the payment terms, shown as a band on top of the forecast when the switch is on, and never part of the forecast itself |
+| Balance sheet | The Accounting page showing what the business owns, and what it owes and what belongs to the owner, as the books stood at the end of a day ([balance-sheet.md](specs/balance-sheet.md#balance-sheet)) |
+| Profit to date | All revenue less all expenses in the books up to a day. The books are never closed, so it runs from the first entry |
 
 | Stage | Usual probability |
 |---|---|
@@ -192,6 +194,7 @@ Each area of the product has a file in `docs/specs/` with its requirements and, 
 | [bills.md](specs/bills.md) | Bills from suppliers: amounts in cents, unique bill numbers, due dates, categories, paid, unpaid and overdue, the table, the form, the bill page, an organization's bills, bills' side of the dashboard's Money section, and their screens | E1 to E24 |
 | [cash-flow.md](specs/cash-flow.md) | The cash flow: money in and out by month, the cash balance from the opening balance, the forecast from open invoices and unpaid bills, likely deals, the cash flow's row at the top of the dashboard's Money section and its month dialog | Y1 to Y22 |
 | [dashboard.md](specs/dashboard.md) | The dashboard's figures, charts and lists, the sections other areas add below them, and its screen | H1 to H10 |
+| [balance-sheet.md](specs/balance-sheet.md) | The Balance sheet page: what the business owns and owes at each month's end and today, the slider, the two stacked bars, the check that the sides balance, and the entries behind each figure | Z1 to Z21 |
 | [running.md](specs/running.md) | The local copy and the shared app, sample data, keeping data, and the commands and first run | M1 to M7, C1 to C11 |
 | [settings.md](specs/settings.md) | The company settings: the page, each field's rules, how quotes and invoices look, the opening balance, saving, who last changed them, the sample company and the defaults, the numbers and sums quotes and invoices share, and the page's screen | B1 to B24 |
 | [deploy.md](specs/deploy.md) | The shared app on Render: `render.yaml`, building, starting, settings and the free plans' limits | W1 to W10 |

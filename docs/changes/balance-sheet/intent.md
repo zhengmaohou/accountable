@@ -38,3 +38,8 @@ The Balance sheet page under Accounting shows two columns side by side. On the l
 - The slider has 12 stops, the 11 previous month ends and then today, opens at today, and counts no entry dated after the chosen stop.
 - A negative figure (an overdraft or a loss, say) keeps its column and minus sign, but its bar segment moves to the other side as a positive amount, so the bars stay the same height.
 - Clicking a figure, totals included, lists every entry dated up to that date on the accounts behind it, reversed entries and reversals included, with profit to date using all revenue and expense accounts.
+- The books still weren't merged at the design step, so the design is in `docs/specs/balance-sheet.md`, which links to `books.md`: merge `origin/week2day4-books` before the build.
+- After that merge, the build also updates what only exists there: J12, J15 and J16 in `books.md`, and in `spec.md` the summary, Q1 and "Not in Accountable yet", which still calls the balance sheet coming soon.
+- The two bars share one money axis fixed across all 12 stops, so moving the slider shows the business growing or shrinking, and they don't animate.
+- An entry in the dialog is named by its invoice number or its supplier's bill number, which the books' entries reply gains, because "Payment recorded" alone doesn't say which one.
+- The sample data must leave no figure at $0.00 at any stop, whatever day it's seeded, so the build adjusts the sample records if they do.

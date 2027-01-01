@@ -333,6 +333,7 @@ All routes are under `/api` and use JSON. Every route needs a valid token in the
 | `PATCH /activities/{id}` | Edit, including marking a follow-up done |
 | `DELETE /activities/{id}` | Delete |
 | `GET /dashboard` | Everything on the dashboard, in one reply |
+| `GET /books/balance-sheet` | The balance sheet at each of its 12 stops, in one reply ([Z17](balance-sheet.md#the-reads)) |
 | `GET /products` | Every product, archived ones included, each with `active` |
 | `POST /products` | Add, active |
 | `GET /products/{id}` | One product |
