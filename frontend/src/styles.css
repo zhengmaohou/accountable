@@ -33,8 +33,8 @@
   --color-coral-soft: #fbc6b5;
   --color-marigold-soft: #ffe0a2;
   --color-archived: #cdd8db;
-  /* Behind a quote's preview and its scrollbar, the same in dark mode, because the preview
-     shows the paper the customer gets. */
+  /* Behind a quote's preview and its scrollbar, and the logo's tile and its words, the same in
+     dark mode, because both show the paper the customer gets. */
   --color-paper: #ffffff;
   --color-paper-muted: #4a6b76;
   /* The same mix Tailwind makes for bg-midnight/40. */
