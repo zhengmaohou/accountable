@@ -1,34 +1,24 @@
-## Review of balance-sheet against main
+## Review of 25c3c59..eb0c812 (balance sheet)
 
-Reviewed: the working tree against `main` (base `f739f88`), 4 commits, 7 files, no uncommitted or untracked files. Plan: `/home/runner/work/accountable/accountable/docs/changes/balance-sheet/plan.md`.
+Run on 2027-01-01, after the change was merged. It's the first review of the built code, and replaces the one from before the build, which had only the design to read. The fixes are on the branch `balance-sheet-review`.
 
-Not read: None.
+Reviewed: `git diff 25c3c59..eb0c812`, 42 files. Plan: `docs/changes/balance-sheet/plan.md`. The reviewer ran no tests. Not read: none.
 
 ### Important
 
-1. **The balance sheet isn't built.** All 7 changed files are docs, with no code and no tests.
-   - `backend/accountable/books/` and `frontend/src/books/` don't exist, and there's no `/books/balance-sheet` route or Balance sheet page. The UI check found "This page no longer exists" at `/accounting/balance-sheet`.
-   - The cause is that the books were never merged in. `intent.md` line 41 and `plan.md` line 5 both require `origin/week2day4-books` before the build, and say to stop without it. That ref is available here.
-   - Next step: merge it, settle the conflicts the plan lists, then build and review again.
-   - `/home/runner/work/accountable/accountable/docs/changes/balance-sheet/plan.md:5`. (Z1 to Z21) Pass: matches the spec and plan.md.
-
-2. **The spec describes a product this branch doesn't have.** Merging as it stands would leave these false statements on `main`:
-   - `docs/spec.md:158` and `:197` list the Balance sheet page and its area file.
-   - `docs/specs/backend.md:336` lists a route that doesn't exist.
-   - `docs/specs/frontend.md:21` says "the page lives in `books/`".
-   - `docs/specs/balance-sheet.md` relies on `books.md` (J2, J4, J6, J12, J15, J16), which isn't on this branch, so those links are broken.
-   - `docs/spec.md:69` still says accounting entries, such as a ledger, are not in Accountable.
-
-   The plan leaves the remaining doc updates (`books.md`, the summary, Q1, `architecture.md`, `testing.md`, `STATUS.md`) to the build, which hasn't happened. `/home/runner/work/accountable/accountable/docs/specs/balance-sheet.md:7`. Pass: described by the spec.
+1. **A failed read after the day changes removes the sheet and loses the chosen stop.** The query is keyed by the day, and keeps the day before's figures only until the new read ends. When that read failed, the page showed only "Couldn't load this.", closed any open dialog, and opened at today after Try again. (N6, Z9, Z20) **Fixed**, with a test seen to fail first.
 
 ### Nits
 
-1. **No planned test for reading again after a save.** Z9 says that after any save the page reads the figures again and stays on the same date. The plan's Proof covers only a new day (line 124) and an API payment seen after the page is read again (line 132). Add a test that saves in the app while an earlier stop is chosen. `/home/runner/work/accountable/accountable/docs/changes/balance-sheet/plan.md:124`. (Z9)
+1. **A failed "Show more" goes unseen.** Its message was at the top of the list, above up to 100 rows, with the button at the bottom. (N6, Z16) **Fixed**, with a test seen to fail first: it now says "Couldn't load more." beside the button, as timelines do.
+2. **No test for reading again after a save.** (Z9) **Fixed:** there is one now. The page already did this right.
+3. **The rule for which entries count toward an account was written twice** in `accounting/router.py`. **Fixed:** `_counts_toward` has it.
+4. **Two areas use the ids Z1 onwards**, this one and profit and loss, which also plans an `accounting/EntriesDialog.tsx` that now exists. **Open**, to settle when profit and loss is built.
 
 ### Checked
 
-- **Bugs:** there's no code in the change, so there was nothing to trace.
-- **Security:** the 7 doc files contain no secrets or real personal data, and nothing changes access. Found nothing.
-- **Matches the spec and plan.md:** none of Z1 to Z21 or the plan's files and tests is there (Important 1, Nit 1). I didn't run `npm run check`, so success criterion 1 is unconfirmed.
-- **Described by the spec:** there's no undescribed code, and the new area file is in the index. The spec is ahead of the code and partly contradicts itself (Important 2).
-- **Follows STANDARDS.md:** there's no code to check, and style was skipped as asked.
+- **Bugs:** the 12 stops, the Cash rule, paging and ordering, the words for every kind of entry and event, the bar heights, the slider's held date and the dialog's paging.
+- **Security:** the new route and its parameters only read, and are bounded. No secrets or personal data in the changed files.
+- **Matches the spec and plan:** Z1 to Z21 and the plan's files and proofs are there, allowing for the move onto `main`'s books.
+- **Described by the spec:** the new code, files and tests are in the area files, the file tree and the index.
+- **Follows STANDARDS.md:** apart from nit 3.

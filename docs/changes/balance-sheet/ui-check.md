@@ -19,7 +19,7 @@ None.
 1. **Balance sheet: the money axis has no $0 label or baseline**, though the spec's screen shows $0. **Fixed.** The $500k top also leaves today's bars at about half the chart. Left: it's the same round steps as every chart's axis.
 2. **Balance sheet: the knob's focus ring touches the month label under it.** **Fixed.**
 3. **Balance sheet: the chart is a Tab stop between the slider and the figures**, inside an element marked as an image. Left: every chart in the app is built the same way.
-4. **Balance sheet, a day with a loss: the tooltip's rows don't visibly add up to its Total.** On Feb 28, 2026, -$6,932.19 is listed and counted as a positive height. Left for the owner: it follows Z13 as written.
+4. **Balance sheet, a day with a loss: the tooltip's rows don't visibly add up to its Total.** On Feb 28, 2026, -$6,932.19 is listed and counted as a positive height. **Fixed** on `balance-sheet-review`, once the owner had decided: the rows are the column's figures, and add up to its total.
 5. **Entries dialog: the list has the browser's default scrollbar**, not one in the Line color. **Fixed.** The cash flow's month dialog has the same one, from before this change.
 
 ### Looked right

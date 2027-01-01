@@ -131,20 +131,32 @@ describe("the balance sheet", () => {
     expect(rows(owned())).toEqual(["Cash $0.00", "Receivable $0.00", "Total $0.00"]);
   });
 
-  it("shows the day, each segment and the bar's height in the tooltip, saying why one moved", async () => {
+  it("shows the day and the column's figures and total in the tooltip, then a figure drawn from the other side", async () => {
     await show(sheet({ "2026-12-31": { cash: -50_000, receivable: 150_000, payable: 200_000, profit: -100_000 } }));
     const chart = screen.getByRole("img", { name: /Bars of/ });
     fireEvent.mouseMove(within(chart).getByRole("application"), { clientX: 200, clientY: 100 });
     const tip = within(chart.querySelector<HTMLElement>(".recharts-tooltip-wrapper")!);
     expect(await tip.findByText("Dec 31, 2026")).toBeTruthy();
-    expect(tip.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
-      "Receivable$1,500.00",
-      "Profit to date (a loss)-$1,000.00",
+    const lists = () =>
+      tip.getAllByRole("list").map((list) =>
+        within(list)
+          .getAllByRole("listitem")
+          .map((item) => item.textContent),
+      );
+    expect(lists()).toEqual([
+      ["Cash (below zero)-$500.00", "Receivable$1,500.00"],
+      ["Profit to date (a loss)-$1,000.00"],
     ]);
-    expect(tip.getByText(/^Total/).textContent).toBe("Total $2,500.00");
+    expect(tip.getByText(/^Total/).textContent).toBe("Total $1,000.00");
 
     fireEvent.mouseMove(within(chart).getByRole("application"), { clientX: 600, clientY: 100 });
-    await waitFor(() => expect(tip.queryByText("Cash (below zero)")).toBeTruthy());
+    await waitFor(() =>
+      expect(lists()).toEqual([
+        ["Payable$2,000.00", "Profit to date (a loss)-$1,000.00"],
+        ["Cash (below zero)-$500.00"],
+      ]),
+    );
+    expect(tip.getByText(/^Total/).textContent).toBe("Total $1,000.00");
   });
 
   it("says a failed read so, with Try again (Z20)", async () => {
@@ -174,6 +186,33 @@ describe("the balance sheet", () => {
     await nextDay("2027-01-01", client);
     expect(reads(calls)).toBe(2);
     await waitFor(() => expect(screen.getByText(/^As of/).textContent).toBe(shown));
+  });
+
+  it("keeps the sheet and the chosen date when the new day's read fails, and after trying again", async () => {
+    let answer: { status?: number; body: unknown } = { body: sheet() };
+    const { client } = await show(() => answer);
+    choose(3);
+    answer = { status: 500, body: { detail: "Something went wrong." } };
+    await nextDay("2027-01-01", client);
+    expect(await screen.findByText("Couldn't refresh this, so it may be out of date.")).toBeTruthy();
+    expect(screen.getByText(/^As of/).textContent).toBe("As of Apr 30, 2026");
+
+    answer = { body: { stops: [...DAYS.slice(1), "2027-01-01"].map((day) => stop(day, AT_TODAY)) } };
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(rows(owned())[0]).toBe("Cash $98,120.00"));
+    expect(screen.getByText(/^As of/).textContent).toBe("As of Apr 30, 2026");
+  });
+
+  it("reads again after a save, staying on the chosen date", async () => {
+    let reply = sheet();
+    const { client, calls } = await show(() => ({ body: reply }));
+    choose(3);
+    reply = sheet({ [DAYS[3]]: { cash: 777_700, owners_equity: 777_700 } });
+    // What every save in the app does once it's done.
+    await act(() => client.invalidateQueries());
+    await waitFor(() => expect(rows(owned())[0]).toBe("Cash $7,777.00"));
+    expect(reads(calls)).toBe(2);
+    expect(screen.getByText(/^As of/).textContent).toBe("As of Apr 30, 2026");
   });
 
   it("goes to today when the chosen date is no longer a stop", async () => {

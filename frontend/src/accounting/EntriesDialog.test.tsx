@@ -82,6 +82,27 @@ describe("the entries behind a figure", () => {
     expect(dialog.queryByRole("button", { name: "Show more" })).toBeNull();
   });
 
+  it("say beside Show more when the next 100 can't be read, and can try again", async () => {
+    let broken = true;
+    const routes = {
+      [query(["cash"])]: entries([entry(3), entry(2)], 3),
+      [query(["cash"], 2)]: () =>
+        broken ? { status: 500, body: { detail: "Something went wrong." } } : { body: entries([entry(1)], 3) },
+    };
+    const { dialog } = await open(routes, /^Cash /);
+    fireEvent.click(await dialog.findByRole("button", { name: "Show more" }));
+    const message = await dialog.findByText("Couldn't load more.");
+    // Under the rows, where the button pressed is, not above them, out of sight.
+    const last = dialog.getAllByRole("listitem").at(-1)!;
+    expect(last.compareDocumentPosition(message) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(dialog.queryByText(/Couldn't refresh/)).toBeNull();
+
+    broken = false;
+    fireEvent.click(dialog.getByRole("button", { name: "Show more" }));
+    await waitFor(() => expect(dialog.getAllByRole("listitem")).toHaveLength(3));
+    expect(dialog.queryByText("Couldn't load more.")).toBeNull();
+  });
+
   it("say so when they can't be read", async () => {
     const failed = () => ({ status: 500, body: { detail: "Something went wrong." } });
     const { dialog } = await open({ [query(["cash"])]: failed }, /^Cash /);

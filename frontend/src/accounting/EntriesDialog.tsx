@@ -50,14 +50,6 @@ function Row({ entry, behind }: { entry: Entry; behind: Behind }) {
 function Listed({ behind, stop }: { behind: Behind; stop: Stop }) {
   const read = useEntries(behind.accounts, stop.on);
   const pages = read.data?.pages;
-  // A failed read says so, with Try again, and a later one keeps the list read before (N6, Z20).
-  const failed = (
-    <LoadFailed
-      keeping={pages !== undefined}
-      error={read.error}
-      onRetry={() => void (read.isFetchNextPageError ? read.fetchNextPage() : read.refetch())}
-    />
-  );
   const total = pages?.at(-1)?.total;
   // A save between two pages can move an entry from one to the next, so each is listed once.
   const entries = [...new Map(pages?.flatMap((page) => page.entries).map((entry) => [entry.id, entry])).values()];
@@ -68,7 +60,12 @@ function Listed({ behind, stop }: { behind: Behind; stop: Stop }) {
         {total !== undefined && <span className="text-muted">{plural(total, "entry")}</span>}
       </p>
       <div className="-mx-6 min-h-0 flex-1 overflow-y-auto px-6 [scrollbar-color:var(--color-line)_transparent] [scrollbar-width:thin]">
-        {failed}
+        {/* Keeps the list read before (N6, Z20). A failed Show more says so beside its button. */}
+        <LoadFailed
+          keeping={pages !== undefined}
+          error={read.isFetchNextPageError ? null : read.error}
+          onRetry={() => void read.refetch()}
+        />
         {total === 0 && <p className="mt-4">No entries up to {formatDate(stop.on)}.</p>}
         <ul className="divide-y divide-grid">
           {entries.map((entry) => (
@@ -76,7 +73,12 @@ function Listed({ behind, stop }: { behind: Behind; stop: Stop }) {
           ))}
         </ul>
         {read.hasNextPage && (
-          <div className="mt-2 flex justify-center">
+          <div className="mt-2 flex flex-col items-center gap-1.5">
+            {read.isFetchNextPageError && (
+              <p role="alert" className="text-[13px] leading-[18px] text-muted">
+                Couldn't load more.
+              </p>
+            )}
             <button
               type="button"
               className="btn btn-secondary"
