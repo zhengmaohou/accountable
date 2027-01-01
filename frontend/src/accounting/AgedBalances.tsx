@@ -85,6 +85,11 @@ function DateBox({ today, shown, latest, onChange }: DateBoxProps) {
         defaultValue={shown}
         max={today}
         onChange={(event) => onChange(event.target.value)}
+        // A later day can be typed despite max, and isn't taken, so don't leave it showing.
+        // Only on leaving the box, as a date still being typed can pass through one.
+        onBlur={(event) => {
+          if (event.target.value > today) event.target.value = latest.current.get("date") ?? today;
+        }}
         className="input num w-[170px] bg-panel font-normal"
       />
     </label>
@@ -149,7 +154,7 @@ function OpenItems({ side, organization }: { side: Side; organization: AgedOrgan
             <span>
               Due <span className="num">{formatDate(item.due_date)}</span>
             </span>
-            <span className="num text-right">{plural(item.days_past_due, "day")}</span>
+            <span className="num text-right">{item.days_past_due > 0 && plural(item.days_past_due, "day")}</span>
             <span>{latePart(item.part).name}</span>
             <span className="num text-right">{price(item.owed_cents)}</span>
           </li>
@@ -262,6 +267,10 @@ function BalancesTable({ side, balances }: { side: Side; balances: AgedBalancesR
               />
             </Fragment>
           ))}
+          {/* Keeps a hovered last row, in the page color too, from running into the totals row. */}
+          <tr aria-hidden="true">
+            <td colSpan={COLUMNS} className="h-1" />
+          </tr>
         </tbody>
         <tfoot>
           <tr className="h-11 bg-page">

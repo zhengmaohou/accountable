@@ -122,6 +122,7 @@ export function AgedBar({ organization, scale }: { organization: AgedOrganizatio
         data={data}
         margin={{ top: 0, right: 0, bottom: 0, left: 0 }}
         accessibilityLayer={false}
+        barCategoryGap={0}
       >
         <XAxis type="number" domain={[0, scale.domain]} hide />
         <YAxis type="category" hide />
@@ -138,7 +139,6 @@ export function AgedBar({ organization, scale }: { organization: AgedOrganizatio
             key={part.key}
             dataKey={part.key}
             stackId="owed"
-            barSize={HEIGHT}
             isAnimationActive={false}
             shape={partShape(part.key, present)}
           />

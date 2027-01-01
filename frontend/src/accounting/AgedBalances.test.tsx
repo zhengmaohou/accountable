@@ -110,7 +110,7 @@ function cells(row: Element) {
 
 /** The organizations' rows and the totals row, leaving out the headings. */
 async function rows() {
-  return [...(await table()).querySelectorAll("tbody > tr, tfoot > tr")];
+  return [...(await table()).querySelectorAll("tbody > tr:not([aria-hidden]), tfoot > tr")];
 }
 
 function rowOf(name: string) {
@@ -160,6 +160,7 @@ describe("the Aged balances page", () => {
     const [[color, width]] = drawn("Ironwood");
     expect(color).toBe("var(--color-raspberry)");
     expect(width).toBeCloseTo(WIDTH);
+    expect(segments("Ironwood")[0].getAttribute("height")).toBe("10");
     const harbor = drawn("Harbor & Pine");
     expect(harbor.map(([fill]) => fill)).toEqual(
       ["cerulean", "late-1", "late-2"].map((name) => `var(--color-${name})`),
@@ -187,7 +188,8 @@ describe("the Aged balances page", () => {
     const theirs = screen.getByRole("list", { name: "Open with Harbor & Pine" });
     expect(within(theirs).getAllByRole("listitem").map(text)).toEqual([
       "INV-0009Issued Aug 1, 2026Due Aug 31, 202645 days31 to 60 days$1,100.00",
-      "INV-0015Issued Aug 1, 2026Due Aug 31, 20260 daysNot yet due$4,200.00",
+      // Not yet due, so it gives no days past due (J13).
+      "INV-0015Issued Aug 1, 2026Due Aug 31, 2026Not yet due$4,200.00",
     ]);
     expect(within(theirs).getByRole("link", { name: "INV-0009" }).getAttribute("href")).toBe("/invoices/9");
     const pages = screen.getAllByRole("link", { name: "Organization's page" });
@@ -226,6 +228,17 @@ describe("the date", () => {
     expect(dateBox().value).toBe("2026-12-31");
     expect(dateBox().max).toBe("2026-12-31");
     expect(calls.map((call) => call.path)).toEqual(["/accounting/aged-balances?side=customers"]);
+  });
+
+  it("puts the day shown back in a box left on a later day", async () => {
+    open({ ...ROUTES, ...EARLIER }, "/accounting/aged-balances?date=2026-11-30");
+    await table();
+
+    fireEvent.change(dateBox(), { target: { value: "2027-03-01" } });
+    fireEvent.blur(dateBox());
+
+    expect(dateBox().value).toBe("2026-11-30");
+    expect(address()).toBe("/accounting/aged-balances?date=2026-11-30");
   });
 
   it("is read from the address, and an earlier one chosen is written to it", async () => {
