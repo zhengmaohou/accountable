@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import cases from "../../../shared/totals-cases.json";
+import { PRICE_MESSAGE } from "../company/lines";
 import { priceText } from "../lib/money";
 import {
   BILL_TO_BLANK,
@@ -10,7 +11,6 @@ import {
   DESCRIPTION_LONG,
   NOTHING_TO_PAY,
   NO_LINES,
-  PRICE_MESSAGE,
   TOO_MANY_LINES,
   billToFor,
   draftProblems,

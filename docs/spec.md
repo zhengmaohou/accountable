@@ -44,7 +44,7 @@ Around them, a search box in the top bar finds any organization, contact, deal o
 - **Invoice:** a bill to a customer for a won deal, with lines picked from the products, the tax on top, and once issued a number, an issue date and a due date. Only a draft can be changed or deleted. A mistake on an issued one is fixed by voiding it.
 - **Payment:** money received against an issued invoice, in full or in part, with its date, amount, method and an optional reference.
 
-**One set of company settings:** the business's own details for its quotes and invoices, shared by the whole team: its name, address, email and phone, a tax label and rate, the payment terms, the prefixes for quote and invoice numbers, and how its invoices look: one of three designs, an accent color and a logo. Quotes use them for their numbers, their tax and the company's details on their PDFs, and keep the details and the tax as they were when each was sent. Invoices use them the same way, and keep them as they were when each was issued. The two share the counter that numbers them and the sums for their totals ([B15 to B17](specs/settings.md#for-quotes-and-invoices)).
+**One set of company settings:** the business's own details for its quotes and invoices, shared by the whole team: its name, address, email and phone, a tax label and rate, the payment terms, the prefixes for quote and invoice numbers, and how its quotes and invoices look: one of three designs, an accent color and a logo. Quotes use them for their numbers, their tax, and the company's details and look on their PDFs, and keep the details and the tax as they were when each was sent. Invoices use them the same way, and keep them as they were when each was issued. The two share the counter that numbers them, the rules for their lines, the sums for their totals and the code that draws their PDFs ([B15 to B17](specs/settings.md#for-quotes-and-invoices)).
 
 **Not in Accountable yet:**
 
@@ -65,7 +65,7 @@ Around them, a search box in the top bar finds any organization, contact, deal o
 - Deleting a quote, or taking back one that's been sent, accepted or declined
 - Credit notes or refunds. A mistake on an issued invoice is fixed by voiding it and creating another.
 - Emailing invoices, payment reminders, online payment or recurring invoices
-- The company's logo or designs anywhere but on its invoices
+- The company's logo or designs anywhere but on its invoices and its quotes' PDFs. The preview on a quote's page doesn't show them
 - Personal settings. The theme belongs to the browser (L2), and the company settings to the team.
 - AI features
 - Email, calendar or phone integrations
@@ -134,9 +134,9 @@ Around them, a search box in the top bar finds any organization, contact, deal o
 | Overdue invoice | Issued, with a balance, and a due date before today. An invoice due today isn't overdue. |
 | Void invoice | An issued invoice cancelled to fix a mistake. It keeps its number and owes nothing. |
 | Bill to | Who an invoice is for, as its paper says it: free text typed on the invoice, starting from the deal's organization and main contact |
-| Paper | An invoice as the customer sees it: the preview on screen and the PDF, which are drawn from one layout |
-| Design | One of the three looks an invoice's paper can have: Classic, Modern or Minimal |
-| Accent color | The business's own color on its invoices, dark enough to read on white |
+| Paper | An invoice as the customer sees it: the preview on screen and the PDF, which are drawn from one layout. A quote's is its PDF alone |
+| Design | One of the three looks a quote's and an invoice's paper can have: Classic, Modern or Minimal |
+| Accent color | The business's own color on its quotes' PDFs and its invoices, dark enough to read on white |
 
 | Stage | Usual probability |
 |---|---|
@@ -174,7 +174,7 @@ Each area of the product has a file in `docs/specs/` with its requirements and, 
 | [invoices.md](specs/invoices.md) | Invoices and payments: drafts, issuing, voiding, payments and balances, the paper as a preview and a PDF in three designs, the Invoices table, the panels on a deal and an organization, the dashboard's Money section, the sample invoices, and their screens | IN1 to IN37 |
 | [dashboard.md](specs/dashboard.md) | The dashboard's figures, charts and lists, the sections other areas add below them, and its screen | H1 to H10 |
 | [running.md](specs/running.md) | The local copy and the shared app, sample data, keeping data, and the commands and first run | M1 to M8, C1 to C11 |
-| [settings.md](specs/settings.md) | The company settings: the page, each field's rules, saving, who last changed them, the sample company and the defaults, the numbers and sums quotes and invoices share, how invoices look, which is a design, an accent color and a logo, and the page's screen | B1 to B21 |
+| [settings.md](specs/settings.md) | The company settings: the page, each field's rules, saving, who last changed them, the sample company and the defaults, the numbers and sums quotes and invoices share, how the two look, which is a design, an accent color and a logo, and the page's screen | B1 to B21 |
 | [deploy.md](specs/deploy.md) | The shared app on Render: `render.yaml`, building, starting, settings and the free plans' limits | W1 to W10 |
 
 **Across every area**

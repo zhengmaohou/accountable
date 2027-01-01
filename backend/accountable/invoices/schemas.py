@@ -12,11 +12,11 @@ from pydantic import MISSING, AfterValidator, BaseModel, BeforeValidator, Strict
 from accountable import api, who
 from accountable.company import schemas as company_schemas
 from accountable.company import tax
+from accountable.company.lines import FIGURE_MESSAGES, MAX_LINES, money
 from accountable.users import Person
 
 MAX_BILL_TO = 500
 MAX_BILL_TO_LINES = 8
-MAX_LINES = 100
 
 DEAL_MESSAGE = "Choose a won deal"
 BILL_TO_BLANK = "Enter who the invoice is for"
@@ -25,7 +25,6 @@ NO_LINES = "Add at least one line"
 TOO_MANY_LINES = "Keep an invoice to 100 lines or fewer"
 DESCRIPTION_BLANK = "Enter a description"
 DESCRIPTION_LONG = "Keep the description to one line of 200 characters or fewer"
-PRICE_MESSAGE = "Enter a price in dollars and cents, such as 49.50"
 NOTHING_TO_PAY = "An invoice needs a total above $0.00"
 PRODUCT_MESSAGE = "Choose a product from the price list"
 ARCHIVED_MESSAGE = "This product is archived. Choose an active one"
@@ -43,19 +42,13 @@ FIELD_MESSAGES = {
     "lines": NO_LINES,
     "product_id": PRODUCT_MESSAGE,
     "description": DESCRIPTION_BLANK,
-    "quantity": tax.QUANTITY_MESSAGE,
-    "unit_price_cents": PRICE_MESSAGE,
+    **FIGURE_MESSAGES,
     "paid_on": DATE_BLANK,
     "amount_cents": AMOUNT_MESSAGE,
     "method": METHOD_MESSAGE,
     "design": company_schemas.DESIGN_MESSAGE,
     "accent_color": company_schemas.ACCENT_COLOR_MESSAGE,
 }
-
-
-def money(cents: int) -> str:
-    """ "$1,200.00", for the messages that name an amount."""
-    return f"${cents // 100:,}.{cents % 100:02d}"
 
 
 def too_much(balance_cents: int) -> str:

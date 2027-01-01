@@ -36,7 +36,7 @@ Dark mode keeps the brand skill's page and Sea Mist ink, but not its black panel
 | Small chip, Alert | `#D23E62`, white text | Same | Late, Overdue and Lost chips, the connection message |
 | Late tint | `#FDECF1` | `#4B2436` | Late cards |
 | Archived chip | `#CDD8DB` Sea Mist, ink text | `#3B5862`, ink text | The Archived chip on products |
-| Paper | `#FFFFFF` | `#FFFFFF` | The quote document's sheet, in the preview and on the PDF |
+| Paper | `#FFFFFF` | `#FFFFFF` | The quote document's sheet, which is a quote's preview |
 | Paper ink | `#073B4C` Midnight | `#073B4C` Midnight | Text on the quote document |
 | Paper muted ink | `#4A6B76` | `#4A6B76` | Secondary text on the quote document |
 | Paper band | `#F0F4F5` | `#F0F4F5` | The band behind the lines' column headings, and the Draft chip, on the quote document |
@@ -59,7 +59,7 @@ Small text meets 4.5:1 in both modes, and anything that isn't text, such as the 
 | Text on the Won fill | 8.30:1 | 8.30:1 |
 | Focus ring on page, panel, raised | 3.58:1, 3.96:1, 3.96:1 | 6.79:1, 5.65:1, 4.66:1 |
 
-In dark mode, each layer is 1.2:1 against the one beneath it, a little more than white panels on the light page at 1.11:1. Inputs keep the page color, so in a dialog they sit 1.46:1 darker than the dialog around them. The late tint is about as light as a panel and stands out by its color. The paper tokens are the light mode's page, panel, ink and muted ink under their own names, with the same value in both modes, because the quote document shows the paper the customer gets, and the PDF uses the same values ([Quote document](quotes.md#quote-document)). It's the one thing on screen that dark mode leaves light (L3). Its total sits on Sea Green with Midnight text, as main buttons do. The archived chip is a quiet grey in both modes, so it never reads as a stage or a warning. In dark mode it stands 1.79:1 against a panel and 2.15:1 against a row's hover, because the Line token's dark value would put ink on it at only 4.37:1.
+In dark mode, each layer is 1.2:1 against the one beneath it, a little more than white panels on the light page at 1.11:1. Inputs keep the page color, so in a dialog they sit 1.46:1 darker than the dialog around them. The late tint is about as light as a panel and stands out by its color. The paper tokens are the light mode's page, panel, ink and muted ink under their own names, with the same value in both modes, because the quote document stands for the paper the customer gets, and the PDF's white, ink, muted ink and band are the same values ([Quote document](quotes.md#quote-document)). It's the one thing on screen that dark mode leaves light (L3). Its total sits on Sea Green with Midnight text, as main buttons do. The archived chip is a quiet grey in both modes, so it never reads as a stage or a warning. In dark mode it stands 1.79:1 against a panel and 2.15:1 against a row's hover, because the Line token's dark value would put ink on it at only 4.37:1.
 
 The small chip shades are an agreed exception to the brand, for small chips only. White text on the brand's Cerulean and Raspberry is 3.96:1 and 3.62:1, below the usual 4.5:1 minimum for small text, and these slightly darker shades reach it at 4.57:1 and 4.56:1 and look almost the same. The pipeline band, the funnel, the pipeline's column headers and the delete buttons keep the exact brand colors, so small white text on their Cerulean and Raspberry fills stays at 3.96:1 and 3.62:1. These fills and their text are the same in both modes, so the same figures, and the same exception, hold in dark mode.
 
@@ -164,7 +164,7 @@ Numbers are always in JetBrains Mono, so columns of figures line up. The quote d
 
 ### Invoice paper
 
-An invoice's paper is the business's own document, not one of Accountable's screens ([The paper](invoices.md#the-paper)). It keeps the brand's fonts, so the preview and the PDF can carry the same ones, and takes its one color from the business.
+An invoice's paper is the business's own document, not one of Accountable's screens ([The paper](invoices.md#the-paper)). It keeps the brand's fonts, so the preview and the PDF can carry the same ones, and takes its one color from the business. A quote's PDF is drawn in the same designs, with this type and these colors, and [The quote's paper](quotes.md#the-quotes-paper) says what's its own.
 
 - **Always light.** The paper is white, with Midnight `#073B4C` for its text, `#4A6B76` for secondary text and Sea Mist `#CDD8DB` for its rules: the brand's light values, in both modes, because white paper is what the customer gets. In dark mode it's the one white thing on the page, on purpose.
 - **Its colors come with the layout.** The backend sets every color on the paper when it lays the invoice out, so the preview and the PDF use the same ones. They aren't tokens, and `styles.css` doesn't hold them: only the paper's backing and its shadow follow the theme.

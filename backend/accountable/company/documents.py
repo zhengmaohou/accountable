@@ -7,6 +7,7 @@ from typing import Literal
 
 from sqlalchemy import Connection, Row, insert, select, update
 
+from accountable.company.layout import Look
 from accountable.company.logo import Logo
 from accountable.company.tables import company_settings, number_counters
 
@@ -27,6 +28,15 @@ def current_settings(conn: Connection) -> Row:
     of a percent as the table keeps it (B7), the payment terms, the two prefixes, and the look
     of the company's documents: the design, the accent color and which logo there is, but not its bytes."""
     return conn.execute(select(*WITHOUT_LOGO).where(_the_row)).one()
+
+
+def look(settings: Row, has_logo: bool | None = None) -> Look:
+    """How the company's quotes and invoices look, as the settings stand when the paper is drawn (B18)."""
+    return Look(
+        design=settings.design,
+        accent_color=settings.accent_color,
+        has_logo=settings.logo_type is not None if has_logo is None else has_logo,
+    )
 
 
 def logo(conn: Connection) -> Logo | None:

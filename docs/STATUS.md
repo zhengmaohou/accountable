@@ -1098,6 +1098,68 @@ For the owner to know:
 
 `npm run check` passes: 7,287 tests in 47m 01s, of which 5,017 backend, 1,916 frontend, 336 end-to-end and 18 speed. Most of that was waiting for other worktrees' runs. At the limits, the Money section's data arrives in 21ms from bills and 10ms from invoices. Nine unit tests took a second or more with another run sharing the computer, and none is in a file this change touches. This paragraph and one correction to the count of new figures above were written after that check, and nothing else has changed since it.
 
+## Refactor: characterization tests for quotes and invoices
+
+Done on the `refactor` branch, before quotes and invoices are refactored. 63 new backend tests record what the two do today, and no app code changed. `docs/specs/testing.md` says what they cover.
+
+- **`test_quotes_and_invoices_characterized.py`**, 38 tests: each line's amount, the subtotal, the tax and the total, and the numbering.
+- **`test_pdfs_characterized.py`**, 25 tests: what the PDFs contain, read back from the file the API sends. `pdfs_characterized/` has a sent quote's PDF, and a part paid invoice's in each design, in full.
+
+They use only the API, through `characterization.py`, because the tests there were for the PDFs mostly call the code a refactor would move, such as `pdf.render` and `layout.lay_out`, and none read the words back out of an invoice's real PDF.
+
+**Seen to fail.** The app's code was broken in 30 ways, each in a copy outside the repo, such as tax rounding down, one count for both kinds of number, and a quote's PDF leaving out tax at 0%. At least one of the new tests failed for each.
+
+**Differences the tests keep**, which code shared by the two could change unnoticed. Each has a test:
+
+- A quote takes its number at its first save, and an invoice when it's issued.
+- A draft quote has a PDF, marked Draft. A draft invoice's is refused.
+- At a tax rate of 0%, a quote's PDF shows the tax as $0.00, and an invoice's leaves it out.
+- A quote can come to $0.00, and an invoice can't.
+- A quote's PDF shows the company's whole address, and an invoice's its first eight lines.
+- A quote's PDF keeps two spaces typed together, and an invoice's closes them up.
+- A new design, accent color or logo changes an issued invoice's PDF, and never a sent quote's.
+
+**Not covered.** No frontend test was added. `QuoteDocument.test.tsx`, `draft.test.ts` and `tax.test.ts` already run the cases in `shared/totals-cases.json`, but they import the code they test, so they may need changing if it moves.
+
+`npm run check` passes: 7,344 tests in 28m 35s, of which 5,080 backend, 1,913 frontend, 333 end-to-end and 18 speed. It waited 9m 26s of that for a turn, and shared the computer with other worktrees' runs. None of the new tests was among the unit tests that took a second or more. This section and the lines in `docs/specs/` were written after that check, and nothing else has changed since it.
+
+## Refactor: one code for quotes' and invoices' lines, totals and PDFs
+
+Done on the `refactor` branch, after the characterization tests above. Quotes and invoices share the code for their lines, their totals and their PDFs, and a quote's PDF takes the design, accent color and logo chosen in Settings. The database, the API's routes and the pages are as they were.
+
+- **Shared, in `company/`:** `lines.py` and `lines.ts` have the rules for lines both had a copy of. `layout.py`, `pdf.py`, `fonts.py` and `fonts/` came from `invoices/`, and `quotes/paper.py` and `invoices/paper.py` each say what goes on theirs. `ProductPicker.tsx` is the list both forms add a line from.
+- **One PDF library.** ReportLab stays, and fpdf2 went, with the fontTools it brought and the quotes' own copy of the fonts. `uv.lock` lost those two packages and gained none.
+- **Kept apart, because they differ today:** each form's line row, how each form reads a box it can't make sense of, each area's messages about a product, and the differences listed in the section above, except the last. That one was a sent quote's PDF never taking a new look, and now it does.
+
+**The characterization tests.** All 63 passed, unchanged, after each step that moved code into one place. The last step gave quotes the new look, and three of the 63 changed with it, as the project owner chose on 2026-12-31:
+
+- `test_everything_on_a_quotes_pdf`: `pdfs_characterized/quote.txt` has the same 41 pieces of text in the same order, in new places, fonts and colors.
+- `test_a_sent_quotes_pdf_never_changes` is now `test_a_sent_quotes_pdf_keeps_what_it_says_and_takes_the_new_look`.
+- `test_where_a_long_name_wraps_on_a_quote`: the name wraps in new places, because its column is narrower.
+
+`test_quote_pdf.py` was rewritten for the shared layout, and `test_invoice_layout.py`, `test_invoice_pdf.py` and `draft.test.ts` changed only in where they import from.
+
+**Seen to fail.** The shared code and the quote's part of it were broken in 22 ways, each in a copy outside the repo, such as the quote's route leaving out the logo and a line split across two pages. At least one test in `test_quote_pdf.py`, `test_pdfs_characterized.py` or `test_quotes.py` failed for each. Two got through at first, so `test_quote_pdf.py` gained a test that the totals never pass a page's foot and one that a long name stops clear of the Draft label.
+
+**Known gaps:**
+
+- The preview on a quote's page still has Accountable's own look, not the one its PDF has (QT27). The project owner chose on 2026-12-31 to leave it for a change of its own.
+- A company address of more than about 44 lines runs off the foot of a quote's first page. The code before this one drew it off the page too.
+
+`npm run check` passes: 7,413 tests in 40m 55s, of which 5,149 backend, 1,913 frontend, 333 end-to-end and 18 speed. It waited 21m 19s of that for a turn, and shared the computer with another worktree's run. None of the tests this change added was among the unit tests that took a second or more. This paragraph was written after that check, and nothing else has changed since it.
+
+## Refactor: merged into main
+
+`refactor` was merged into `main`, with the one Money section in it, on 2026-12-31. Git stopped on one file, this one, where each side had added its sections in the same place. All three are kept, whole: Money's first, because it was on `main` first, then the refactor's two.
+
+- **What both sides changed:** besides this file, six docs: `docs/spec.md`, and `architecture.md`, `backend.md`, `frontend.md`, `testing.md` and `visual-design.md` in `docs/specs/`. Git merged them with no conflict. Every line either side added is in the merged files, compared line by line, and outside the records of past work, here and in `docs/changes/`, nothing names a file the refactor moved or removed.
+- **Code:** no code file was changed on both sides, so each is as its own branch left it.
+- **Dependencies:** `uv lock --check` passes. `uv sync --frozen` took fpdf2 and fontTools out of this checkout's `.venv`, so the tests ran without them.
+
+`npm run check` passes: 7,419 tests in 10m 11s, with no other worktree's run going, of which 5,149 backend, 1,916 frontend, 336 end-to-end and 18 speed. Six unit tests took a second or more, none in a file this merge or either side's change touches. This paragraph and the next were written after that check, and nothing else has changed since it.
+
+**A copy of the app that didn't stop, once.** The run before that one failed one end-to-end test, `data.spec.ts`'s "an emptied database stays empty after a restart", and passed everything else. The report shows it used its two minutes before opening any screen, and the copy's backend was still running afterwards: after Ctrl+C it had closed its port, then waited with no time limit for something that never came (`py-spy dump --locals`). What it waited for isn't known. Neither side of the merge changed `e2e/helpers.ts`, `scripts/` or `main.py`, which start and stop the app. The file then passed four times in four with `npm run e2e -- e2e/data.spec.ts --repeat-each=4`, and again in the full check. If it comes back, a limit on how long uvicorn waits as it stops (`--timeout-graceful-shutdown`) is the first thing to try, and isn't tried here.
+
 ## Running Accountable
 
 Accountable runs two ways:

@@ -238,7 +238,7 @@ function useAccepted(typed: string, saved: string) {
 }
 
 /**
- * How the company's invoices look: a design, an accent color and a logo, with a sample invoice
+ * How the company's quotes and invoices look: a design, an accent color and a logo, with a sample invoice
  * beside them that follows each choice. Nothing changes until Save settings (B18).
  */
 function DocumentsPanel({ saved, preview: Preview }: { saved: CompanySettings; preview?: LookPreview }) {

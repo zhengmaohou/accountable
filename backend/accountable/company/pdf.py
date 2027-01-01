@@ -1,9 +1,9 @@
-"""Draws a layout as a PDF, and nothing else (IN23).
+"""Draws a layout as a PDF, and sends it as a file (QT26, IN23).
 
 layout.py has already decided where everything goes, so each item here is one call to the
 PDF library's canvas, at the place, in the font, size and color the layout gave it. The
-calls take plain text and read no markup, so anything typed into an invoice reaches the PDF
-exactly as typed (IN24). The library measures from the page's bottom left, where the layout
+calls take plain text and read no markup, so nothing typed into a quote or an
+invoice is read as formatting (QT28, IN24). The library measures from the page's bottom left, where the layout
 measures from its top left, so every y is turned over on the way.
 """
 
@@ -11,13 +11,14 @@ import io
 from collections.abc import Sequence
 from typing import Any
 
+from fastapi import Response
 from reportlab.lib.colors import HexColor
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen.canvas import Canvas
 
+from accountable.company import fonts
+from accountable.company.layout import Fill, LogoBox, Mark, Page, Rule, Text
 from accountable.company.logo import Logo
-from accountable.invoices import fonts
-from accountable.invoices.layout import Fill, LogoBox, Mark, Page, Rule, Text
 
 # Where a logo of any shape sits in its box: at the side the layout says, halfway up, never stretched (B20).
 _SIDES = {"left": "w", "center": "c", "right": "e"}
@@ -108,3 +109,11 @@ def pdf(pages: Sequence[Page], logo: Logo | None, title: str) -> bytes:
     draw_on(canvas, pages, logo)
     canvas.save()
     return file.getvalue()
+
+
+def download(pages: Sequence[Page], logo: Logo | None, title: str, number: str) -> Response:
+    """The PDF as a file named by the document's number. A number holds only the prefix's letters, digits and
+    hyphens and the count's digits, so it can't carry a path."""
+    disposition = f'attachment; filename="{number}.pdf"'
+    data = pdf(pages, logo, f"{title} {number}")
+    return Response(data, media_type="application/pdf", headers={"Content-Disposition": disposition})

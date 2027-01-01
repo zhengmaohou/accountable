@@ -1,4 +1,4 @@
-"""A quote as its page and its PDF show it: the reply for one quote, which pdf.py draws.
+"""A quote as its page and its PDF show it: the reply for one quote, which paper.py lays out.
 
 This is the one place that decides between a draft's live values and a sent quote's
 fixed ones. A draft shows the company's details and the tax as the settings have them
@@ -16,6 +16,7 @@ from sqlalchemy import Connection, FromClause, Row, select
 from accountable import who
 from accountable.api import UtcTime
 from accountable.company import tax
+from accountable.company.lines import in_order, with_amount
 from accountable.company.schemas import rate_text
 from accountable.company.tables import company_settings
 from accountable.crm.rules import OPEN_STAGES
@@ -168,13 +169,10 @@ def read(conn: Connection, quote_id: int) -> Document | None:
     if quote is None:
         return None
     shown = _live(quote) if quote.status == "draft" else {name: getattr(quote, name) for name in FIXED_BY_SENDING}
-    lines = conn.execute(
-        select(quote_lines).where(quote_lines.c.quote_id == quote_id).order_by(quote_lines.c.position)
-    ).all()
     return _document(
         quote,
         shown,
-        lines,
+        in_order(conn, quote_lines.c.quote_id, quote_id),
         id=quote.id,
         number=quote.number,
         status=quote.status,
@@ -228,9 +226,7 @@ def _document(deal: Row, shown: dict[str, Any], lines: Sequence[Row], **quote: A
         ),
         tax_label=shown["tax_label"],
         tax_rate=rate_text(shown["tax_rate"]),
-        lines=[
-            Line(**line._mapping, amount_cents=tax.line_amount(line.quantity, line.unit_price_cents)) for line in lines
-        ],
+        lines=[Line(**with_amount(line)) for line in lines],
         subtotal_cents=totals.subtotal_cents,
         tax_cents=totals.tax_cents,
         total_cents=totals.total_cents,
