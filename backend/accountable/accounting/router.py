@@ -190,6 +190,13 @@ def _matching(wanted: Sequence[str] | None, first: date | None, to: date | None)
     return query
 
 
+def _counts_toward(
+    wanted: Sequence[str], account: str, entry_date: date, to: date | None, opening_on: date | None
+) -> bool:
+    """Whether an entry's line counts toward a wanted account (J10), as every line does with none given."""
+    return not wanted or _counted_in(account, entry_date, to or entry_date, opening_on) in wanted
+
+
 def _behind(
     conn: Connection, wanted: Sequence[str], matching: Select, to: date | None, opening_on: date | None
 ) -> list[int]:
@@ -201,7 +208,7 @@ def _behind(
     found = {
         (row.entry_date, row.id)
         for row in conn.execute(query.where(journal_entries.c.id.in_(matching)))
-        if not wanted or _counted_in(row.account, row.entry_date, to or row.entry_date, opening_on) in wanted
+        if _counts_toward(wanted, row.account, row.entry_date, to, opening_on)
     }
     return [entry_id for _, entry_id in sorted(found, key=lambda each: (-each[0].toordinal(), each[1]))]
 
@@ -278,15 +285,14 @@ def entries(
         matching = _matching(account, first, to)
         if limit is None:
             found, lines = _read_entries(conn, matching)
-            if account:
-                found = [
-                    entry
-                    for entry in found
-                    if any(
-                        _counted_in(line.account, entry.entry_date, to or entry.entry_date, opening_on) in account
-                        for line in lines[entry.id]
-                    )
-                ]
+            found = [
+                entry
+                for entry in found
+                if any(
+                    _counts_toward(account or [], line.account, entry.entry_date, to, opening_on)
+                    for line in lines[entry.id]
+                )
+            ]
             total = len(found)
         else:
             ids = _behind(conn, account or [], matching, to, opening_on)

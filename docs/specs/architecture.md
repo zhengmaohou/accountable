@@ -104,7 +104,7 @@ backend/accountable/
                                   out, and each item expected, with its expected date, amount and what a month's list
                                   shows of it (Y2 to Y13)
   record_names.py                 what an area gives profit and loss about its records: the number and organization an
-                                  entry's invoice or bill is listed by (Z18)
+                                  entry's invoice or bill is listed by (O18)
   books.py                        the books: the chart of accounts, the journal's two tables, and posting and reversing
                                   an entry (J1 to J7)
   aged.py                         what an area gives Aged balances: each invoice or bill open on a day, with its
@@ -173,7 +173,7 @@ backend/accountable/
     cash.py                       the payments, and the open invoices with their customers' average days paid late,
                                   for the cash flow (Y2, Y5, Y6)
     sample_data.py                the sample invoices and payments, dated from a given day
-    names.py                      each invoice's number and organization, for profit and loss (Z18)
+    names.py                      each invoice's number and organization, for profit and loss (O18)
   bills/                          the bills from suppliers (E1 to E24), a later area
     tables.py                     the bills table, its Hold on the supplier organization, and RECORDS
     schemas.py                    its request and reply models, the six categories, its checks, and the messages for
@@ -183,17 +183,17 @@ backend/accountable/
     aged.py                       the bills open on a day, for Aged balances (J20)
     cash.py                       the paid and unpaid bills, for the cash flow (Y2, Y7)
     sample_data.py                the sample suppliers and their bills, dated from a given day
-    names.py                      each bill's number and supplier, for profit and loss (Z18)
+    names.py                      each bill's number and supplier, for profit and loss (O18)
   cashflow/                       the cash flow (Y1 to Y22), a later area that keeps no tables and imports only company/
     router.py                     GET /cash-flow and GET /cash-flow/expected: every area's cash folded into the 15
                                   months, the balances and a month's list
     schemas.py                    its reply models
-  accounting/                     Accounting (J1 to J30 and Z1 to Z22), a later area that keeps no tables and imports
-                                  only company/
+  accounting/                     Accounting (J1 to J30, Z1 to Z21 and O1 to O22), a later area that keeps no tables
+                                  and imports only company/
     router.py                     GET /accounting/aged-balances: the open items in five parts, by organization. And
                                   GET /accounting/balances, /accounting/months, /accounting/entries and
                                   /accounting/balance-sheet (the balance sheet's Z17 and Z18), from the books, and
-                                  profit and loss's two routes (its Z1 to Z22, not built yet). Their queries too
+                                  profit and loss's two routes (its O1 to O22, not built yet). Their queries too
     schemas.py                    its reply models, and the messages for its fields and parameters
     profit_and_loss.py            periods, sums, the margin and the changes, with today passed in (not built yet)
 backend/tests/
@@ -206,8 +206,8 @@ frontend/src/
                                   flow's row at its top
   test-utils.tsx, test-setup.ts   the unit tests' helpers, and test-supabase.ts, which stands in for Supabase's client
   lib/                            fetch client, session, query defaults, money in dollars and in cents, reading a typed
-                                  price, or an amount with a minus sign, date formatting, useToday, validation, files.ts for a file's bytes as base64
-                                  and a picture's size,
+                                  price, or an amount with a minus sign, date formatting, useToday, useDaily for a
+                                  read that follows it, validation, files.ts for a file's bytes as base64 and a picture's size,
                                   the saved theme, and for every area's records and forms: records.ts, with who added and
                                   changed a record and the hooks that save and delete one, saveErrors.ts, which shows a
                                   save's errors beside its fields, useCloseIfUnreadable.ts, and notify.ts, which

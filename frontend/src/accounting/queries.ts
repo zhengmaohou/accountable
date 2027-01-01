@@ -1,9 +1,10 @@
-import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery, type InfiniteData } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 
 import type { LatePart } from "../components/charts/lateParts";
 import { api } from "../lib/api";
 import type { CentsSum } from "../lib/money";
+import { useDaily } from "../lib/useDaily";
 import { useToday } from "../lib/useToday";
 import type { FigureKey, Side as Column } from "./figures";
 
@@ -101,16 +102,14 @@ function readStops(reply: BalanceSheetReply) {
 }
 
 /**
- * Every stop in one reply, so the slider needs no request (Z9). Keyed by the day, so it's read
- * again when the day changes, keeping the day before's on screen until the new one arrives.
+ * Every stop in one reply, so the slider needs no request (Z9). It's read again when the day
+ * changes, keeping the day before's on screen until a new one arrives.
  */
 export function useBalanceSheet() {
-  const today = useToday();
   return useQuery({
-    queryKey: ["accounting", "balance-sheet", today],
+    ...useDaily<BalanceSheetReply>(["accounting", "balance-sheet"]),
     queryFn: () => api<BalanceSheetReply>("/accounting/balance-sheet"),
     select: readStops,
-    placeholderData: keepPreviousData,
   });
 }
 
@@ -134,12 +133,11 @@ export const ENTRIES_PAGE = 100;
 
 /** The entries on any of these accounts dated up to the day, newest first, 100 at a time (Z16). */
 export function useEntries(accounts: readonly string[], until: string) {
-  const today = useToday();
   const asked = new URLSearchParams(accounts.map((account) => ["account", account]));
   asked.set("to", until);
   asked.set("limit", String(ENTRIES_PAGE));
   return useInfiniteQuery({
-    queryKey: ["accounting", "entries", asked.toString(), today],
+    ...useDaily<InfiniteData<EntriesReply, number>>(["accounting", "entries", asked.toString()]),
     queryFn: ({ pageParam }) => api<EntriesReply>(`/accounting/entries?${asked.toString()}&offset=${pageParam}`),
     initialPageParam: 0,
     getNextPageParam: (last, pages) => {
