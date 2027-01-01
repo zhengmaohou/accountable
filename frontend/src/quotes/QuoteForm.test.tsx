@@ -213,8 +213,10 @@ describe("checks before saving", () => {
 
   it("refuse a 101st line", async () => {
     const calls = show(Array.from({ length: 100 }, (_, index) => line(index + 1, 1, 100)));
-    await addProduct("Extra user seat");
-    await user().click(screen.getByRole("button", { name: "Save quote" }));
+    // Found by their words: finding by role among 100 lines' boxes and buttons takes far longer.
+    await user().click(screen.getByText("Add product", { selector: "button" }));
+    fireEvent.click(await screen.findByText("Extra user seat", { selector: "[role=option] *" }));
+    fireEvent.click(screen.getByText("Save quote", { selector: "button" }));
     expect(await screen.findByText("Keep the quote to 100 lines or fewer")).toBeTruthy();
     expect(calls.filter((call) => call.method === "PATCH")).toEqual([]);
   });

@@ -78,27 +78,30 @@ describe("the menu button", () => {
     expect((await menuButton()).textContent).toBe("AR");
   });
 
-  it("still opens the menu, with the themes, Company settings and Sign out, when the backend can't say who's signed in", async () => {
+  it("still opens the menu, with Accounting, the themes, Company settings and Sign out, when the backend can't say who's signed in", async () => {
     mockApi({});
     openMenuAt();
     await user().click(screen.getByRole("button", { name: "Menu" }));
     expect(themes()).toEqual(["Light (checked)", "Dark", "System"]);
-    expect(items()).toEqual(["Company settings", "Sign out"]);
+    expect(items()).toEqual(["Aged balances", "Company settings", "Sign out"]);
   });
 });
 
 describe("the menu", () => {
-  it("shows the name and email, the three themes with a check by the current one, Company settings and Sign out", async () => {
+  it("shows the name and email, Accounting, the three themes with a check by the current one, Company settings and Sign out", async () => {
     mockApi({ "GET /me": ALEX });
     openMenuAt();
     await user().click(await menuButton());
 
     expect(menu().getByText("Alex Rivera")).toBeTruthy();
     expect(menu().getByText("alex@accountable.example")).toBeTruthy();
+    expect(within(menu().getByRole("group", { name: "Accounting" })).getByRole("menuitem").textContent).toBe(
+      "Aged balances",
+    );
     expect(menu().getByText("Theme")).toBeTruthy();
     expect(within(menu().getByRole("group", { name: "Theme" })).getAllByRole("menuitemradio")).toHaveLength(3);
     expect(themes()).toEqual(["Light (checked)", "Dark", "System"]);
-    expect(items()).toEqual(["Company settings", "Sign out"]);
+    expect(items()).toEqual(["Aged balances", "Company settings", "Sign out"]);
   });
 
   it("shows the email once for someone with no display name", async () => {
@@ -158,6 +161,8 @@ describe("the menu", () => {
     expect(document.activeElement).toBe(button);
 
     await keys.keyboard("{Enter}");
+    expect(document.activeElement?.textContent).toBe("Aged balances");
+    await keys.keyboard("{ArrowDown}");
     expect(document.activeElement?.textContent).toBe("Light");
     await keys.keyboard("{ArrowDown}");
     expect(document.activeElement?.textContent).toBe("Dark");
@@ -187,6 +192,19 @@ describe("the menu", () => {
     await clicks.click(menu().getByRole("menuitem", { name: "Company settings" }));
 
     expect(await screen.findByText("At /settings, signed-in")).toBeTruthy();
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("opens the Aged balances page and closes", async () => {
+    startSignedIn();
+    mockApi({ "GET /me": ALEX });
+    openMenuAt("/deals/7");
+    const clicks = user();
+    await clicks.click(await menuButton());
+
+    await clicks.click(menu().getByRole("menuitem", { name: "Aged balances" }));
+
+    expect(await screen.findByText("At /accounting/aged-balances, signed-in")).toBeTruthy();
     expect(screen.queryByRole("menu")).toBeNull();
   });
 

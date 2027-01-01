@@ -157,7 +157,8 @@ const button = (name: string | RegExp) => screen.getByRole("button", { name });
 
 async function draftPage(invoice = DRAFT, routes: Record<string, unknown> = {}, settings = SETTINGS) {
   const opened = open(invoice, routes, settings);
-  await screen.findByRole("heading", { level: 1, name: "Draft invoice" });
+  // Found by its words, which is much quicker than by its role on a page this full.
+  await screen.findByText("Draft invoice", { selector: "h1" });
   return opened;
 }
 
@@ -205,8 +206,9 @@ describe("a draft's page", () => {
       await draftPage({ ...DRAFT, lines, tax_rate: item.rate });
       for (const [index, [quantity, cents]] of item.lines.entries()) {
         const card = lineCards()[index];
-        await retype(card.getByLabelText("Quantity"), String(quantity));
-        await retype(card.getByLabelText("Unit price"), (cents / 100).toFixed(2));
+        // Set whole rather than typed a key at a time, which redraws the preview at every key.
+        fireEvent.change(card.getByLabelText("Quantity"), { target: { value: String(quantity) } });
+        fireEvent.change(card.getByLabelText("Unit price"), { target: { value: (cents / 100).toFixed(2) } });
       }
       const dollars = (cents: number) =>
         `$${Math.floor(cents / 100).toLocaleString("en-US")}.${String(cents % 100).padStart(2, "0")}`;
@@ -302,8 +304,10 @@ describe("a draft's page", () => {
 
   it("refuses more than 100 lines", async () => {
     const many = Array.from({ length: 101 }, (_, index) => line(index + 1));
-    const { calls } = await draftPage({ ...DRAFT, lines: many });
-    await user().click(button("Save draft"));
+    const { calls } = open({ ...DRAFT, lines: many });
+    // Found by their words: finding by role among 101 lines' boxes and buttons takes far longer.
+    await screen.findByText("Draft invoice", { selector: "h1" });
+    fireEvent.click(screen.getByText("Save draft", { selector: "button" }));
     expect(await screen.findByText("An invoice can have up to 100 lines")).toBeTruthy();
     expect(sent(calls, "PATCH")).toEqual([]);
   });
@@ -335,15 +339,18 @@ describe("a draft's page", () => {
     const saved = { ...DRAFT, lines: [...DRAFT.lines, { ...added, unit_price_cents: 125000, amount_cents: 125000 }] };
     const said = vi.spyOn(toast, "success");
     const { calls } = await draftPage(DRAFT, { "PATCH /invoices/7": leaves(saved) });
-    await user().click(button("Add line"));
-    await user().click(await screen.findByRole("option", { name: /Training day/ }));
+    const addLine = screen.getByText("Add line", { selector: "button" });
+    await user().click(addLine);
+    fireEvent.click(await screen.findByRole("option", { name: /Training day/ }));
     const release = holdSaves();
-    await user().click(button("Save draft"));
-    await retype(screen.getByRole("textbox", { name: "Bill to" }), "Harbor & Pine Ltd");
+    const save = screen.getByText("Save draft", { selector: "button" });
+    await user().click(save);
+    const billTo = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Bill to" });
+    fireEvent.change(billTo, { target: { value: "Harbor & Pine Ltd" } });
     release();
     await waitFor(() => expect(said).toHaveBeenCalledWith("Draft saved."));
-    expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Bill to" }).value).toBe("Harbor & Pine Ltd");
-    await user().click(button("Save draft"));
+    expect(billTo.value).toBe("Harbor & Pine Ltd");
+    await user().click(save);
     await waitFor(() => expect(sent(calls, "PATCH")).toHaveLength(2));
     const [first, second] = sent(calls, "PATCH").map((call) => (call.body as DraftRequest).lines[3]);
     expect([first.id, second.id]).toEqual([undefined, 99]);

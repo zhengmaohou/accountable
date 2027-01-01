@@ -81,7 +81,7 @@ async function switchBothWays(page: Page) {
   await expectMode(page, "light");
 }
 
-test("the menu shows the initials, the name and email, the themes, Company settings and Sign out", async ({
+test("the menu shows the initials, the name and email, Accounting, the themes, Company settings and Sign out", async ({
   page,
   request,
 }) => {
@@ -103,7 +103,7 @@ test("the menu shows the initials, the name and email, the themes, Company setti
   await expect(menu(page)).toContainText(me.email);
   await expect(menu(page).getByRole("menuitemradio")).toHaveText(["Light", "Dark", "System"]);
   await expect(menu(page).getByRole("menuitemradio", { checked: true })).toHaveText("Light");
-  await expect(menu(page).getByRole("menuitem")).toHaveText(["Company settings", "Sign out"]);
+  await expect(menu(page).getByRole("menuitem")).toHaveText(["Aged balances", "Company settings", "Sign out"]);
 
   // 240px wide on the raised surface, below the button and lined up with its right edge.
   await expect(menu(page)).toHaveCSS("width", "240px");
@@ -135,6 +135,8 @@ test("the menu button can be reached by Tab, shows a focus ring, and its menu wo
   await expect(menuButton(page)).toHaveCSS("outline-style", "solid");
 
   await page.keyboard.press("Enter");
+  await expect(menu(page).getByRole("menuitem", { name: "Aged balances" })).toBeFocused();
+  await page.keyboard.press("ArrowDown");
   await expect(menu(page).getByRole("menuitemradio", { name: "Light" })).toBeFocused();
   await page.keyboard.press("ArrowDown");
   await expect(menu(page).getByRole("menuitemradio", { name: "Dark" })).toBeFocused();
@@ -145,6 +147,8 @@ test("the menu button can be reached by Tab, shows a focus ring, and its menu wo
   await expect(menuButton(page)).toHaveCSS("outline-color", FOCUS.dark);
 
   await page.keyboard.press("Space");
+  await expect(menu(page).getByRole("menuitem", { name: "Aged balances" })).toBeFocused();
+  await page.keyboard.press("ArrowDown");
   await expect(menu(page).getByRole("menuitemradio", { name: "Light" })).toBeFocused();
   await page.keyboard.press("Space");
   await expectMode(page, "light");
@@ -257,6 +261,7 @@ test("the menu is on every screen and works there", async ({ page, request, expe
       path,
       /^(Dashboard|Organizations|Contacts|Deals|Pipeline|Products|Quotes|Invoices|Bills)$/,
     ]),
+    ["/accounting/aged-balances", "Aged balances"],
     [`/deals/${deal.id}`, "Menu everywhere"],
     [`/deals/${gone.id}`, "This deal no longer exists"],
     ["/nothing-here", "This page no longer exists"],
@@ -578,6 +583,14 @@ for (const mode of ["light", "dark"] as const) {
           ).toBeVisible();
         },
       },
+      // Each view with a row open, so its invoices or bills are looked at too.
+      ...["", "?view=suppliers"].map((view) => ({
+        path: `/accounting/aged-balances${view}`,
+        ready: async (page: Page) => {
+          await page.locator("tbody th").first().getByRole("button").click();
+          await expect(page.getByRole("list", { name: /^Open with / })).toBeVisible();
+        },
+      })),
       {
         path: "/deals",
         ready: async (page) => {

@@ -209,8 +209,9 @@ frontend/src/
                                   lead, then two sides in shared rows, and the parts both sides are built from:
                                   MoneyColumn, OwingPanel, MoneyFigure and MonthsPanel
     charts/                       what any area's chart can use: ChartTooltip, useSize, and the axes' text and the top
-                                  of a money axis, and monthColumns.tsx, the layout the Money section's two month
-                                  charts share
+                                  of a money axis, monthColumns.tsx, the layout the Money section's two month
+                                  charts share, and lateParts.ts, the five parts by days past due with their names and
+                                  colors, which How late and Aged balances share
   crm/
     queries.ts, deals.ts, Timeline.tsx, searchGroups.tsx and others
     forms/                        organization, contact, deal and activity forms

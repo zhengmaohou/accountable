@@ -10,14 +10,14 @@ from datetime import date
 from fastapi import APIRouter
 from sqlalchemy import Connection, func, select
 
-from accountable import api, db, months
+from accountable import aged, api, db, months
 from accountable.invoices import figures, schemas
 from accountable.invoices.tables import ISSUED, invoices, payments
 
 router = APIRouter(prefix="/invoices")
 
 
-def _owed_by_group(conn: Connection, today: date) -> dict[figures.LateGroup, schemas.Sum]:
+def _owed_by_group(conn: Connection, today: date) -> dict[aged.LateGroup, schemas.Sum]:
     """Issued invoices only, never drafts or void ones, each counted by what's still owed on it."""
     paid = (
         select(payments.c.invoice_id, func.sum(payments.c.amount_cents).label("paid"))
@@ -29,11 +29,11 @@ def _owed_by_group(conn: Connection, today: date) -> dict[figures.LateGroup, sch
         .outerjoin(paid, paid.c.invoice_id == invoices.c.id)
         .where(invoices.c.status == ISSUED)
     ).all()
-    groups = {group: schemas.Sum(cents=0, count=0) for group in figures.GROUPS}
+    groups = {group: schemas.Sum(cents=0, count=0) for group in aged.PARTS}
     for row in rows:
         owed = figures.owed(ISSUED, row.total_cents, row.paid)
         if owed > 0:
-            group = groups[figures.late_group(row.due_date, today)]
+            group = groups[aged.late_group(row.due_date, today)]
             group.cents += owed
             group.count += 1
     return groups

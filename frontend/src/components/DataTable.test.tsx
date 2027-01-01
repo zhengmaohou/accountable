@@ -66,11 +66,14 @@ function show(rows: Row[] | undefined, address = "/", extra = {}) {
   return handlers;
 }
 
+/** Each row's first cell, read from the page itself: finding 50 rows by their roles takes far longer. */
 function names() {
-  return screen
-    .getAllByRole("row")
-    .slice(1)
-    .map((row) => within(row).getAllByRole("cell")[0].textContent);
+  return [...document.querySelectorAll("tbody tr")].map((row) => row.querySelector("td")!.textContent);
+}
+
+/** A button by its words, which is quicker to find than by its role among a long table's buttons. */
+function button(words: string) {
+  return screen.getByText<HTMLButtonElement>(words, { selector: "button" });
 }
 
 function address() {
@@ -78,7 +81,7 @@ function address() {
 }
 
 async function sortBy(header: string) {
-  await user().click(screen.getByRole("button", { name: header }));
+  await user().click(within(document.querySelector("thead")!).getByRole("button", { name: header }));
 }
 
 describe("search", () => {
@@ -179,10 +182,10 @@ describe("paging", () => {
 
   it("moves between pages", async () => {
     show(many(120));
-    await user().click(screen.getByRole("button", { name: "Next" }));
+    await user().click(button("Next"));
     expect(names()[0]).toBe("Row 051");
     expect(address()).toBe("?page=2");
-    await user().click(screen.getByRole("button", { name: "Previous" }));
+    await user().click(button("Previous"));
     expect(names()[0]).toBe("Row 001");
     expect(address()).toBe("");
   });
@@ -195,7 +198,7 @@ describe("paging", () => {
   it("stops at the last page", () => {
     show(many(120), "/?page=3");
     expect(names()).toHaveLength(20);
-    expect((screen.getByRole("button", { name: "Next" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(button("Next").disabled).toBe(true);
   });
 });
 
@@ -374,7 +377,7 @@ describe("changes that land before the table has redrawn", () => {
 
   it("counts two clicks on Next", () => {
     show(many(120));
-    const next = screen.getByRole("button", { name: "Next" });
+    const next = button("Next");
     act(() => {
       next.click();
       next.click();
@@ -386,7 +389,7 @@ describe("changes that land before the table has redrawn", () => {
     show(many(120));
     act(() => {
       fireEvent.change(screen.getByRole("searchbox"), { target: { value: "Row" } });
-      screen.getByRole("button", { name: "Next" }).click();
+      button("Next").click();
     });
     expect(address()).toContain("q=Row");
     expect(address()).toContain("page=2");

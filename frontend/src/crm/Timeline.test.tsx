@@ -183,7 +183,7 @@ describe("the timeline", () => {
     await entryNamed("Moved 50");
     // Found once, because finding it by role among hundreds of entries takes a tenth of a second each time.
     // Pressed with fireEvent, because userEvent's fuller click, ten times over, would take longer than the rest.
-    const showMore = screen.getByRole("button", { name: "Show more" });
+    const showMore = screen.getByText("Show more", { selector: "button" });
     for (let shown = 50; shown < total; shown += 50) {
       fireEvent.click(showMore);
       await waitFor(() => expect(screen.getAllByTestId("timeline-entry").length).toBeGreaterThan(shown));

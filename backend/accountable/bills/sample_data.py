@@ -3,9 +3,10 @@
 Six suppliers are added for the bills, and four of the CRM's customers send bills too, so
 each of those is both. The CRM's sample data goes in first, because these point at its
 organizations. Every bill is due 30 days after its bill date. One due today or later is
-unpaid, and one due before today was paid a few days before its due date, apart from three
-left overdue. Those three, and the two latest trips, are dated from the seeding day, which
-keeps at least 6 bills due in the next 30 days and 3 overdue whatever the day.
+unpaid, and one due before today was paid a few days before its due date, apart from five
+left overdue, 6 to 122 days past due, so Aged balances has a supplier in every part. Those
+five, and the two latest trips, are dated from the seeding day, which keeps at least 6 bills
+due in the next 30 days and 5 overdue whatever the day.
 """
 
 from dataclasses import dataclass
@@ -80,8 +81,8 @@ TRIPS = [
     (287, 54000, 0, "Train and hotel, Copperline Electric"),
     (330, 112000, 9940, "Flights, Greyfriars Property"),
 ]
-# The trip left overdue.
-OVERDUE_TRIP_DAYS = 42
+# The trips left overdue, 12, 74 and 122 days past due.
+OVERDUE_TRIP_DAYS = {42, 104, 152}
 # Online ads, in 9 of the 12 months: one dated from the seeding day and left overdue, and the
 # rest on the 20th, with their months back.
 OVERDUE_ADS = (36, 195000)
@@ -178,7 +179,7 @@ def _trips(today: date) -> list[SampleBill]:
             cents,
             tax,
             notes,
-            left_overdue=days == OVERDUE_TRIP_DAYS,
+            left_overdue=days in OVERDUE_TRIP_DAYS,
         )
         for days, cents, tax, notes in TRIPS
     ]

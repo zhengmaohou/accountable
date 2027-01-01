@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import { createBrowserRouter } from "react-router";
 import { RouterProvider } from "react-router/dom";
 
+import { AgedBalances } from "./accounting/AgedBalances";
 import { BillsPanel } from "./bills/BillsPanel";
 import { BillsMoney } from "./bills/charts/MoneySection";
 import { CashFlowRow } from "./cashflow/CashFlowRow";
@@ -123,6 +124,7 @@ const router = createBrowserRouter([
       { path: "/invoices/:id", element: <Invoice /> },
       { path: "/bills", element: <Bills /> },
       { path: "/bills/:id", element: <Bill /> },
+      { path: "/accounting/aged-balances", element: <AgedBalances /> },
       { path: "/settings", element: <SettingsPage preview={SampleInvoice} /> },
       { path: "*", element: <MissingRecord word="page" to="/" section="Dashboard" /> },
     ],

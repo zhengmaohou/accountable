@@ -1181,6 +1181,12 @@ On the free plan, the app sleeps after 15 minutes without visits, and the next v
 
 Accountable was built on a Mac. It's built to work the same on Windows and Linux. All its checks and tests have also passed on Ubuntu Linux, and CI runs all but the end-to-end and speed tests there on every push, but nobody has used it there yet. They pass on Windows too, since [The checks on Windows](#the-checks-on-windows). Safari and Firefox may work, but only Chrome is checked.
 
+## Aged balances
+
+The Aged balances page is built, at `/accounting/aged-balances`, under Accounting in the menu, as [accounting.md](specs/accounting.md) describes it. The sample data has two more unpaid bills, the trips of 104 and 152 days ago, so every part has a supplier, which changes the dashboard's bill figures. How late now uses the page's part colors. Its intent and plan are in `docs/changes/aged-balances/`.
+
+Still to do: run the full `npm run check`, speed tests included, which haven't been run for this change, Aged balances' two new ones among them. The plan's rule that every unit test runs in under a second was worked on but only measured on a 4-core Linux runner: the slowest of the tests that were over were made quicker, and those that stay over under load there are slow by what they prove, such as filling a database to the limits, running migrations and the sample seed, filling a document's 100 lines, and reading a 501-entry timeline.
+
 ## Running the tests
 
 `npm run check` runs the code checks and then `npm test`. `npm test` runs the type checks and every test: backend, frontend and end-to-end. It takes about four minutes on a 10-core Mac, and ends with a short summary. It keeps going if one part fails, names what failed at the end, and exits with an error. A leftover `.only` in a test also counts as a failure, because it would quietly skip other tests. It uses its own temporary databases, so it never touches your data.
