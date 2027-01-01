@@ -51,7 +51,7 @@ The [books](books.md#the-books) post an entry whenever money moves. The journal 
 
 ### Loading and empty lists
 
-- **X15.** The Journal loads 50 entries at a time, and a ledger 50 lines. Scrolling near the end loads the next 50, and a Load more button under the list does the same, for the keyboard. Under the list it says how many are showing, such as "50 of 231 entries". Nothing loads twice or is skipped, and a new filter or search starts again from the top. A panel shows all its record's entries at once.
+- **X15.** The Journal loads 50 entries at a time, and a ledger 50 lines. Scrolling near the end loads the next 50, and a Load more button under the list does the same, for the keyboard. Under the list it says how many are showing, such as "50 of 231 entries". No row shows twice or is skipped, even when a teammate's save adds entries between one load and the next: if the total has changed, everything loaded is read again. A new filter or search starts again from the top. A panel shows all its record's entries at once.
 - **X16.** With no entries at all, the Journal says "No entries yet. Issuing an invoice or adding a bill posts the first." With filters or a search that match none, it says "No entries match." with Clear filters. A ledger with no lines says "Nothing has touched this account yet." A read that fails says so with Try again (N6), and what's already showing stays.
 
 At the limits in Q1, a page of the Journal, searched or not, and a ledger each arrive in under 200ms, and each page opens in under a second.

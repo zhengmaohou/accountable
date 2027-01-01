@@ -234,9 +234,9 @@ What the journal calls each record that has posted to the [books](books.md#the-b
 | link | text | required and unique: the page the record's entries link to, such as `/invoices/7` or `/bills/12` (J4) |
 | number | text | the invoice's number, or the supplier's bill number |
 | party | text | the invoice's Bill to name as issued, or the bill's supplier's name |
-| organization_id | integer | the supplier, for a bill, so renaming it renames the party. Not a foreign key, so it never holds an organization. Blank for an invoice |
+| organization_id | integer | the supplier, for a bill, so renaming it renames the party. Not a foreign key, so it never holds an organization. Blank for an invoice and for a deleted bill |
 
-It belongs to `books/tables.py`. An invoice's row is written when it's issued. A bill's is written when it's added, and updated by a save that changes its number or supplier and by a rename of its supplier, each in the same transaction as the change. It stays after a delete. The migration that adds it fills it from the invoices and bills already there. The opening balance has no row.
+It belongs to `books/tables.py`. An invoice's row is written when it's issued. A bill's is written when it's added, and updated by a save that changes its number or supplier and by a rename of its supplier, each in the same transaction as the change. It stays after a delete, and deleting a bill blanks its `organization_id` in the same transaction, so a later rename of the supplier leaves the deleted bill's number and party as they were (X4). The migration that adds it fills it from the invoices and bills already there. The opening balance has no row.
 
 Notes:
 
