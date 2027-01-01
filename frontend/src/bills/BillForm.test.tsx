@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -51,9 +51,9 @@ async function ready() {
   await screen.findByLabelText("Bill number");
 }
 
-async function setDate(label: string, value: string) {
-  await user().clear(field(label));
-  if (value) await user().type(field(label), value);
+/** Sets a box in one go. Typing it key by key redraws the form for each key, which is slow. */
+function fill(label: string, value: string) {
+  fireEvent.change(field(label), { target: { value } });
 }
 
 async function chooseSupplier(name: string) {
@@ -64,10 +64,10 @@ async function chooseSupplier(name: string) {
 /** Everything a new bill needs, leaving the dates as they start. */
 async function fillIn({ amount = "1,240", tax = "" } = {}) {
   await chooseSupplier("Northwind Software");
-  await user().type(field("Bill number"), "INV-0042");
+  fill("Bill number", "INV-0042");
   await user().selectOptions(screen.getByLabelText("Category"), "software");
-  await user().type(field("Amount"), amount);
-  if (tax) await user().type(field("Tax"), tax);
+  fill("Amount", amount);
+  if (tax) fill("Tax", tax);
 }
 
 function save() {
@@ -105,13 +105,13 @@ describe("the due date", () => {
     api();
     renderApp(<BillForm onClose={vi.fn()} />);
     await ready();
-    await setDate("Bill date", "2028-01-30");
+    fill("Bill date", "2028-01-30");
     expect(field("Due date").value).toBe("2028-02-29");
-    await setDate("Bill date", "2026-01-31");
+    fill("Bill date", "2026-01-31");
     expect(field("Due date").value).toBe("2026-03-02");
 
-    await setDate("Due date", "2026-04-15");
-    await setDate("Bill date", "2026-02-01");
+    fill("Due date", "2026-04-15");
+    fill("Bill date", "2026-02-01");
     expect(field("Due date").value).toBe("2026-04-15");
   });
 
@@ -120,7 +120,7 @@ describe("the due date", () => {
     renderApp(<BillForm record={BILL} onClose={vi.fn()} />);
     await ready();
     expect(field("Due date").value).toBe("2026-11-15");
-    await setDate("Bill date", "2026-10-05");
+    fill("Bill date", "2026-10-05");
     expect(field("Due date").value).toBe("2026-11-15");
   });
 });
@@ -165,8 +165,8 @@ describe("checking before sending", () => {
     const calls = api();
     renderApp(<BillForm onClose={vi.fn()} />);
     await ready();
-    await setDate("Bill date", "");
-    await setDate("Due date", "");
+    fill("Bill date", "");
+    fill("Due date", "");
     await save();
     expect(await alerts()).toEqual([
       "Choose a supplier",
@@ -196,7 +196,7 @@ describe("checking before sending", () => {
     renderApp(<BillForm onClose={vi.fn()} />);
     await ready();
     await fillIn();
-    await user().type(field("Bill number"), "x".repeat(43));
+    fill("Bill number", "x".repeat(51));
     await save();
     expect(await alerts()).toEqual(["Keep the bill number to 50 characters or fewer"]);
   });
@@ -210,7 +210,7 @@ describe("checking before sending", () => {
     renderApp(<BillForm onClose={vi.fn()} />);
     await ready();
     await fillIn();
-    await setDate(label, value);
+    fill(label, value);
     await save();
     expect(await alerts()).toEqual([message]);
     expect(sent(calls)).toEqual([]);
@@ -220,7 +220,7 @@ describe("checking before sending", () => {
     api();
     renderApp(<BillForm record={{ ...BILL, paid_on: "2026-10-10" }} onClose={vi.fn()} />);
     await ready();
-    await setDate("Bill date", "2026-10-20");
+    fill("Bill date", "2026-10-20");
     await save();
     expect(await alerts()).toEqual(["The paid date can't be before the bill date"]);
   });
@@ -285,7 +285,7 @@ describe("saving", () => {
     await ready();
     await user().clear(field("Tax"));
     await user().type(field("Tax"), "0.29");
-    await setDate("Paid on", "2026-10-20");
+    fill("Paid on", "2026-10-20");
     await save();
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(sent(calls)[0]).toMatchObject({
@@ -300,7 +300,7 @@ describe("saving", () => {
     const onClose = vi.fn();
     renderApp(<BillForm record={{ ...BILL, paid_on: "2026-10-20" }} onClose={onClose} />);
     await ready();
-    await setDate("Paid on", "");
+    fill("Paid on", "");
     await save();
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(sent(calls)[0].body).toMatchObject({ paid_on: null });

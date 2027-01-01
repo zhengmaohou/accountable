@@ -1077,6 +1077,12 @@ Built on the `books` branch, following `docs/changes/books/plan.md`. Accountable
 
 Every part of `npm run check` passed on `books` on 2027-01-01, with `main` merged in, run as its parts: `npm run check:quick` with 6,434 tests, `npm run e2e` with 346 and the 19 speed tests. The first end-to-end run, beside `check:quick`, failed one test when its reset to the sample data stopped with no error text, and two after it didn't run. The likely cause is Windows running short of memory, though nothing was logged to prove it. All 346 passed when run alone. Only this paragraph was written after them.
 
+## Quicker form tests
+
+`npm run check` passed on `profit-and-loss` on 2027-01-01, but listed 22 unit tests at a second or more, with no other run on the computer. One, `BillForm.test.tsx`'s bill number over 50 characters, took 1.1s outside the check too. The forms' tests typed each box key by key, which redraws the form for every key. Where the typing is only a step towards what's tested, `BillForm`, `ProductForm`, `DealForm`, `forms` and `Bills.test.tsx` now set the box in one go. That test takes 0.2s, and none in the ten files the frontend's slow ones were in takes over 0.8s outside the check. Tests about the typing itself still type. The bill, product and bill search rules were each broken in turn, and the changed tests caught all eight breaks. No app code changed.
+
+`npm run check` passes after it: 6,799 tests in 8m 17s, with 4,649 backend, 1,785 frontend, 346 end-to-end and 19 speed tests. 13 frontend tests are still listed, from 1.0s to 1.5s, and only under the check's own load, where everything runs at once. Only this paragraph was written after it.
+
 ## Running Accountable
 
 Accountable runs two ways:
@@ -1238,3 +1244,7 @@ You can run the tests in several worktrees at once, with nothing to set. Each ru
 To run some of the end-to-end tests on their own, such as one file, use `npm run e2e -- e2e/settings.spec.ts`. Playwright's own options work after the file, such as `-g "a save"` to pick tests by name.
 
 Each run leaves a report of the end-to-end tests, with a screenshot of each failure. `npx playwright show-report playwright-report/main` opens it, and `playwright-report/speed` has the speed tests'. CI on GitHub doesn't run the end-to-end tests, so run `npm run check` yourself before merging.
+
+## Profit and loss: designed, not built
+
+The `profit-and-loss` branch has its intent, plan and spec, and no code. It was designed against an earlier draft of the books, so when `main` was merged in, its spec and plan were moved to the books as built: `accounting/` on both sides, routes under `/accounting`, and the Accounting pages' title and links, with Accounting current in the top bar.

@@ -56,7 +56,7 @@ Part of the [spec](../spec.md), which has the summary, the terms, the quality ru
 
 ## Balances and figures
 
-These are what the reports to come are made from. No page shows them yet.
+These are what the reports to come are made from. No page uses these reads yet: [Profit and loss](profit-and-loss.md#profit-and-loss) has its own.
 
 - **J9.** Any account's balance on any date adds up its lines in the entries dated up to and including that date. It's above zero on the account's own side (J2), and below zero on the other, such as an overdrawn Cash.
 - **J10.** The opening balance is the cash at the start of its day, so cash that moved before that day is already in it. In a balance as of that day or later, Cash leaves out its lines dated before it, and Owner's equity takes them in instead. So Cash on today is the dashboard's Cash today ([Y9](cash-flow.md#the-cash-balance)), and the books still balance. The entries themselves are as J3 says. A balance as of an earlier date, or with no opening balance, adds up every line.
@@ -73,11 +73,10 @@ These are what the reports to come are made from. No page shows them yet.
 ## The Accounting section
 
 - **J14.** Accounting is the last of the top bar's sections ([N1](shell.md#app-shell)). It has four pages: Profit and loss, at `/accounting/profit-and-loss`; Balance sheet, at `/accounting/balance-sheet`; Journal, at `/accounting/journal`; and Aged balances, at `/accounting/aged-balances`. The section's link opens Profit and loss, as does `/accounting`.
-- **J15.** Until its report is built, each page says it's coming and what it will show, and reads nothing from the backend.
+- **J15.** Profit and loss is in [profit-and-loss.md](profit-and-loss.md#profit-and-loss). Until its report is built, each of the other three pages says it's coming and what it will show, and reads nothing from the backend.
 
 | Page | Says |
 |---|---|
-| Profit and loss | This report is coming soon. It will show revenue, expenses by category, and the profit or loss, month by month. |
 | Balance sheet | This report is coming soon. It will show what the business owns, what it owes and the owner's equity on a date you choose. |
 | Journal | This report is coming soon. It will list every journal entry, with its debits and credits and the invoice, payment or bill it came from. |
 | Aged balances | This report is coming soon. It will show what customers owe and what the business owes suppliers, grouped by how overdue it is. |
