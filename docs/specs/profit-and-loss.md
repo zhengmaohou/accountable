@@ -4,7 +4,7 @@ Part of the [spec](../spec.md), which has the summary, the terms, the quality ru
 
 ## Profit and loss
 
-The Profit and loss page under Accounting says whether the business is making a profit, and where its money goes. It replaces that page's "This report is coming soon" placeholder ([J16](books.md#the-accounting-pages)). The menu link and the address, `/accounting/profit-and-loss`, are the books' ([J15](books.md#the-accounting-pages)). The other three Accounting pages stay placeholders.
+The Profit and loss page under Accounting says whether the business is making a profit, and where its money goes. It replaces that page's "This report is coming soon" placeholder ([J16](books.md#the-accounting-pages)). The menu link and the address, `/accounting/profit-and-loss`, are the books' ([J15](books.md#the-accounting-pages)). Apart from the [Journal](journal.md#the-journal), the other Accounting pages stay placeholders.
 
 ### Figures
 
