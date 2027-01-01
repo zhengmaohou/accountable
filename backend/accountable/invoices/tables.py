@@ -20,6 +20,12 @@ invoices = Table(
     metadata,
     Column("id", Integer, primary_key=True),
     Column("deal_id", ForeignKey(deals.c.id), nullable=False, index=True),
+    # The quote it was made from (V32), with the quote's number and tax rate, which an accepted quote
+    # never changes. The quotes' table is named rather than imported, as areas never import each other.
+    # No delete rule, and quotes are never deleted. Blank on an invoice from New invoice.
+    Column("quote_id", ForeignKey("quotes.id")),
+    Column("quote_number", Text),
+    Column("quote_tax_rate", Integer),
     # The organization it was issued to, set on issuing. Blank on a draft.
     Column("organization_id", ForeignKey(organizations.c.id), index=True),
     Column("status", Text, nullable=False, default=DRAFT),
@@ -46,6 +52,8 @@ invoices = Table(
     Column("voided_at", DateTime),
     *who.columns(),
     Index("ix_invoices_number", "number", unique=True),
+    # A quote makes one invoice, however two presses meet (V33).
+    Index("ix_invoices_quote_id", "quote_id", unique=True),
     **TABLE_OPTIONS,
 )
 

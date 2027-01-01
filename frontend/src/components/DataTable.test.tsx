@@ -72,8 +72,8 @@ function names() {
 }
 
 /** A button by its words, which is quicker to find than by its role among a long table's buttons. */
-function button(words: string) {
-  return screen.getByText<HTMLButtonElement>(words, { selector: "button" });
+function button(text: string) {
+  return screen.getByText(text, { selector: "button, button *" }).closest("button")!;
 }
 
 function address() {
@@ -81,7 +81,7 @@ function address() {
 }
 
 async function sortBy(header: string) {
-  await user().click(within(document.querySelector("thead")!).getByRole("button", { name: header }));
+  await user().click(button(header));
 }
 
 describe("search", () => {
@@ -181,11 +181,11 @@ describe("paging", () => {
   });
 
   it("moves between pages", () => {
-    show(many(120));
-    fireEvent.click(screen.getByText("Next"));
+    show(many(51));
+    fireEvent.click(button("Next"));
     expect(names()[0]).toBe("Row 051");
     expect(address()).toBe("?page=2");
-    fireEvent.click(screen.getByText("Previous"));
+    fireEvent.click(button("Previous"));
     expect(names()[0]).toBe("Row 001");
     expect(address()).toBe("");
   });

@@ -8,7 +8,7 @@ from accountable import db
 from accountable.company.tables import number_counters
 from accountable.invoices.tables import invoice_lines, invoices
 from accountable.users import TEAMMATES
-from conftest import LOCAL, NOW, THIS_COMPUTER, TODAY
+from conftest import LOCAL, NOW, THIS_COMPUTER, TODAY, insert_row
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 
@@ -401,12 +401,15 @@ def test_a_failure_partway_through_issuing_gives_its_number_back(billing, monkey
 
 
 def test_twenty_drafts_issued_at_once_get_twenty_numbers_in_a_row(billing):
-    drafts = [billing.draft() for _ in range(20)]
-    for draft in drafts:
-        billing.api.patch(invoice_path(draft), json={"lines": [billing.line("Pro license")]})
+    # Put straight in the database, as only the issuing is what's checked.
+    with db.writing() as conn:
+        values = {"deal_id": billing.deal, "status": "draft", "bill_to": "Harbor & Pine"}
+        drafts = [{"id": insert_row(conn, invoices, **values)} for _ in range(20)]
+    # Issuing saves the lines it's sent, so no draft needs a save of its own first.
+    with_a_line = {"lines": [billing.line("Pro license")]}
 
     with ThreadPoolExecutor(max_workers=20) as pool:
-        replies = list(pool.map(lambda draft: billing.api.post(invoice_path(draft, "issue"), json={}), drafts))
+        replies = list(pool.map(lambda draft: billing.api.post(invoice_path(draft, "issue"), json=with_a_line), drafts))
 
     assert [reply.status_code for reply in replies] == [200] * 20
     assert sorted(reply.json()["number"] for reply in replies) == [f"INV-{number:04d}" for number in range(1, 21)]

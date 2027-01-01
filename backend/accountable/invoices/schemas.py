@@ -32,6 +32,7 @@ NO_LINES = "Add a line before issuing"
 TOO_MANY_LINES = "An invoice can have up to 100 lines"
 PRODUCT_MESSAGE = "Choose an active product"
 DEAL_MESSAGE = "Choose a won deal"
+QUOTE_MESSAGE = "Choose a quote"
 
 NOTHING_TO_PAY = "The total must be more than $0.00 to issue."
 NO_ORGANIZATION = "This deal has no organization. Choose one on the deal before issuing."
@@ -52,6 +53,20 @@ ALREADY_VOID = "This invoice is already void."
 NO_PAYMENT_TAKEN = "A draft or a void invoice can't take a payment."
 DRAFT_HAS_NO_PDF = "A draft has no PDF. Issue it first."
 
+
+# The refusals to make an invoice from a quote, each a 409 (V33).
+def quote_not_accepted(number: str) -> str:
+    return f"{number} hasn't been accepted, so it can't be invoiced."
+
+
+def quote_already_invoiced(number: str) -> str:
+    return f"{number} already has an invoice."
+
+
+def quote_deal_not_won(number: str) -> str:
+    return f"This deal isn't won, so {number} can't be invoiced."
+
+
 # For a value of the wrong kind, such as a quantity sent as text, and for a field left out.
 FIELD_MESSAGES = {
     "bill_to": BILL_TO_TOO_LONG,
@@ -60,6 +75,7 @@ FIELD_MESSAGES = {
     "unit_price_cents": PRICE_MESSAGE,
     "product_id": PRODUCT_MESSAGE,
     "deal_id": DEAL_MESSAGE,
+    "quote_id": QUOTE_MESSAGE,
     "paid_on": DATE_MESSAGE,
     "amount_cents": AMOUNT_MESSAGE,
     "method": METHOD_MESSAGE,
@@ -135,6 +151,10 @@ class NewInvoice(api.Request):
     deal_id: api.Id
 
 
+class InvoiceFromQuote(api.Request):
+    quote_id: api.Id
+
+
 class PaymentIn(api.Request):
     paid_on: date | MISSING = MISSING
     amount_cents: Amount | MISSING = MISSING
@@ -174,10 +194,19 @@ class Payment(BaseModel):
     created_by: Person | None
 
 
+class QuoteLink(BaseModel):
+    """The quote an invoice was made from, with the tax rate it used (V36, V37)."""
+
+    id: int
+    number: str
+    tax_rate: str
+
+
 class InvoiceDetail(InvoiceRow, Authorship):
     """For a draft, the company and the tax are the settings as they are now. For an issued invoice, its copies (V11)."""
 
     status: Literal["draft", "issued", "void"]
+    quote: QuoteLink | None
     days_late: int | None
     deal_stage: str
     company: Company

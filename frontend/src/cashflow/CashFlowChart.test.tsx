@@ -29,7 +29,7 @@ async function show(reply = cashFlowReply()) {
 }
 
 function chart() {
-  return screen.getByRole("img", { name: /^Money in and out each month/ });
+  return screen.getByLabelText(/^Money in and out each month/);
 }
 
 function bars(fill: string) {

@@ -1,12 +1,12 @@
-"""Invoices' routes and their queries: the list, starting a draft, saving it, issuing it,
-voiding it and deleting it (V2 to V14, V19 to V23).
+"""Invoices' routes and their queries: the list, starting a draft, from a deal or from an accepted
+quote, saving it, issuing it, voiding it and deleting it (V2 to V14, V19 to V23, V32 to V35).
 
 Every write reads the invoice's status inside its own db.writing(), before changing anything,
 so a draft a teammate has just issued is never changed (V12).
 """
 
 from collections.abc import Callable, Sequence
-from dataclasses import replace
+from dataclasses import asdict, replace
 from datetime import date, datetime, timedelta
 from typing import Any
 
@@ -23,6 +23,7 @@ from accountable.invoices import books as invoices_books
 from accountable.invoices import figures, schemas
 from accountable.invoices.tables import DRAFT, ISSUED, VOID, invoice_lines, invoices, payments
 from accountable.products.tables import products
+from accountable.quoted import Quoted, ReadQuote
 from accountable.users import person, users
 
 router = APIRouter(prefix="/invoices")
@@ -121,6 +122,12 @@ def _written_on(conn: Connection, row: Any) -> tuple[documents.Company, str | No
     return documents.company_in(details), details["tax_label"], details["tax_rate"]
 
 
+def _quote_link(row: Any) -> schemas.QuoteLink | None:
+    if row.quote_id is None:
+        return None
+    return schemas.QuoteLink(id=row.quote_id, number=row.quote_number, tax_rate=rate_text(row.quote_tax_rate))
+
+
 def detail(conn: Connection, invoice_id: int, today: date) -> schemas.InvoiceDetail:
     """One invoice with everything its page and its PDF show."""
     row = get_row(conn, invoice_id)
@@ -137,6 +144,7 @@ def detail(conn: Connection, invoice_id: int, today: date) -> schemas.InvoiceDet
         **fields,
         **who.authorship(row),
         status=row.status,
+        quote=_quote_link(row),
         days_late=figures.days_late(fields["shows_as"], row.due_date, today),
         deal_stage=row.deal_stage,
         company=company,
@@ -153,7 +161,7 @@ def detail(conn: Connection, invoice_id: int, today: date) -> schemas.InvoiceDet
     )
 
 
-def _list_query(deal_id: int | None, organization_id: int | None):
+def _list_query(deal_id: int | None, organization_id: int | None, quote_id: int | None):
     """Every invoice with its deal, its organization, its paid total and, for a draft, its subtotal, in one query."""
     paid = (
         select(payments.c.invoice_id, func.sum(payments.c.amount_cents).label("paid"))
@@ -179,6 +187,8 @@ def _list_query(deal_id: int | None, organization_id: int | None):
     )
     if deal_id is not None:
         query = query.where(invoices.c.deal_id == deal_id)
+    if quote_id is not None:
+        query = query.where(invoices.c.quote_id == quote_id)
     if organization_id is not None:
         # Those issued to it, and the drafts on its deals (V21).
         query = query.where(
@@ -192,11 +202,15 @@ def _list_query(deal_id: int | None, organization_id: int | None):
 
 @router.get("")
 def list_invoices(
-    today: api.Today, deal_id: api.QueryId = None, organization_id: api.QueryId = None
+    today: api.Today,
+    deal_id: api.QueryId = None,
+    organization_id: api.QueryId = None,
+    quote_id: api.QueryId = None,
 ) -> list[schemas.InvoiceRow]:
-    """Every invoice, newest first, or a deal's or an organization's, for its panel (V20, V21, V22)."""
+    """Every invoice, newest first, or a deal's or an organization's, for its panel (V20, V21, V22),
+    or a quote's one invoice (V32)."""
     with db.reading() as conn:
-        rows = conn.execute(_list_query(deal_id, organization_id)).all()
+        rows = conn.execute(_list_query(deal_id, organization_id, quote_id)).all()
         rate = documents.current_settings(conn).tax_rate
     replies = []
     for row in rows:
@@ -234,6 +248,50 @@ def start_invoice(body: schemas.NewInvoice, user: CurrentUser, today: api.Today,
             .returning(invoices.c.id)
         ).scalar_one()
         return detail(conn, new_id, today)
+
+
+def _refuse_what_cant_be_invoiced(conn: Connection, quote: Quoted) -> None:
+    """V33's refusals, in its order. Under the write lock, so no second invoice can slip in."""
+    if quote.status != "accepted":
+        raise refuse(schemas.quote_not_accepted(quote.number))
+    if conn.scalar(select(invoices.c.id).where(invoices.c.quote_id == quote.id)) is not None:
+        raise refuse(schemas.quote_already_invoiced(quote.number))
+    if conn.scalar(select(deals.c.stage).where(deals.c.id == quote.deal_id)) != "won":
+        raise refuse(schemas.quote_deal_not_won(quote.number))
+
+
+def _add_draft_from(conn: Connection, quote: Quoted, user: str, now: datetime) -> int:
+    """A draft with the quote's lines and Prepared for, kept as they are, even where Save draft and
+    Issue invoice would refuse the words (V34, V35). Nothing on the quote is written."""
+    bill_to = figures.bill_to(quote.prepared_for_organization, quote.prepared_for_contact, quote.prepared_for_email)
+    new_id = conn.execute(
+        insert(invoices)
+        .values(
+            deal_id=quote.deal_id,
+            status=DRAFT,
+            bill_to=bill_to,
+            quote_id=quote.id,
+            quote_number=quote.number,
+            quote_tax_rate=quote.tax_rate,
+            **who.added(user, now),
+        )
+        .returning(invoices.c.id)
+    ).scalar_one()
+    lines = [LineToSave(id=None, **asdict(line)) for line in quote.lines]
+    write_lines(conn, invoice_lines.c.invoice_id, new_id, lines, now)
+    return new_id
+
+
+@router.post("/from-quote", status_code=201)
+def invoice_from_quote(
+    body: schemas.InvoiceFromQuote, user: CurrentUser, today: api.Today, now: api.Now, read_quote: ReadQuote
+) -> schemas.InvoiceDetail:
+    with db.writing() as conn:
+        quote = read_quote(conn, body.quote_id)
+        if quote is None:
+            raise api.FieldError({"quote_id": schemas.QUOTE_MESSAGE})
+        _refuse_what_cant_be_invoiced(conn, quote)
+        return detail(conn, _add_draft_from(conn, quote, user, now), today)
 
 
 @router.get("/{invoice_id}")

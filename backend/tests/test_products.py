@@ -1,8 +1,6 @@
 """The price list through the API: adding, editing, archiving and restoring, unique
 names and whole-cent prices (G1 to G12)."""
 
-import sys
-import unicodedata
 from datetime import timedelta
 
 import pytest
@@ -207,11 +205,9 @@ def test_the_longest_name_fits_the_postgres_index_whatever_its_characters(api):
     the eighth note, which becomes three characters. Postgres can't index a key past
     INDEXED_KEY_BYTES, and refused one with a 500, which SQLite can't show. So 200 of
     the character whose key is longest must still fit."""
-    characters = (chr(code) for code in range(sys.maxunicode + 1) if not 0xD800 <= code <= 0xDFFF)
-    # Only one that taking out the case or normalizing can change has a key longer than itself,
-    # and passing over the rest keeps the search through a million characters quick.
+    # Only planes 0 to 2 have characters that taking out the case or normalizing changes.
     widest = max(
-        (one for one in characters if one.casefold() != one or unicodedata.decomposition(one)),
+        (chr(code) for code in range(0x30000) if not 0xD800 <= code <= 0xDFFF),
         key=lambda character: len(name_key(character).encode()),
     )
     longest = add(api, widest * MAX_NAME_LENGTH)

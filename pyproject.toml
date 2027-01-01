@@ -51,7 +51,7 @@ max-complexity = 15
 
 [tool.coverage.run]
 source = ["accountable"]
-# Traces through sys.monitoring. The default tracer makes the slowest tests take almost twice as long.
+# Python's own monitoring, which slows the tests far less than coverage's default tracer.
 core = "sysmon"
 
 [tool.coverage.report]

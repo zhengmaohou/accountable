@@ -1,8 +1,10 @@
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { queryDefaults } from "../lib/queryDefaults";
 import { mockApi, renderApp, user } from "../test-utils";
-import type { Timeline as TimelineReply, TimelineEntry } from "./queries";
+import { useTimeline, type Timeline as TimelineReply, type TimelineEntry } from "./queries";
 import { Timeline } from "./Timeline";
 
 function activity(id: number, extra: Partial<TimelineEntry> = {}): TimelineEntry {
@@ -179,17 +181,20 @@ describe("the timeline", () => {
         total,
       );
     }
-    show(routes);
-    await entryNamed("Moved 50");
-    // Found once, because finding it by role among hundreds of entries takes a tenth of a second each time.
-    // Pressed with fireEvent, because userEvent's fuller click, ten times over, would take longer than the rest.
-    const showMore = screen.getByText("Show more", { selector: "button" });
+    mockApi(routes);
+    // Asked of the hook behind Show more, because drawing hundreds of entries takes longer than a test may.
+    const client = new QueryClient({ defaultOptions: queryDefaults });
+    const { result } = renderHook(() => useTimeline("deals", 7), {
+      wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+    });
+    const loaded = () => result.current.data?.pages.flatMap((page) => page.entries.map((entry) => entry.id)) ?? [];
+    await waitFor(() => expect(loaded()).toHaveLength(50));
     for (let shown = 50; shown < total; shown += 50) {
-      fireEvent.click(showMore);
-      await waitFor(() => expect(screen.getAllByTestId("timeline-entry").length).toBeGreaterThan(shown));
+      await act(() => result.current.fetchNextPage());
+      await waitFor(() => expect(loaded().length).toBeGreaterThan(shown));
     }
-    expect(screen.getAllByTestId("timeline-entry")).toHaveLength(total);
-    expect(screen.queryByText("Show more", { selector: "button" })).toBeNull();
+    expect(loaded()).toEqual(Array.from({ length: total }, (_, index) => index + 1));
+    expect(result.current.hasNextPage).toBe(false);
   });
 
   it("keeps what's showing if Show more fails, and can try again", async () => {

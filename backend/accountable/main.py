@@ -49,6 +49,8 @@ from accountable.invoices.routers import invoices, money, payments, pdf
 from accountable.products import router as products
 from accountable.products import schemas as products_schemas
 from accountable.products import search as products_search
+from accountable.quoted import QuoteReader
+from accountable.quotes import document as quotes_document
 from accountable.quotes import router as quotes
 from accountable.quotes import schemas as quotes_schemas
 from accountable.quotes import tables as quotes_tables
@@ -74,6 +76,8 @@ class Area:
     """The items open on a day, for Aged balances (J16 to J30)."""
     numbered: Sequence[Numbered] = ()
     """Where its documents keep the numbers they take, so a new prefix can't match one (B6)."""
+    quote_reader: QuoteReader | None = None
+    """How the area that keeps quotes reads one for other areas, such as to make its invoice (V32)."""
 
     @property
     def route_starts(self) -> set[str]:
@@ -101,6 +105,7 @@ AREAS = [
         messages=quotes_schemas.FIELD_MESSAGES,
         holds=quotes_tables.HOLDS,
         numbered=quotes_tables.NUMBERED,
+        quote_reader=quotes_document.quoted,
     ),
     # Money's route comes first, so /invoices/money is never read as an invoice's id.
     Area(
@@ -146,6 +151,7 @@ def make_app(
     app.state.cash = [area.cash for area in AREAS if area.cash is not None]
     app.state.aged = [area.aged for area in AREAS if area.aged is not None]
     app.state.numbered = [numbered for area in AREAS for numbered in area.numbered]
+    [app.state.quote_reader] = [area.quote_reader for area in AREAS if area.quote_reader is not None]
 
     # Each middleware added goes outside the ones before it, so a request meets these
     # in the opposite order: the host, then the token, then the body's size, then its

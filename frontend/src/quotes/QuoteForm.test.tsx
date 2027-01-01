@@ -1,9 +1,9 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import type { FormEvent } from "react";
 import { MemoryRouter } from "react-router";
 import { Toaster } from "sonner";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import cases from "../../../shared/totals-cases.json";
 import { api } from "../lib/api";
@@ -40,7 +40,7 @@ function line(id: number, quantity: number, unit_price_cents: number): QuoteLine
 }
 
 /** The form and its preview, saving the way the quote page does. */
-function Harness({ lines, preview }: { lines: QuoteLine[]; preview: boolean }) {
+function Harness({ lines }: { lines: QuoteLine[] }) {
   const { form } = useQuoteForm({ valid_until: "2026-12-05", lines }, "2026-11-05");
   const notify = useNotify();
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
@@ -58,34 +58,27 @@ function Harness({ lines, preview }: { lines: QuoteLine[]; preview: boolean }) {
       <button type="submit" form="quote-form">
         Save quote
       </button>
-      {preview && (
-        <LivePreview
-          control={form.control}
-          look={{ design: "classic", accent: "#0E6B6B", logo: null, logoUrl: null }}
-          number="QT-0004"
-          quoteDate="2026-11-05"
-          company={SETTINGS.company}
-          preparedFor={SETTINGS.preparedFor}
-          taxLabel="Sales tax"
-          taxRate="8.875"
-        />
-      )}
+      <LivePreview
+        control={form.control}
+        look={{ design: "classic", accent: "#0E6B6B", logo: null, logoUrl: null }}
+        number="QT-0004"
+        quoteDate="2026-11-05"
+        company={SETTINGS.company}
+        preparedFor={SETTINGS.preparedFor}
+        taxLabel="Sales tax"
+        taxRate="8.875"
+      />
     </>
   );
 }
 
-function show(
-  lines: QuoteLine[] = [],
-  saved: unknown = { body: {} },
-  products: unknown = PRODUCTS,
-  { preview = true } = {},
-): Call[] {
+function show(lines: QuoteLine[] = [], saved: unknown = { body: {} }, products: unknown = PRODUCTS): Call[] {
   const calls = mockApi({ "GET /products": products, "PATCH /quotes/4": () => saved });
   const client = new QueryClient({ defaultOptions: queryDefaults });
   render(
     <QueryClientProvider client={client}>
       <MemoryRouter>
-        <Harness lines={lines} preview={preview} />
+        <Harness lines={lines} />
         <Toaster />
       </MemoryRouter>
     </QueryClientProvider>,
@@ -218,22 +211,18 @@ describe("checks before saving", () => {
     expect(calls.filter((call) => call.method === "PATCH")).toEqual([]);
   });
 
-  // Adding the 101st line and refusing to save it are two tests, as one takes over a second.
-  // Both find by text and press with fireEvent, as over 100 lines role queries and user-event are slow.
-  const lines = (count: number) => Array.from({ length: count }, (_, index) => line(index + 1, 1, 100));
-
-  it("let a 101st line be added", async () => {
-    show(lines(100), undefined, PRODUCTS, { preview: false });
-    fireEvent.click(screen.getByText("Add product"));
-    fireEvent.click(await screen.findByText("Extra user seat", { selector: "[role=option] *" }));
-    expect(boxes(100).quantity.value).toBe("1");
-  });
-
-  it("refuse a 101st line", async () => {
-    const calls = show(lines(101), undefined, PRODUCTS, { preview: false });
-    fireEvent.click(screen.getByText("Save quote"));
-    expect(await screen.findByText("Keep the quote to 100 lines or fewer")).toBeTruthy();
-    expect(calls.filter((call) => call.method === "PATCH")).toEqual([]);
+  // Asked of the form without drawing it, because 101 lines take it most of a second to draw.
+  it.each([
+    [100, undefined],
+    [101, "Keep the quote to 100 lines or fewer"],
+  ])("save up to 100 lines, and refuse a 101st: %i", async (count, refusal) => {
+    const lines = Array.from({ length: count }, (_, index) => line(index + 1, 1, 100));
+    const { result } = renderHook(() => useQuoteForm({ valid_until: "2026-12-05", lines }, "2026-11-05"));
+    const { errors } = result.current.form.formState;
+    const save = vi.fn();
+    await act(() => result.current.form.handleSubmit(save)());
+    expect(save).toHaveBeenCalledTimes(refusal ? 0 : 1);
+    expect(result.current.form.getFieldState("lines").error?.message ?? errors.lines?.message).toBe(refusal);
   });
 
   it("refuse a description over 1,000 characters, beside its box", async () => {

@@ -14,10 +14,13 @@ value. It's added after the deal was won, issued that day, so INV-0001 is the ol
 - the oldest is paid on its issue date, and one invoice is paid late, today, so each of the 12
   months has a payment: the latest win of each month is always paid, and its payment lands next month;
 - the rest not yet due are issued, and every other one is paid, in one or two payments.
+
+A won deal's accepted quote is linked to its invoice that isn't void, where their lines are
+identical (V38). This area doesn't read the quotes itself, so it's handed the accepted ones.
 """
 
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from datetime import date, datetime, timedelta
 from typing import Any
 
@@ -31,6 +34,7 @@ from accountable.invoices import books as invoices_books
 from accountable.invoices import figures
 from accountable.invoices.tables import DRAFT, ISSUED, VOID, invoice_lines, invoices, payments
 from accountable.products.tables import products
+from accountable.quoted import Quoted
 from accountable.sample import Line, moment, sold_lines
 from accountable.users import add_missing_teammates, teammate
 
@@ -200,7 +204,16 @@ class _Plan:
         plan.paid = [(paid_on, self.totals[plan.deal.id] * share // 100)]
 
 
-def fill(conn: Connection, today: date) -> None:
+def _from_quote(plan: Planned, lines: list[Line], quote: Quoted | None) -> dict[str, Any]:
+    """The link to the deal's accepted quote, where this invoice matches it (V38)."""
+    if quote is None or plan.status == VOID:
+        return {}
+    if [asdict(line) for line in lines] != [asdict(line) for line in quote.lines]:
+        return {}
+    return {"quote_id": quote.id, "quote_number": quote.number, "quote_tax_rate": quote.tax_rate}
+
+
+def fill(conn: Connection, today: date, accepted: Sequence[Quoted]) -> None:
     add_missing_teammates(conn)
     wins = _won_deals(conn, today)
     price_list = {row.name: row for row in conn.execute(select(products).where(products.c.active))}
@@ -212,7 +225,18 @@ def fill(conn: Connection, today: date) -> None:
     planned = _Plan(wins, today, settings.payment_terms_days, totals).plans
     # Numbers go in the order the invoices were issued, so INV-0001 is the oldest (B15).
     in_order = sorted(planned, key=lambda plan: (plan.issue_date or date.max, plan.deal.id))
-    written = [_write(conn, plan, lines[plan.deal.id], settings, number) for number, plan in enumerate(in_order)]
+    quote_on = {quote.deal_id: quote for quote in accepted}
+    written = [
+        _write(
+            conn,
+            plan,
+            lines[plan.deal.id],
+            settings,
+            number,
+            _from_quote(plan, lines[plan.deal.id], quote_on.get(plan.deal.id)),
+        )
+        for number, plan in enumerate(in_order)
+    ]
     books.post(conn, [entry for each in written for entry in each.entries])
     for each in written:
         if each.voided is not None:
@@ -228,7 +252,9 @@ class _Written:
     voided: tuple[str, datetime] | None
 
 
-def _write(conn: Connection, plan: Planned, lines: list[Line], settings: Row, number: int) -> _Written:
+def _write(
+    conn: Connection, plan: Planned, lines: list[Line], settings: Row, number: int, link: dict[str, Any]
+) -> _Written:
     """Added by a made-up teammate on the day it was issued, or for a draft the day its deal was won (M7),
     and never before the deal was won and its quote accepted."""
     deal = plan.deal
@@ -238,6 +264,7 @@ def _write(conn: Connection, plan: Planned, lines: list[Line], settings: Row, nu
         "status": DRAFT,
         "bill_to": figures.bill_to(deal.organization_name, deal.contact_name, deal.contact_email),
         **who.added(teammate(number), added_at),
+        **link,
     }
     if plan.issue_date is not None:
         values.update(_issued(plan, lines, settings, conn, number, added_at + AN_HOUR))

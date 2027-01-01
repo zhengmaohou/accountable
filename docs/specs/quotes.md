@@ -72,6 +72,10 @@ Part of the [spec](../spec.md), which has the summary, the terms, the quality ru
 - **Q23.** A deal has at most one accepted quote, and the database makes sure of it too. Accepting a draft is refused with "QT-0004 is a draft. Mark it as sent before accepting it." Accepting is refused with "This deal is closed, so its quotes can't be accepted." while the deal is closed, so accepting a quote is always what wins its deal, and a deal dragged to Won first can't accept one after. A won deal dragged back to an open stage keeps its accepted quote, so it can't accept another, and accepting is then refused with "This deal already has an accepted quote, QT-0004." Nothing undoes an acceptance, as nothing undoes a move to Won (P10).
 - **Q24.** Decline, on a draft or a sent quote, asks first: "Decline QT-0004? This can't be undone." It marks the quote declined, records the day and shows "Quote declined." A declined draft has the company's details, its tax and Prepared for fixed as sending would, so it stops following the settings and the deal like any quote that isn't a draft. Declining changes nothing on the deal, and works on a closed deal's quotes too. A draft that's no longer wanted is declined, because quotes are never deleted (Q26).
 
+### Invoicing
+
+- **Q38.** An accepted quote's page makes its invoice with Create invoice, and once it has one, opens it with Open invoice ([V32 to V38](invoices.md#from-a-quote)). A quote has at most one invoice. Making it saves nothing on the quote, so its status, its figures and who last changed it stay as they were. The button and the link to the invoice are the invoices area's, which `App.tsx` hands to the quote page.
+
 ### Copying
 
 - **Q25.** Copy to new draft, on any quote whose deal is open, makes a new draft on the same deal at once and opens it, with "Copied to QT-0012." The copy has its own number, today's date and a valid-until date 30 days after it, and the same lines in the same order, with their names, descriptions, quantities and prices. That includes a line whose product has since been archived, because it's copied rather than added from the price list (Q11). Its company details, tax and Prepared for follow the settings and the deal, as on any draft. The original doesn't change.
@@ -83,7 +87,7 @@ Part of the [spec](../spec.md), which has the summary, the terms, the quality ru
 
 ### The quote page
 
-- **Q28.** Each quote has its own address, `/quotes/7`, and a new draft's page is `/quotes/new?deal=12`. The page shows the quote's number and status, a link to its deal, its date and valid-until date, the day it was sent and the day it was accepted or declined, and who added it and last changed it, as in R6. A draft has its form beside the preview. Any other quote shows the preview alone. An address that couldn't be a quote, or names one that doesn't exist, shows "This quote no longer exists" with a link back to Quotes (N4). A new draft's page for a deal that doesn't exist shows "This deal no longer exists" with a link back to Quotes, and for a closed deal it says "This deal is closed, so it can't take a new quote." with a link to the deal.
+- **Q28.** Each quote has its own address, `/quotes/7`, and a new draft's page is `/quotes/new?deal=12`. The page shows the quote's number and status, a link to its deal, its date and valid-until date, the day it was sent and the day it was accepted or declined, and who added it and last changed it, as in R6. An accepted quote with an invoice links to it under the deal's name (V37). A draft has its form beside the preview. Any other quote shows the preview alone. An address that couldn't be a quote, or names one that doesn't exist, shows "This quote no longer exists" with a link back to Quotes (N4). A new draft's page for a deal that doesn't exist shows "This deal no longer exists" with a link back to Quotes, and for a closed deal it says "This deal is closed, so it can't take a new quote." with a link to the deal.
 - **Q29.** Each quote records who added it and who last changed it, following U10. Saving a change, sending, accepting and declining count as changes, and so does being declined because another quote on the deal was accepted, which counts as a change by whoever accepted.
 
 ### The PDF
@@ -130,13 +134,14 @@ Quotes  [New quote]
 
 ### Quote page
 
-The page title is the quote's number in JetBrains Mono at the page title size, with its status chip after it, or "New quote" before the first save. The deal's name sits under the title as a link, in the style of R6's lines. The buttons sit at the right of the title:
+The page title is the quote's number in JetBrains Mono at the page title size, with its status chip after it, or "New quote" before the first save. The deal's name sits under the title as a link, in the style of R6's lines, with the link to the quote's invoice on the line below once it has one. The buttons sit at the right of the title:
 
 | Status | Main button | Other buttons |
 |---|---|---|
 | Draft | Save quote | Mark as sent, Decline, Copy to new draft, Download PDF |
 | Sent or expired | Accept | Decline, Copy to new draft, Download PDF |
-| Accepted or declined | | Copy to new draft, Download PDF |
+| Accepted | Create invoice or Open invoice (V32) | Copy to new draft, Download PDF |
+| Declined | | Copy to new draft, Download PDF |
 
 Copy to new draft shows only while the deal is open (Q25). A new draft has Save quote alone. A draft that stopped being one while something typed was unsaved (Q21) has no buttons, only its new status chip, with its notice under the title in a panel, the words at its start and Show the sent quote as a secondary button at its end, as the notice for a page that couldn't refresh has its Try again. The main button is Sea Green with Midnight text, and the others are secondary buttons in the page color.
 

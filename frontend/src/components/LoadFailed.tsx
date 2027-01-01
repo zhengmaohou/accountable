@@ -8,13 +8,15 @@ type Props = {
   onPage?: boolean;
   /** What's on screen came from an earlier read, and stays there. */
   keeping?: boolean;
+  /** Among a page header's buttons, on one line. */
+  inline?: boolean;
 };
 
 /**
  * A read that failed, with a way to try again. A lost connection has its own
  * message across the top, which tries again by itself.
  */
-export function LoadFailed({ error, onRetry, onPage, keeping }: Props) {
+export function LoadFailed({ error, onRetry, onPage, keeping, inline }: Props) {
   if (!error || (error instanceof ApiError && error.kind === "connection")) return null;
 
   const tryAgain = (
@@ -22,6 +24,17 @@ export function LoadFailed({ error, onRetry, onPage, keeping }: Props) {
       Try again
     </button>
   );
+
+  if (inline) {
+    return (
+      <div role="alert" className="flex items-center gap-2">
+        <p className="text-muted">
+          {keeping ? "Couldn't refresh this, so it may be out of date." : "Couldn't load this."}
+        </p>
+        {tryAgain}
+      </div>
+    );
+  }
 
   if (keeping) {
     return (
