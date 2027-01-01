@@ -1026,6 +1026,15 @@ Left as it is: the run instructions below still say the Documents panel sets how
 
 `npm run check` passes: 6,548 tests in 8m 03s, of which 4,442 backend, 1,748 frontend, 339 end-to-end and 19 speed: this branch's tests with main's. One unit test took a second or more, `test_the_data_really_is_at_the_limits` at 1.2s, as before, while another run on the computer was busy.
 
+## The balance sheet: build
+
+The Balance sheet page (Z1 to Z21, `docs/changes/balance-sheet/`) replaces its placeholder. It draws the books that `origin/week2day4-books` added, merged in for this change.
+
+- **Backend:** `GET /api/books/balance-sheet` gives the 12 stops from two grouped queries. `GET /api/books/entries` takes `account` more than once and names each entry's record, through the new `record_names.py`.
+- **Frontend:** `books/` has the slider, the two stacked bars, the columns and the entries dialog. `StackSegment` moved to `components/charts/`.
+- **Sample data:** unchanged. No figure is $0.00 at any stop on the twelve seeding days tested.
+- **Not run:** the end-to-end and speed tests, `e2e/balance-sheet.spec.ts` included, which haven't been run at all, and ui-check on the new page. Until `npm run check` passes, success criterion 1 isn't met.
+
 ## Small fixes to settings, quotes and the harness
 
 - **A logo could be left out of a save.** Pressing Save settings while the page was still reading the chosen file saved without it. The save now waits for the file, and nothing is saved if the file can't be read. (B21)
@@ -1050,6 +1059,18 @@ A test that failed once under load on the owner's branch is steadier here too, "
 
 `npm run check` passed on 2027-01-01 with all of this but the change to `Board.test.tsx`: 6,583 tests in 15m 46s, of which 4,458 backend, 1,765 frontend, 341 end-to-end and 19 speed, with another worktree's check going beside it. With that change in, `npm run check:quick` passed: 6,223 tests in 6m 01s. This paragraph was written after both, and nothing else has changed since.
 
+## The books: build
+
+Accountable keeps double-entry books in the background (J1 to J16, `docs/changes/books/`). Every issued or voided invoice, payment recorded or deleted, bill added, changed, deleted, marked paid or marked unpaid, and every change to the opening balance posts a journal entry inside the same transaction as the change. A reversal swaps the stored lines of the entry it undoes and takes its date, and nothing updates or deletes an entry. Four checks, in `backend/tests/test_books_checks.py`, read the rows and not the posting code: every entry balances, the books balance, Receivable equals what the issued invoices still owe, and Payable equals the unpaid bills. They run on the sample data and after every kind of change.
+
+- **Backend:** `books/` holds the chart (`accounts.py`), the two tables, `post.py` and the three reads, `GET /api/books/balances`, `/months` and `/entries`. `bills/books.py` works out what a bill's save changes. Migration `0012` creates the tables with row-level security and posts the entries for the records the database already has, in a fixed number of statements: the entry rows go in with one statement and their ids are read back, because SQLite runs a many-row insert that returns ids one row at a time.
+- **Frontend:** the menu under the initials has an Accounting group of four links, to four placeholder pages that say the report is coming soon and read nothing.
+- **Sample data:** it posts its entries through the same code as the routes. A sample bill's paid date is no earlier than the cash flow's first day, which a bill paid in the first days of the window was on seeding days such as the 1st of January and of March, so the books' Cash today equals the cash flow's to the cent on every seeding day (J13).
+- **`npm run seed` and `npm run empty`** count journal entries in their question. `empty` posts the opening balance's entry again from the settings it leaves.
+- **Layout:** `books/` imports no other area, and every other area may import `books/post.py` and nothing else of it. `test_layout.py` has a test for each rule.
+- **Spec changes:** `books/post.py`'s functions are named `invoice_issued`, `payment_recorded`, `bill_added`, `bill_paid`, `opening_balance` and `reverse`, not `post_...`, and a later area may import `books/post.py` only, not all of `books/`. `backend.md` and `architecture.md` say so now.
+- **Proof:** this branch's new tests passed as they were written: `test_books_checks.py`, `test_books.py`, `test_books_reads.py`, the migration, CLI, sample-data, limits and layout tests, the frontend's tests, and `e2e/accounting.spec.ts`, `menu.spec.ts` and `data.spec.ts`. The speed tests in `e2e/stress.spec.ts` weren't run here. At the limits the three reads took 10, 23 and 10ms in `test_limits.py`.
+
 ## "No logo" in dark mode
 
 "No logo" on the Company settings page was hard to read in dark mode, at 2.24:1: its tile is white in both modes, but the words took dark mode's pale muted ink. The tile and its words now use the Paper and Paper muted ink tokens, at 5.74:1 in both modes.
@@ -1057,6 +1078,12 @@ A test that failed once under load on the owner's branch is steadier here too, "
 `npm run check` had failed on it once, in the dark mode contrast test in `e2e/menu.spec.ts`. The sample data has a logo, and the tile says "No logo" until that logo has loaded, so the test only saw the words when it read the page in that moment. It now also removes the logo and checks the words every time, and was seen to fail on the old colors.
 
 Every part of `npm run check` passed on 2027-01-01, run as its parts rather than as the one command: `npm run check:quick` with 6,223 tests, beside `npm run e2e` with 341, then the 19 speed tests alone. Only this paragraph was written after them.
+
+## The balance sheet: merged with main
+
+`main` brought the journal's design (intent, plan and X1 to X16, with no code yet) and the "No logo" fix. Only docs conflicted, and both sides are kept. The spec's summary and "Not in Accountable yet" now cover the balance sheet and the journal together. The journal isn't built, so the app's Journal page is still the "coming soon" placeholder (J16).
+
+`npm run check:quick` passed on the merged tree on 2027-01-01, with 6,578 tests. The end-to-end and speed tests weren't run. Only this paragraph was written after it.
 
 ## Accounting: build
 
@@ -1093,6 +1120,30 @@ Built on the `books` branch, following `docs/changes/books/plan.md`. Accountable
 "with reduced motion set, nothing animates" in `e2e/quality.spec.ts` failed once in a full run, though nothing had animated. It watched the first chart line on the dashboard, which is the cash flow's dashed one until the revenue chart has its data, so it counted two lines as one that changed. It now watches the revenue line by name, as does the test that the line draws in on load, which could have passed for the same wrong reason. With the dashboard's data held back by 800ms, the old reduced motion test fails and the new one passes.
 
 Every part of `npm run check` passed on `books` on 2027-01-01, with `main` merged in, run as its parts: `npm run check:quick` with 6,434 tests, `npm run e2e` with 346 and the 19 speed tests. The first end-to-end run, beside `check:quick`, failed one test when its reset to the sample data stopped with no error text, and two after it didn't run. The likely cause is Windows running short of memory, though nothing was logged to prove it. All 346 passed when run alone. Only this paragraph was written after them.
+
+## The balance sheet: moved onto main's books
+
+`main` had built the books again ("Accounting: build" below), differently from the ones on `origin/week2day4-books` that the balance sheet was built on. `main`'s are kept, and the balance sheet now reads them. The sections above that describe the earlier books are history.
+
+- **Replaced by `main`'s:** the `books/` package and its migration, the `/books` routes, `record_names.py`, and the Accounting links in the user's menu. Accounting is the top bar's tenth section.
+- **Backend:** `accounting/router.py` has `GET /accounting/balance-sheet`, and `GET /accounting/entries` takes `account` more than once, `limit` and `offset`, and gives `total` and each line's `counted_in`.
+- **Changed behavior:** cash that moved before the opening balance's date is Owner's equity from that date on (J10), on the balance sheet too. An entry is named by the words it keeps, so a deleted bill's no longer reads "Deleted bill".
+- **A local database from this branch won't work.** Its `0012_books` has the same revision as `main`'s and different tables, so Alembic takes it as up to date. Start from a new one.
+- **Not run then:** the end-to-end and speed tests, and ui-check. They have been since, as below.
+
+`main` was merged in again, with profit and loss's design and the quicker form tests. Only docs conflicted. `npm run check:quick` passes after it, with 4,707 backend and 1,818 frontend tests; the end-to-end and speed tests weren't run. Profit and loss's design was written without the balance sheet: its rules are numbered Z too, and it plans an `accounting/EntriesDialog.tsx`, its test and a `queries.ts` that the balance sheet already has.
+
+## The balance sheet: checked
+
+The end-to-end tests ran on the balance sheet for the first time, and then ui-check, whose report is `docs/changes/balance-sheet/ui-check.md`.
+
+- **A test that didn't switch to dark mode:** the test of the bars' colors made the device dark, but the app follows the device only under System, and starts on Light. It now chooses Light and Dark from the menu. The page was right.
+- **Fixed from ui-check:** "Today" ran 8px past the slider's track, the knob's focus ring touched the month under it, the money axis had no $0 or line there, and the entries' dialog had the browser's own scrollbar. `e2e/balance-sheet.spec.ts` has a test for each, seen to fail before the fixes.
+- **Left as they are:** every chart in the app can be reached by Tab inside an element marked as an image, and the cash flow's month dialog has the browser's own scrollbar.
+- **For the owner to decide:** on a day with a loss, the tooltip lists the loss with its minus sign but counts it as a positive height in the Total, as Z13 says, so its rows don't seem to add up.
+- **No review of the built code yet:** `docs/changes/balance-sheet/review.md` is from before the build, when there was only the design to read.
+
+`npm run check` passes: 6,904 tests in 8m 58s, with 4,707 backend, 1,818 frontend, 355 end-to-end and 24 speed tests. 11 unit tests took a second or more under the check's load, up to 1.3s, one of them the balance sheet's first. Only this paragraph was written after it.
 
 ## Quicker form tests
 
@@ -1143,6 +1194,8 @@ Invoices bills customers for won deals. New invoice on a won deal's page starts 
 Bills holds the bills the business receives from its suppliers. A supplier is any organization, so add a new one in Organizations first. Each bill has the supplier's bill number, a bill date, a due date 30 days later unless you change it, the amount and the tax as they appear on the bill, and a category. Bills opens on the unpaid ones, earliest due first, so overdue bills come first: a bill is overdue once its due date has passed. Mark paid asks the date you paid it, and Mark unpaid undoes it, with Undo on its message for 10 seconds. An organization's page lists its bills, and an organization with bills can't be deleted.
 
 Below the dashboard's own part, the Money section starts with the cash flow: the money in and out in each of the last 12 months, the cash balance at each month's end, and a dashed forecast for the next 3 months from the open invoices and unpaid bills. The Likely deals switch adds the open deals as a band on top of the forecast, and clicking this month or a forecast month lists what's expected in it. The balance counts from the opening balance in Company settings, and without one the chart shows money in and out with no balance. Below the cash flow, the Money section puts what customers owe us beside what we owe suppliers. On the left: what customers owe, how much is overdue and how late, and the payments received each month. On the right: what we owe and what's overdue, a timeline of the bills due in the next 30 days, and spending by category for the last 12 months.
+
+Accounting, in the top bar, has four pages: Profit and loss, Balance sheet, Journal and Aged balances. Balance sheet shows what the business owns beside what it owes and what belongs to you, today or at the end of any of the last 11 months: move the slider under the title to change the day, and click a figure to see the entries behind it. The other three pages say their report is coming soon. Behind them the books are kept: the first start after this change posts the entries for every invoice, payment, bill and opening balance the database already has, so the books are complete from the start, and on a new database the sample data posts its own.
 
 The search box in the top bar finds organizations, contacts, deals and active products by any part of their name. The round button at the top right, with your initials, opens a menu with your name, the theme, Company settings and Sign out. Company settings holds the business's details for its quotes and invoices: its name, address, email and phone, the sales tax, the payment terms, and the prefixes for quote and invoice numbers. Its Cash panel holds the opening balance, the cash in the bank at the start of a chosen day, which the dashboard's cash flow counts from. Its Documents panel sets how quotes and invoices look: one of three designs, an accent color and the company's logo, with a sample invoice that changes as you choose. The whole team shares one set. The theme can be Light, Dark, or System, which follows your computer's own setting as it changes. This browser remembers your choice.
 
@@ -1229,7 +1282,7 @@ update company_settings set
 commit;
 ```
 
-Quotes, invoices with their lines and payments, and bills are in the same `truncate` as the deals, organizations and products because each quote and invoice points at its deal, an issued invoice at its organization, their lines at the products and each bill at its supplier, and Postgres won't empty a table that another table's rows still point at. Because it resets the company settings, it's for the start, before the team enters its own company details. Afterwards the Company settings page asks for the company name. New records carry on from the next id, so an old address never opens a different record. There's no undo.
+The journal's two tables are in the same `truncate`, so the books are cleared with the records they came from and never disagree with them, and the opening balance's entry goes with them because the settings' opening balance is reset too. Quotes, invoices with their lines and payments, and bills are in the same `truncate` as the deals, organizations and products because each quote and invoice points at its deal, an issued invoice at its organization, their lines at the products and each bill at its supplier, and Postgres won't empty a table that another table's rows still point at. Because it resets the company settings, it's for the start, before the team enters its own company details. Afterwards the Company settings page asks for the company name. New records carry on from the next id, so an old address never opens a different record. There's no undo.
 
 The books are cleared with everything else, and the opening balance's entry goes with them, which is why the same step removes the opening balance.
 

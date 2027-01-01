@@ -6,7 +6,7 @@ Part of the [spec](../spec.md), which has the summary, the terms, the quality ru
 
 **Designed, not built yet.** Until it is, its page says "This report is coming soon. It will show revenue, expenses by category, and the profit or loss, month by month."
 
-The Profit and loss page under Accounting says whether the business is making a profit, and where its money goes. It replaces that page's "This report is coming soon" placeholder ([J15](accounting.md#the-accounting-section)). The section's links and the address, `/accounting/profit-and-loss`, are as [J14](accounting.md#the-accounting-section) says. Apart from the [Journal](journal.md#the-journal), the other Accounting pages stay placeholders.
+The Profit and loss page under Accounting says whether the business is making a profit, and where its money goes. It replaces that page's "This report is coming soon" placeholder ([J15](accounting.md#the-accounting-section)). The section's links and the address, `/accounting/profit-and-loss`, are as [J14](accounting.md#the-accounting-section) says. Apart from the [Journal](journal.md#the-journal) and the [Balance sheet](balance-sheet.md#balance-sheet), the other Accounting pages stay placeholders.
 
 ### Figures
 

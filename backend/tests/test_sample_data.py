@@ -6,6 +6,7 @@ from typing import Any
 
 import pytest
 from accountable import cli, db
+from accountable.accounting.router import balance_sheet
 from accountable.bills import sample_data as bill_samples
 from accountable.bills.tables import CATEGORIES, bill_number_key, bills
 from accountable.cashflow import router as cash_flow
@@ -839,3 +840,35 @@ def test_the_dashboard_agrees_with_the_invoices_and_the_accepted_quotes(seeded):
     money_shown = seeded["money"]
     issued = sum(row.total_cents for row in seeded["invoices"] if row.status == "issued")
     assert money_shown.owed.cents + sum(month.cents for month in money_shown.payments) == issued
+
+
+# The balance sheet (Z21): the 1st, the 15th, month ends, the end of February, and around New Year.
+BALANCE_SHEET_DAYS = [
+    date(2026, 12, 31),
+    date(2027, 1, 1),
+    date(2027, 1, 2),
+    date(2027, 1, 15),
+    date(2027, 1, 31),
+    date(2027, 2, 1),
+    date(2027, 2, 28),
+    date(2027, 3, 1),
+    date(2027, 6, 15),
+    date(2027, 6, 30),
+    date(2028, 2, 29),
+    date(2028, 3, 1),
+]
+
+
+@pytest.mark.parametrize("today", BALANCE_SHEET_DAYS, ids=str)
+def test_no_figure_of_the_balance_sheet_is_zero_at_any_stop(database, monkeypatch, today):
+    monkeypatch.setattr(db, "local_today", lambda: today)
+    with db.writing() as conn:
+        cli.fill_sample(conn)
+    figures = ("cash", "receivable", "payable", "tax_payable", "owners_equity", "profit")
+    empty = [
+        (stop.on, figure)
+        for stop in balance_sheet(today).stops
+        for figure in figures
+        if getattr(stop, f"{figure}_cents") == 0
+    ]
+    assert empty == []
