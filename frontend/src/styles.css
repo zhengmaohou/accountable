@@ -330,3 +330,59 @@
     background: var(--color-panel);
   }
 }
+
+/* The balance sheet's slider: the browser's own range input, with its track and knob drawn in the
+   app's colors, and the focus ring on the knob rather than round the whole input. */
+.stop-slider {
+  display: block;
+  width: 100%;
+  height: 20px;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+.stop-slider:focus-visible {
+  outline: none;
+}
+
+.stop-slider::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--color-line);
+}
+
+.stop-slider::-moz-range-track {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--color-line);
+}
+
+.stop-slider::-webkit-slider-thumb {
+  width: 20px;
+  height: 20px;
+  margin-top: -8px;
+  appearance: none;
+  border: 2px solid var(--color-ink);
+  border-radius: 50%;
+  background: var(--color-sea-green);
+}
+
+.stop-slider::-moz-range-thumb {
+  box-sizing: border-box;
+  width: 20px;
+  height: 20px;
+  border: 2px solid var(--color-ink);
+  border-radius: 50%;
+  background: var(--color-sea-green);
+}
+
+.stop-slider:focus-visible::-webkit-slider-thumb {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.stop-slider:focus-visible::-moz-range-thumb {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}

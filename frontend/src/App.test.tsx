@@ -2,6 +2,7 @@ import { act, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "./App";
+import { sheet } from "./books/test-balance-sheet";
 import { cashFlowReply, quietMonths } from "./cashflow/test-cash-flow";
 import { THEME_KEY } from "./lib/theme";
 import { META, mockApi, startSignedIn, user, type Call } from "./test-utils";
@@ -553,6 +554,62 @@ describe("the app, signed in", () => {
     expect(topBar().getAllByRole("link")).toHaveLength(9);
     expect(topBar().queryByRole("link", { current: "page" })).toBeNull();
     expect(await screen.findByLabelText("Company name")).toBeTruthy();
+  });
+
+  it.each([
+    ["/accounting/profit-and-loss", "Profit and loss", "What the business earned"],
+    ["/accounting/journal", "Journal", "Every entry in the books"],
+    ["/accounting/aged-balances", "Aged balances", "What customers owe"],
+  ])("opens %s inside the top bar, with no section marked", async (address, title, words) => {
+    mockApi({ "GET /meta": META, "GET /me": ALEX });
+    render(<App />);
+    visit(address);
+    expect((await heading()).textContent).toBe(title);
+    expect(screen.getByText("This report is coming soon.")).toBeTruthy();
+    expect(screen.getByText(new RegExp(words))).toBeTruthy();
+    expect(topBar().getAllByRole("link")).toHaveLength(9);
+    expect(topBar().queryByRole("link", { current: "page" })).toBeNull();
+  });
+
+  it("opens the Balance sheet inside the top bar, with no section marked and no placeholder", async () => {
+    mockApi({ "GET /meta": META, "GET /me": ALEX, "GET /books/balance-sheet": sheet() });
+    render(<App />);
+    visit("/accounting/balance-sheet");
+    expect((await heading()).textContent).toBe("Balance sheet");
+    expect(screen.queryByText("This report is coming soon.")).toBeNull();
+    expect(topBar().getAllByRole("link")).toHaveLength(9);
+    expect(topBar().queryByRole("link", { current: "page" })).toBeNull();
+  });
+
+  it("opens Profit and loss at /accounting, replacing that address", async () => {
+    mockApi({ "GET /meta": META, "GET /me": ALEX });
+    render(<App />);
+    visit("/accounting");
+    expect((await heading()).textContent).toBe("Profit and loss");
+    expect(window.location.pathname).toBe("/accounting/profit-and-loss");
+  });
+
+  it("says an address under /accounting that isn't a page no longer exists, keeping the top bar", async () => {
+    mockApi({ "GET /meta": META, "GET /me": ALEX });
+    render(<App />);
+    visit("/accounting/trial-balance");
+    expect((await heading()).textContent).toBe("This page no longer exists");
+    expect(topBar().getAllByRole("link")).toHaveLength(9);
+  });
+
+  it("gets the menu's Accounting links from App.tsx, and opens a page from one", async () => {
+    mockApi({ "GET /meta": META, "GET /me": ALEX });
+    render(<App />);
+    visit("/");
+    await heading();
+    const clicks = user();
+    await clicks.click(await screen.findByRole("button", { name: "Menu for Alex Rivera" }));
+
+    await clicks.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: "Balance sheet" }));
+
+    expect((await heading()).textContent).toBe("Balance sheet");
+    expect(window.location.pathname).toBe("/accounting/balance-sheet");
+    expect(screen.queryByRole("menu")).toBeNull();
   });
 
   it("goes to a section from the top bar", async () => {
