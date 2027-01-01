@@ -225,6 +225,19 @@ A line's amount is worked out, never saved. A quote has at most 100 lines (Q14).
 
 The bills table belongs to `bills/tables.py`. It has no total column: the backend adds the amount and the tax in its queries and replies, so a total can never disagree with its parts. Overdue isn't kept either, because it changes with the day (E8). A unique index on `(organization_id, bill_number_key)` keeps each supplier's numbers apart (E3), and a check constraint keeps `category` to the six. The rules that need today, such as a paid date not in the future, are the API's, because a database constraint can't know the team's today.
 
+**book_documents**
+
+What the journal calls each record that has posted to the [books](books.md#the-books) ([X4](journal.md#what-an-entry-shows)). It's kept apart from the entries, which never change.
+
+| Column | Type | Notes |
+|---|---|---|
+| link | text | required and unique: the page the record's entries link to, such as `/invoices/7` or `/bills/12` (J4) |
+| number | text | the invoice's number, or the supplier's bill number |
+| party | text | the invoice's Bill to name as issued, or the bill's supplier's name |
+| organization_id | integer | the supplier, for a bill, so renaming it renames the party. Not a foreign key, so it never holds an organization. Blank for an invoice and for a deleted bill |
+
+It belongs to `books/tables.py`. An invoice's row is written when it's issued. A bill's is written when it's added, and updated by a save that changes its number or supplier and by a rename of its supplier, each in the same transaction as the change. It stays after a delete, and deleting a bill blanks its `organization_id` in the same transaction, so a later rename of the supplier leaves the deleted bill's number and party as they were (X4). The migration that adds it fills it from the invoices and bills already there. The opening balance has no row.
+
 Notes:
 
 - **Links:** required links are enforced by the API, not the database, because deletes have to be able to blank them. The database columns allow blank. A bill's supplier is the one exception: no delete can blank it, because the organization's delete is refused (D4), so `bills.organization_id` is required in the database too.
@@ -370,6 +383,13 @@ All routes are under `/api` and use JSON. Every route needs a valid token in the
 | `GET /bills/dashboard` | Bills' side of the Money section, in one reply: the backend's `today`, so the page can tell when the day has passed it, what we owe and what's overdue, each as a total and a count, the unpaid bills due from today to 30 days on, in due date order, and each of the last 12 months' spending by category, oldest first (E20 to E23). Its sums are strings of digits (Prices, above); each due bill's total is a number |
 | `GET /cash-flow` | The cash flow, in one reply (Y1 to Y22): the backend's `today`, the opening balance and its date or null, cash today and at the end of the third forecast month, with and without the likely deals, and the 15 months, oldest first. Each month gives its month, such as `2026-12`, whether it's past, this month or forecast, its money in and out so far, with how many payments and bills, what's still expected in and out, with how many invoices and bills, its likely deals and how many, and its balance at its end with and without the likely deals, or null before the opening balance's month or with none. Its sums are strings of digits (Prices, above) |
 | `GET /cash-flow/expected?month=` | What's expected in this month or one of the three forecast months, given as `2026-12`: each open invoice with its id, number, organization, due date, its customer's average days paid late, expected date and what's owed, each unpaid bill with its id, bill number, supplier, due date, expected date and total, and each likely deal with its id, name, organization, close date, expected date and expected revenue, each list in expected date order, with each list's total. Its amounts are strings of digits. Any other month gets a 404, and a value that isn't a month a 422 (Y17). The month is a query parameter rather than part of the path, because every part of a path that varies is a record's id (API, above) |
+
+The [journal](journal.md#the-journal-and-ledgers) adds to the books' reads, all of them read only:
+
+- `GET /books/entries` also takes `q`, `invoice_id` and `bill_id`. `q` keeps the entries whose description holds it, ignoring case. `invoice_id` keeps the entries that link to that invoice, its payments' included, and `bill_id` those that link to that bill. An id that names nothing gives no entries, and one that couldn't be an id gets a 422. Each entry also gives its `description` and `number` (X4), the number null where there's none. Entries on one date come latest posted first (X10).
+- `GET /books/ledger?account=&limit=&offset=` gives one account's ledger: its key, name and type, today, its balance today, the balance at the end of each of the last 12 months counting nothing after today, the total number of lines and a page of them, newest first, each with its entry's id, date, description, link and reversal marks, its debit and credit, and the running balance (X12). Balances are strings of digits. `account` is required. `limit` and `offset` are as for entries. It's a query parameter because every part of a path that varies is a record's id.
+
+The running balance is worked out by the backend over all the account's lines, so a page's figures don't depend on what else is loaded. The description is put together in the query from the event and `book_documents`, so search and display can't differ. A ledger and a page of entries each take the same few reads however many entries there are, with no raw SQL and the same on SQLite and Postgres.
 
 The local copy also has these two, which need no token and which the shared app doesn't have (U16):
 

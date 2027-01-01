@@ -510,6 +510,14 @@ for (const mode of ["light", "dark"] as const) {
           await expect(page.getByText("Enter the company name")).toBeVisible();
         },
       },
+      {
+        // The logo's tile is white in both modes, and the sample's logo hides its words.
+        path: "/settings",
+        ready: async (page) => {
+          await page.getByRole("button", { name: "Remove logo" }).click();
+          await expect(page.getByText("No logo", { exact: true })).toBeVisible();
+        },
+      },
       { path: "/quotes", ready: (page) => expect(page.locator("tbody tr").first()).toBeVisible() },
       { path: "/quotes?status=sent", ready: (page) => expect(page.locator("tbody tr").first()).toBeVisible() },
       ...[draft, sent].map((quote) => ({
