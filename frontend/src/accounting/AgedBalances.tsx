@@ -11,7 +11,6 @@ import { formatDate } from "../lib/dates";
 import { price, type CentsSum } from "../lib/money";
 import { useAddress } from "../lib/useAddress";
 import { useToday } from "../lib/useToday";
-import { plural } from "../lib/words";
 import { AgedBar, barScale, type BarScale } from "./AgedBar";
 import { ReportHeader } from "./pages/Accounting";
 import { useAgedBalances, type AgedBalancesReply, type AgedOrganization, type Side } from "./queries";
@@ -141,7 +140,7 @@ function OpenItems({ side, organization }: { side: Side; organization: AgedOrgan
         {organization.items.map((item) => (
           <li
             key={item.id}
-            className="grid h-8 grid-cols-[minmax(0,1fr)_170px_150px_90px_120px_150px] items-center gap-3 text-[13px]"
+            className="grid h-8 grid-cols-[minmax(0,1fr)_170px_150px_90px_120px_150px] content-center items-baseline gap-3 text-[13px]"
           >
             <span className="truncate">
               <Link to={`${records}/${item.id}`} className="link num">
@@ -154,7 +153,13 @@ function OpenItems({ side, organization }: { side: Side; organization: AgedOrgan
             <span>
               Due <span className="num">{formatDate(item.due_date)}</span>
             </span>
-            <span className="num text-right">{item.days_past_due > 0 && plural(item.days_past_due, "day")}</span>
+            <span className="text-right">
+              {item.days_past_due > 0 && (
+                <>
+                  <span className="num">{item.days_past_due}</span> {item.days_past_due === 1 ? "day" : "days"}
+                </>
+              )}
+            </span>
             <span>{latePart(item.part).name}</span>
             <span className="num text-right">{price(item.owed_cents)}</span>
           </li>

@@ -47,3 +47,18 @@ None.
 ---
 
 Since this report: the nit above is fixed. A later day typed into the box now gives way to the day shown on leaving it, which a unit test covers. ui-check wasn't run again after that fix.
+
+## Second run, on January 1, 2027, with the books and the balance sheet merged in
+
+Checked: both views in light and dark at 1440 by 900 and 1280 by 800, today, on Sep 30, 2026 and on an empty day, plus the four Accounting pages, the menu and the dashboard in both modes at 1440 by 900. Screenshots: `.playwright-mcp/aged-2027-01-01/`, which git ignores.
+
+Broken: none. Off-brand: none.
+
+Nits:
+
+1. **An open row's "127 days" was all in JetBrains Mono**, the word included, and sat slightly higher than the words beside it. **Fixed.** Only the number is in JetBrains Mono, and everything on the line shares a baseline.
+2. **Dark mode's 1 to 30 days color is faint on the panel**, at about 1.5:1. Left: it's the color [visual-design.md](../../specs/visual-design.md#stage-chip-and-chart-colors) sets, and the part's name and amount are always written out.
+3. **The view switch's other button is a box, where the Bills filter's are plain.** Left: the spec asks for a secondary button.
+4. **The bar's tooltip leads with the total, with no "Total" label.** Left: every chart's tooltip leads with its value.
+
+Looked right: every total, part, row and order matched figures worked out from the database, Balance sheet's Receivable and Payable equal the two totals, and How late's colors and amounts match. There were no console errors, and nothing loaded from outside the computer. A later date typed into the box gives way to the day shown, as fixed after the first run.

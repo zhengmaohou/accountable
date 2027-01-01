@@ -5,9 +5,9 @@ five parts by how long it's past due. The open invoices and bills come from the 
 of the top-level aged.py, so this names neither area.
 
 The other reads are from the books: balances on a date, each account's totals month by month, and
-the entries behind a figure (J9 to J12) and the balance sheet's stops (Z17). Everything is worked out from the journal each time it's
-asked for. The one balance that isn't the plain sum of its lines is the Cash rule (J10), which is
-_counted_in() and nowhere else.
+the entries behind a figure (J9 to J12) and the balance sheet's stops (Z17). Everything is worked
+out from the journal each time it's asked for. The one balance that isn't the plain sum of its
+lines is the Cash rule (J10), which is _counted_in() and nowhere else.
 
 Nothing here writes or stores anything, and every figure is in whole cents.
 """
