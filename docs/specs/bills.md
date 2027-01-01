@@ -2,6 +2,8 @@
 
 Part of the [spec](../spec.md), which has the summary, the terms, the quality rules and the index of every area file.
 
+Adding, changing and deleting a bill, and marking it paid or unpaid, also post to the books ([J3, J5](accounting.md#the-books)).
+
 ## Bills
 
 - **E1.** Bills records the bills the business receives from its suppliers, so the team can see what it owes, when each bill is due and what it spends. It's the ninth section in the top bar, after Invoices ([N1](shell.md#app-shell)), at `/bills`. Each bill has a supplier, the supplier's own bill number, a bill date, a due date, an amount before tax, the tax, a category and notes, and is unpaid or paid.

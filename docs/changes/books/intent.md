@@ -47,3 +47,7 @@ A new Accounting section in the menu has four pages for the reports to come: Pro
 - Existing records get entries for how they stand now (a void invoice gets its issue and reversal, deleted records and earlier versions get none), credited to whoever the record names, or to nobody if it names none.
 - Receivable and Payable are matched to the records over every entry, whatever its date, so a bill dated in the future counts, while a balance on a given date counts only entries dated up to it.
 - `npm run seed` and `npm run empty` clear the books along with the records, which isn't changing history, and `empty` then posts the opening balance it keeps again.
+- "The menu" in this intent is the top bar's sections, so Accounting is a tenth link there with its four pages linked inside it, not a group in the menu under your initials.
+- Ten links don't fit at today's sizes, so below 1680px the bar drops icons and tightens its spacing and the search box; the 1280px fit is worked out from font widths and still needs checking in a browser.
+- The opening balance rule above applies to balances, including each month's closing balance, while a month's debits and credits stay as the entries stand.
+- A deleted bill's entries keep words naming it and still point at it, which shows "This bill no longer exists", and a deleted payment's entries lead to its invoice.
