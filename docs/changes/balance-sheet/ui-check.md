@@ -1,31 +1,14 @@
 ## UI check of http://localhost:5173
 
-**The Balance sheet page isn't in the running app, so nothing of the change could be checked.** There's no Accounting section and no link to a Balance sheet.
+Run on 2027-01-01 against the built page. It replaces the report from before the build, which found no page to check.
 
-Checked at 1440 by 900 in light mode, signed in as Alex Rivera:
+Checked: `/accounting/balance-sheet`, `/accounting/profit-and-loss`, `/accounting/journal`, `/accounting/aged-balances` and the two stacked bar charts in the dashboard's Money section, signed in as Alex Rivera, at 1440 by 900, in light and then dark mode. There were no console errors or warnings, no failed requests, and nothing loaded from outside the app.
 
-- **Top bar:** it has nine links (Dashboard, Organizations, Contacts, Deals, Pipeline, Products, Quotes, Invoices and Bills). None is Accounting.
-- **Other links:** the user menu has the theme choices, Company settings and Sign out. I saw no Accounting or Balance sheet link there or on the dashboard.
-- **Addresses:** `/accounting/balance-sheet`, `/accounting` and `/balance-sheet` each show "This page no longer exists" with "Back to Dashboard". `frontend/src/App.tsx` has no route for any of them.
-- **API routes:** the spec names `/api/books/balance-sheet` and `/api/books/entries`. I didn't request them, and a search of the code for "balance-sheet" found no such route.
-- **Dark mode:** not checked, because there's no page to check.
-- **Console and network:** no errors or warnings up to the last of those addresses. On `/accounting/balance-sheet`, the only non-static requests were `/api/me` and `/api/meta`, both 200.
-
-The app is still signed in, in light mode as I found it, on the dashboard.
-
-**Gap in the design docs:** `docs/specs/balance-sheet.md` builds on `books.md` (the books, a "coming soon" placeholder and three other Accounting pages). `docs/specs/books.md` doesn't exist in this checkout, and I saw none of those pages in the app. Check that whatever the balance sheet depends on is on this branch before building it.
-
-Screenshots, in `.playwright-mcp/`:
-
-- `start-1440.png` (sign-in screen, saved but not reviewed)
-- `dashboard-topbar-1440.png`
-- `accounting-balance-sheet-light-1440.png`
-- `accounting-light-1440.png`
-- `balance-sheet-light-1440.png`
+Screenshots: `.playwright-mcp/balance-sheet/`, which git ignores.
 
 ### Broken
 
-None.
+1. **Balance sheet, both modes: the "Today" label runs past the panel's padding**, by 8px. "Feb" is about 1px past on the left. **Fixed.**
 
 ### Off-brand
 
@@ -33,8 +16,21 @@ None.
 
 ### Nits
 
-None.
+1. **Balance sheet: the money axis has no $0 label or baseline**, though the spec's screen shows $0. **Fixed.** The $500k top also leaves today's bars at about half the chart. Left: it's the same round steps as every chart's axis.
+2. **Balance sheet: the knob's focus ring touches the month label under it.** **Fixed.**
+3. **Balance sheet: the chart is a Tab stop between the slider and the figures**, inside an element marked as an image. Left: every chart in the app is built the same way.
+4. **Balance sheet, a day with a loss: the tooltip's rows don't visibly add up to its Total.** On Feb 28, 2026, -$6,932.19 is listed and counted as a positive height. Left for the owner: it follows Z13 as written.
+5. **Entries dialog: the list has the browser's default scrollbar**, not one in the Line color. **Fixed.** The cash flow's month dialog has the same one, from before this change.
 
 ### Looked right
 
-- Missing-page screen at `/accounting/balance-sheet`: it shows the top bar, a plain message and a link back to the dashboard. I didn't check its fonts or colors with computed styles.
+- **Figures:** all 12 stops balance, and Feb 28, Sep 30 and today match the API to the cent. Moving the slider makes no requests.
+- **Slider keyboard:** Home, End and the arrows work, with the focus ring on the knob.
+- **Bars:** each centered over its column, with the loss on the other side's bar from February to August.
+- **Colors and type:** the tokens match in both modes, and both fonts are loaded.
+- **Tooltips, hover and focus:** right names and amounts, nothing clipped.
+- **Entries dialogs:** right titles, figures and counts for Cash, Profit to date and both totals, with focus back on the figure after Escape.
+- **Profit and loss, Journal and Aged balances:** still say their report is coming soon.
+- **Dashboard's Spending by category and Due in the next 30 days:** drawn properly in both modes.
+
+Not checked: the Receivable, Payable, Tax payable and Owner's equity dialogs, the record links, and the unbalanced, empty and failed states, which the sample data can't show. The unit and end-to-end tests cover the links and those states.

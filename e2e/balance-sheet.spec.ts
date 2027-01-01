@@ -144,8 +144,13 @@ test("the two bars are level at every stop, in the brand's colors in both modes,
     expect(Math.abs(left - right), `stop ${place}`).toBeLessThan(1);
   }
 
-  for (const mode of ["light", "dark"] as const) {
-    await page.emulateMedia({ colorScheme: mode });
+  for (const [theme, mode] of [
+    ["Light", "light"],
+    ["Dark", "dark"],
+  ] as const) {
+    await page.getByRole("button", { name: /^Menu( for .+)?$/ }).click();
+    await page.getByRole("menuitemradio", { name: theme }).click();
+    await expect(page.getByRole("menu")).toHaveCount(0);
     await expect(chart(page).locator("path[fill='var(--color-sea-green)']")).toHaveCSS("fill", SEA_GREEN);
     await expect(chart(page).locator("path[fill='var(--color-ink)']")).toHaveCSS("fill", INK[mode]);
   }
@@ -255,4 +260,34 @@ test("at 1440 by 900 the page fits without scrolling", async ({ page }) => {
   await expect(page.getByText("Balanced", { exact: true })).toBeVisible();
   const over = await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
   expect(over).toBeLessThanOrEqual(0);
+});
+
+test("the slider's labels stay inside its track and clear of the knob's focus ring", async ({ page }) => {
+  await openSheet(page);
+  const track = (await slider(page).boundingBox())!;
+  const first = (await page
+    .getByText(/^[A-Z][a-z]{2}$/)
+    .first()
+    .boundingBox())!;
+  const last = (await page.getByText("Today", { exact: true }).boundingBox())!;
+  expect(first.x).toBeGreaterThanOrEqual(track.x);
+  expect(last.x + last.width).toBeLessThanOrEqual(track.x + track.width);
+  // The ring reaches 4px past the knob, which is as tall as the slider.
+  expect(last.y).toBeGreaterThanOrEqual(track.y + track.height + 4);
+});
+
+test("the money axis starts at $0, with its line under the bars", async ({ page }) => {
+  await openSheet(page);
+  await expect(chart(page).getByText("$0", { exact: true })).toBeVisible();
+  await expect(chart(page).locator(".recharts-cartesian-grid-horizontal line")).toHaveCount(3);
+});
+
+test("the entries' scrollbar is in the line color", async ({ page }) => {
+  await openSheet(page);
+  await columns(page)
+    .getByRole("button", { name: /^Total owned / })
+    .click();
+  const list = page.getByRole("dialog").getByRole("list").locator("..");
+  await expect(list).toHaveCSS("scrollbar-width", "thin");
+  await expect(list).toHaveCSS("scrollbar-color", "rgb(205, 216, 219) rgba(0, 0, 0, 0)");
 });

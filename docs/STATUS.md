@@ -1112,10 +1112,21 @@ Every part of `npm run check` passed on `books` on 2027-01-01, with `main` merge
 - **Backend:** `accounting/router.py` has `GET /accounting/balance-sheet`, and `GET /accounting/entries` takes `account` more than once, `limit` and `offset`, and gives `total` and each line's `counted_in`.
 - **Changed behavior:** cash that moved before the opening balance's date is Owner's equity from that date on (J10), on the balance sheet too. An entry is named by the words it keeps, so a deleted bill's no longer reads "Deleted bill".
 - **A local database from this branch won't work.** Its `0012_books` has the same revision as `main`'s and different tables, so Alembic takes it as up to date. Start from a new one.
-- **Not run:** the end-to-end and speed tests, and ui-check. The balance sheet has a new heading and sits under the Accounting header, so its fit at 1440 by 900 needs checking.
-
+- **Not run then:** the end-to-end and speed tests, and ui-check. They have been since, as below.
 
 `main` was merged in again, with profit and loss's design and the quicker form tests. Only docs conflicted. `npm run check:quick` passes after it, with 4,707 backend and 1,818 frontend tests; the end-to-end and speed tests weren't run. Profit and loss's design was written without the balance sheet: its rules are numbered Z too, and it plans an `accounting/EntriesDialog.tsx`, its test and a `queries.ts` that the balance sheet already has.
+
+## The balance sheet: checked
+
+The end-to-end tests ran on the balance sheet for the first time, and then ui-check, whose report is `docs/changes/balance-sheet/ui-check.md`.
+
+- **A test that didn't switch to dark mode:** the test of the bars' colors made the device dark, but the app follows the device only under System, and starts on Light. It now chooses Light and Dark from the menu. The page was right.
+- **Fixed from ui-check:** "Today" ran 8px past the slider's track, the knob's focus ring touched the month under it, the money axis had no $0 or line there, and the entries' dialog had the browser's own scrollbar. `e2e/balance-sheet.spec.ts` has a test for each, seen to fail before the fixes.
+- **Left as they are:** every chart in the app can be reached by Tab inside an element marked as an image, and the cash flow's month dialog has the browser's own scrollbar.
+- **For the owner to decide:** on a day with a loss, the tooltip lists the loss with its minus sign but counts it as a positive height in the Total, as Z13 says, so its rows don't seem to add up.
+- **No review of the built code yet:** `docs/changes/balance-sheet/review.md` is from before the build, when there was only the design to read.
+
+`npm run check` passes: 6,904 tests in 8m 58s, with 4,707 backend, 1,818 frontend, 355 end-to-end and 24 speed tests. 11 unit tests took a second or more under the check's load, up to 1.3s, one of them the balance sheet's first. Only this paragraph was written after it.
 
 ## Quicker form tests
 
@@ -1167,7 +1178,7 @@ Bills holds the bills the business receives from its suppliers. A supplier is an
 
 Below the dashboard's own part, the Money section starts with the cash flow: the money in and out in each of the last 12 months, the cash balance at each month's end, and a dashed forecast for the next 3 months from the open invoices and unpaid bills. The Likely deals switch adds the open deals as a band on top of the forecast, and clicking this month or a forecast month lists what's expected in it. The balance counts from the opening balance in Company settings, and without one the chart shows money in and out with no balance. Below the cash flow, the Money section puts what customers owe us beside what we owe suppliers. On the left: what customers owe, how much is overdue and how late, and the payments received each month. On the right: what we owe and what's overdue, a timeline of the bills due in the next 30 days, and spending by category for the last 12 months.
 
-The menu under your initials also has an Accounting group, with Profit and loss, Balance sheet, Journal and Aged balances. Balance sheet shows what the business owns beside what it owes and what belongs to you, today or at the end of any of the last 11 months: move the slider under the title to change the day, and click a figure to see the entries behind it. The other three pages say their report is coming soon. Behind them the books are kept: the first start after this change posts the entries for every invoice, payment, bill and opening balance the database already has, so the books are complete from the start, and on a new database the sample data posts its own.
+Accounting, in the top bar, has four pages: Profit and loss, Balance sheet, Journal and Aged balances. Balance sheet shows what the business owns beside what it owes and what belongs to you, today or at the end of any of the last 11 months: move the slider under the title to change the day, and click a figure to see the entries behind it. The other three pages say their report is coming soon. Behind them the books are kept: the first start after this change posts the entries for every invoice, payment, bill and opening balance the database already has, so the books are complete from the start, and on a new database the sample data posts its own.
 
 The search box in the top bar finds organizations, contacts, deals and active products by any part of their name. The round button at the top right, with your initials, opens a menu with your name, the theme, Company settings and Sign out. Company settings holds the business's details for its quotes and invoices: its name, address, email and phone, the sales tax, the payment terms, and the prefixes for quote and invoice numbers. Its Cash panel holds the opening balance, the cash in the bank at the start of a chosen day, which the dashboard's cash flow counts from. Its Documents panel sets how quotes and invoices look: one of three designs, an accent color and the company's logo, with a sample invoice that changes as you choose. The whole team shares one set. The theme can be Light, Dark, or System, which follows your computer's own setting as it changes. This browser remembers your choice.
 

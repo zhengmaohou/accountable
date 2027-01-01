@@ -105,6 +105,8 @@ export function BalanceBars({ stops, index }: { stops: Stop[]; index: number }) 
                 width={BARS.axisWidth}
                 domain={[0, top]}
                 ticks={[0, top / 2, top]}
+                // Without this, Recharts leaves out $0 and its line, which sit at the plot's edge.
+                interval={0}
                 tickFormatter={centsAxis}
                 axisLine={false}
                 tickLine={false}

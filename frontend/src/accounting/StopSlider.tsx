@@ -14,6 +14,13 @@ type Props = {
   onChoose: (on: string) => void;
 };
 
+/** Where a stop's label goes: under its knob, but the two at the ends stay inside the track. */
+function labelPlace(place: number, last: number) {
+  if (place === 0) return { left: 0 };
+  if (place === last) return { right: 0 };
+  return { left: `calc(${KNOB}px + (100% - ${2 * KNOB}px) * ${place / last})`, transform: "translateX(-50%)" };
+}
+
 /**
  * A stop for each of the last 11 month ends, then today (Z7). The browser's own range input,
  * so the arrows, Home and End work, and a screen reader hears the stop's date (Z8).
@@ -38,13 +45,10 @@ export function StopSlider({ stops, index, today, onChoose }: Props) {
         onChange={(event) => onChoose(stops[Number(event.target.value)].on)}
         className="stop-slider mt-2"
       />
-      <div aria-hidden="true" className="relative h-[18px] text-[13px] leading-[18px] text-muted">
+      {/* Set below the knob's focus ring, which reaches 4px past it. */}
+      <div aria-hidden="true" className="relative mt-1.5 h-[18px] text-[13px] leading-[18px] text-muted">
         {stops.map((stop, place) => (
-          <span
-            key={stop.on}
-            className="absolute -translate-x-1/2"
-            style={{ left: `calc(${KNOB}px + (100% - ${2 * KNOB}px) * ${place / last})` }}
-          >
+          <span key={stop.on} className="absolute" style={labelPlace(place, last)}>
             {place === last ? "Today" : format(parseISO(stop.on), "MMM")}
           </span>
         ))}

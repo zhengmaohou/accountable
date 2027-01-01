@@ -67,7 +67,7 @@ function Listed({ behind, stop }: { behind: Behind; stop: Stop }) {
         <span className="num text-[20px] leading-7 font-medium">{price(behind.amount(stop))}</span>
         {total !== undefined && <span className="text-muted">{plural(total, "entry")}</span>}
       </p>
-      <div className="-mx-6 min-h-0 flex-1 overflow-y-auto px-6">
+      <div className="-mx-6 min-h-0 flex-1 overflow-y-auto px-6 [scrollbar-color:var(--color-line)_transparent] [scrollbar-width:thin]">
         {failed}
         {total === 0 && <p className="mt-4">No entries up to {formatDate(stop.on)}.</p>}
         <ul className="divide-y divide-grid">
