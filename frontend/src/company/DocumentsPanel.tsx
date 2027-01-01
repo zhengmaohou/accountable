@@ -201,12 +201,12 @@ function LogoChooser({ shownUrl, onReading }: LogoProps) {
     <div className="flex min-w-0 flex-col gap-1">
       <span className="text-[13px] leading-[18px] font-semibold">Logo</span>
       <div className="flex items-center gap-3">
-        {/* White in both modes, as the logo will be on paper. */}
-        <div className="flex h-[60px] w-[150px] flex-none items-center justify-center rounded-control bg-white">
+        {/* Paper in both modes, as the logo will be printed, so its words take the paper's ink. */}
+        <div className="flex h-[60px] w-[150px] flex-none items-center justify-center rounded-control bg-paper">
           {shownUrl ? (
             <img src={shownUrl} alt="Logo" className="max-h-[48px] max-w-[134px] object-contain" />
           ) : (
-            <span className="text-muted">No logo</span>
+            <span className="text-paper-muted">No logo</span>
           )}
         </div>
         <div className="flex flex-wrap gap-2">

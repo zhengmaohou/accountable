@@ -39,8 +39,8 @@ Dark mode keeps the brand skill's page and Sea Mist ink, but not its black panel
 | Small chip, Alert | `#D23E62`, white text | Same | Late, Overdue and Lost chips, the connection message |
 | Late tint | `#FDECF1` | `#4B2436` | Late cards |
 | Archived chip | `#CDD8DB` Sea Mist, ink text | `#3B5862`, ink text | The Archived chip on products |
-| Paper | `#FFFFFF` | `#FFFFFF` | Behind a quote's preview, under its white pages |
-| Paper muted ink | `#4A6B76` | `#4A6B76` | The scrollbar of a quote's preview, on paper |
+| Paper | `#FFFFFF` | `#FFFFFF` | Behind a quote's preview, under its white pages, and the logo's tile on the Company settings page |
+| Paper muted ink | `#4A6B76` | `#4A6B76` | The scrollbar of a quote's preview, and "No logo" on the logo's tile, on paper |
 | Veil | Midnight at 40% | Black at 50% | Behind dialogs |
 | Shadow | Midnight, 18% to 24% | Black, 40% to 50% | Dialogs, the menu, search results, picker lists, chart tooltips, messages, the dragged card |
 
@@ -52,7 +52,7 @@ Small text meets 4.5:1 in both modes, and anything that isn't text, such as the 
 | Muted ink on page, panel, raised | 5.19:1, 5.74:1, 5.74:1 | 7.28:1, 6.06:1, 5.00:1 |
 | Ink and muted ink on the late tint | 10.61:1, 5.05:1 | 9.00:1, 5.83:1 |
 | Ink on the archived chip | 8.30:1 | 5.24:1 |
-| Paper muted ink on paper, a quote preview's scrollbar | 5.74:1 | Same |
+| Paper muted ink on paper, a quote preview's scrollbar and "No logo" | 5.74:1 | Same |
 | Sea Green text on page, panel | 4.81:1, 5.33:1 | 10.08:1, 8.39:1 |
 | Marigold text on page, panel | 4.86:1, 5.39:1 | 11.65:1, 9.69:1 |
 | Raspberry text on raised, where the forms are | 4.56:1 | 5.08:1 |
@@ -60,7 +60,7 @@ Small text meets 4.5:1 in both modes, and anything that isn't text, such as the 
 | Text on the Won fill | 8.30:1 | 8.30:1 |
 | Focus ring on page, panel, raised | 3.58:1, 3.96:1, 3.96:1 | 6.79:1, 5.65:1, 4.66:1 |
 
-In dark mode, each layer is 1.2:1 against the one beneath it, a little more than white panels on the light page at 1.11:1. Inputs keep the page color, so in a dialog they sit 1.46:1 darker than the dialog around them. The late tint is about as light as a panel and stands out by its color. The paper tokens are the light mode's panel and muted ink under their own names, with the same value in both modes, behind a quote's preview and on its scrollbar, because the preview shows the paper the customer gets ([Quote document](quotes.md#quote-document)). The previews' pages, a quote's and an invoice's, are the one thing on screen that dark mode leaves light (L3), in the designs' own colors. The archived chip is a quiet grey in both modes, so it never reads as a stage or a warning. In dark mode it stands 1.79:1 against a panel and 2.15:1 against a row's hover, because the Line token's dark value would put ink on it at only 4.37:1.
+In dark mode, each layer is 1.2:1 against the one beneath it, a little more than white panels on the light page at 1.11:1. Inputs keep the page color, so in a dialog they sit 1.46:1 darker than the dialog around them. The late tint is about as light as a panel and stands out by its color. The paper tokens are the light mode's panel and muted ink under their own names, with the same value in both modes, behind a quote's preview and on its scrollbar, and on the logo's tile on the Company settings page, because both show the paper the customer gets ([Quote document](quotes.md#quote-document)). The previews' pages, a quote's and an invoice's, in the designs' own colors, and the logo's tile are the only things on screen that dark mode leaves light (L3). The archived chip is a quiet grey in both modes, so it never reads as a stage or a warning. In dark mode it stands 1.79:1 against a panel and 2.15:1 against a row's hover, because the Line token's dark value would put ink on it at only 4.37:1.
 
 The three soft colors mark what's expected rather than what has happened, as the soft bar marks a month not yet over. All but Soft Marigold in dark mode stand below 3:1 against the panel, so the forecast never rests on them alone: it sits after this month, under its own "Forecast" label, beside a dashed line, and its tooltip says what's expected. Money out on the cash flow is Coral, the brand's third color, rather than Raspberry, because paying a bill isn't an alert. A switch's two tracks both stand at least 3:1 against the panel, and the knob's place, left for off and right for on, says which it is, so its color never carries it alone.
 
