@@ -60,6 +60,8 @@ Adding, changing and deleting a bill, and marking it paid or unpaid, also post t
 
 Bills also give the cash flow at the top of the Money section its money out, the paid bills by the date they were paid, and its money expected out, the unpaid bills, each on its due date ([Y2 and Y7](cash-flow.md#the-forecast)).
 
+A bill's page also has an Accounting panel with the entries the bill posted ([X6 to X9](journal.md#the-accounting-panel)).
+
 ## Screens
 
 ### Bills table

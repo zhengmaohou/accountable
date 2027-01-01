@@ -1033,6 +1033,14 @@ A test that failed once under load on the owner's branch is steadier here too, "
 
 `npm run check` passed on 2027-01-01 with all of this but the change to `Board.test.tsx`: 6,583 tests in 15m 46s, of which 4,458 backend, 1,765 frontend, 341 end-to-end and 19 speed, with another worktree's check going beside it. With that change in, `npm run check:quick` passed: 6,223 tests in 6m 01s. This paragraph was written after both, and nothing else has changed since.
 
+## "No logo" in dark mode
+
+"No logo" on the Company settings page was hard to read in dark mode, at 2.24:1: its tile is white in both modes, but the words took dark mode's pale muted ink. The tile and its words now use the Paper and Paper muted ink tokens, at 5.74:1 in both modes.
+
+`npm run check` had failed on it once, in the dark mode contrast test in `e2e/menu.spec.ts`. The sample data has a logo, and the tile says "No logo" until that logo has loaded, so the test only saw the words when it read the page in that moment. It now also removes the logo and checks the words every time, and was seen to fail on the old colors.
+
+Every part of `npm run check` passed on 2027-01-01, run as its parts rather than as the one command: `npm run check:quick` with 6,223 tests, beside `npm run e2e` with 341, then the 19 speed tests alone. Only this paragraph was written after them.
+
 ## Accounting: build
 
 Built on the `books` branch, following `docs/changes/books/plan.md`. Accountable now keeps double-entry books behind the app: issuing and voiding an invoice, recording and deleting a payment, adding, changing, paying and deleting a bill, and the opening balance each post a journal entry in the same transaction. Migration `0012` adds the two tables and posts entries for the records already there. Accounting is the tenth section, with four pages that say their reports are coming soon, and the backend has the reads the reports will use. The top bar now shows its icons from 1680px wide, not 1536px.
@@ -1050,6 +1058,19 @@ Built on the `books` branch, following `docs/changes/books/plan.md`. Accountable
   - `test_accounting.py` fills the sample data once for each day it checks, and builds the migrated database in its first test, so no one test pays for both that and the app's start.
   - The invoice page's limit of 100 lines is now checked on the form's rules, not by drawing 101 lines. The test of a subtotal over $1 trillion shows the page puts such a refusal beside the lines and sends nothing. Tests in `DataTable.test.tsx` and `DealForm.test.tsx` use cheaper clicks and typing.
 
+## The journal: designed, not built
+
+`main`'s `journal` change has its intent, plan and spec, and no code. It was designed against the books on `origin/week2day4-books`, not the ones built here, so its plan's step 0, which looks for `backend/accountable/books/`, would stop. Before building it, update `journal.md`, its plan and the spec files that link to it:
+
+| The journal's design | The books as built |
+|---|---|
+| `books/` package in the backend, with `post.py` and `tables.py` | `books.py`, each area's `books.py`, and `accounting/` |
+| `GET /books/entries`, `GET /books/balances`, `GET /books/ledger` | `GET /accounting/entries` and `GET /accounting/balances`, with no ledger yet |
+| `frontend/src/books/` | `frontend/src/accounting/` |
+| Events such as `invoice_issued` and `opening_balance_cleared` | A `kind` and an `event`, such as `invoice` with `issued`, and `opening_balance` with `removed` |
+| `books.md` | `accounting.md`, where J12's order and J15's Journal placeholder change with the build |
+
+`npm run check:quick` passed on 2027-01-01 with `main` merged into `books`: 6,434 tests in 2m 40s. Two frontend tests took a second or more: the draft's new line id in `Invoice.test.tsx` (1.1s) and the 101st line in `QuoteForm.test.tsx` (1.0s). The end-to-end and speed tests weren't run. Only this paragraph was written after it.
 ## Running Accountable
 
 Accountable runs two ways:

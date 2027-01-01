@@ -248,6 +248,19 @@ The bills table belongs to `bills/tables.py`. It has no total column: the backen
 
 The two tables and the chart of accounts are the top level's, in `books.py`, because every area that moves money posts to them. The chart is fixed, so it's code rather than a table. Check constraints keep `kind`, `event` and `account` to their values. That an entry's lines balance spans rows, so `books.py` keeps it, refusing to post an entry that doesn't.
 
+**book_documents**
+
+What the journal calls each record that has posted to the [books](accounting.md#the-books) ([X4](journal.md#what-an-entry-shows)). It's kept apart from the entries, which never change.
+
+| Column | Type | Notes |
+|---|---|---|
+| link | text | required and unique: the page the record's entries link to, such as `/invoices/7` or `/bills/12` (J4) |
+| number | text | the invoice's number, or the supplier's bill number |
+| party | text | the invoice's Bill to name as issued, or the bill's supplier's name |
+| organization_id | integer | the supplier, for a bill, so renaming it renames the party. Not a foreign key, so it never holds an organization. Blank for an invoice and for a deleted bill |
+
+It belongs to `books/tables.py`. An invoice's row is written when it's issued. A bill's is written when it's added, and updated by a save that changes its number or supplier and by a rename of its supplier, each in the same transaction as the change. It stays after a delete, and deleting a bill blanks its `organization_id` in the same transaction, so a later rename of the supplier leaves the deleted bill's number and party as they were (X4). The migration that adds it fills it from the invoices and bills already there. The opening balance has no row.
+
 Notes:
 
 - **Links:** required links are enforced by the API, not the database, because deletes have to be able to blank them. The database columns allow blank. A bill's supplier is the one exception: no delete can blank it, because the organization's delete is refused (D4), so `bills.organization_id` is required in the database too.
@@ -402,6 +415,13 @@ All routes are under `/api` and use JSON. Every route needs a valid token in the
 | `GET /accounting/balances?on=` | Every account, with its name, kind and balance on that date, today without `on` (J9, J10) |
 | `GET /accounting/months?from=&to=` | Each month from `from` to `to`, such as `2026-12`, oldest first, with every account's debits, credits and balance at the month's end (J11). Without them, the last 12 months. `to` before `from`, or more than 120 months, gets a 422 |
 | `GET /accounting/entries?account=&from=&to=` | Journal entries in date order, then the order posted, each with its lines, what it records, its event and words, who made it and when, the entry it reverses or that reversed it, and the record to link to (J12). `from` and `to` are dates and `account` an account's key, all optional. With `account` and `to` but no `from`, they're the entries behind that account's balance on `to`, following J10. Otherwise they're the entries dated from `from` to `to`, with a line on `account` if one is given |
+
+The [journal](journal.md#the-journal-and-ledgers) adds to the books' reads, all of them read only:
+
+- `GET /books/entries` also takes `q`, `invoice_id` and `bill_id`. `q` keeps the entries whose description holds it, ignoring case. `invoice_id` keeps the entries that link to that invoice, its payments' included, and `bill_id` those that link to that bill. An id that names nothing gives no entries, and one that couldn't be an id gets a 422. Each entry also gives its `description` and `number` (X4), the number null where there's none. Entries on one date come latest posted first (X10).
+- `GET /books/ledger?account=&limit=&offset=` gives one account's ledger: its key, name and type, today, its balance today, the balance at the end of each of the last 12 months counting nothing after today, the total number of lines and a page of them, newest first, each with its entry's id, date, description, link and reversal marks, its debit and credit, and the running balance (X12). Balances are strings of digits. `account` is required. `limit` and `offset` are as for entries. It's a query parameter because every part of a path that varies is a record's id.
+
+The running balance is worked out by the backend over all the account's lines, so a page's figures don't depend on what else is loaded. The description is put together in the query from the event and `book_documents`, so search and display can't differ. A ledger and a page of entries each take the same few reads however many entries there are, with no raw SQL and the same on SQLite and Postgres.
 
 The local copy also has these two, which need no token and which the shared app doesn't have (U16):
 
