@@ -29,7 +29,7 @@ Accountable is a business management system: a sales CRM that will grow into a f
 | Quotes | The prices offered to customers, each quote on its deal, with its status, a PDF to send and, once accepted, its invoice |
 | Invoices | What customers have been billed for won deals, what they've paid and what they still owe |
 | Bills | The bills the business receives from suppliers: what's unpaid, what's overdue and what's been paid |
-| Accounting | Profit and loss, Balance sheet, Journal and Aged balances, each a page that says its report is coming soon |
+| Accounting | Profit and loss, and the Balance sheet, Journal and Aged balances pages, which say their reports are coming soon |
 
 Around them, a search box in the top bar finds any organization, contact, deal or active product, and a menu under your initials holds the theme, Company settings and Sign out. Below the dashboard's own part, a Money section shows the cash flow first: the money in and out in each of the last 12 months and the cash balance at each month's end, carried on as a forecast for the next three from the open invoices and unpaid bills, with the likely deals on top if wanted. Under it, it puts what customers owe us beside what the business owes its suppliers. One side shows what customers owe, how late it is, and the payments received each month. The other shows what the business owes, what's overdue, the bills due in the next 30 days, and spending by category.
 
@@ -69,7 +69,7 @@ Around them, a search box in the top bar finds any organization, contact, deal o
 - Purchase orders, receipts, or approving bills before they're paid
 - Paying part of a bill, or recurring bills
 - Attaching a scan of a bill
-- Accounting reports other than the journal and the ledgers: profit and loss, balance sheet and aged balances. Their pages, and the Journal's until it's built, say they're coming soon.
+- Accounting reports other than the journal, the ledgers and the profit and loss: balance sheet and aged balances. Their pages, and the Journal's until it's built, say they're coming soon.
 - Entering or editing journal entries by hand, changing the chart of accounts, or exporting the journal
 - Closing a year, tax returns, or claiming tax back on bills
 - Personal settings. The theme belongs to the browser (L2), and the company settings to the team.
@@ -79,12 +79,14 @@ Around them, a search box in the top bar finds any organization, contact, deal o
 - Products on deals. Quotes and invoices have them, as lines.
 - Stock levels, product categories, units of measure or variants
 - Price lists for particular customers, or discounts
-- Reports beyond the dashboard
+- Reports beyond the dashboard and the profit and loss
 - Bank feeds, reconciling with a bank statement, or more than one bank account. The cash flow counts from one opening balance, entered by hand.
 - Cash flow scenarios, such as what happens if a big customer pays late
 - Forecasting bills that haven't arrived yet, such as next month's rent. The cash flow's forecast has only the bills already entered, so its later months show little money going out.
 - Tags or custom fields
 - Changing the pipeline stages
+- Budgets, or comparing figures against one
+- A profit and loss on a cash basis, or exporting or printing it
 - Importing, exporting or backing up data
 - Undo, apart from restoring an archived product, and the Undo that marks a bill paid again just after it was marked unpaid
 
@@ -151,6 +153,10 @@ Around them, a search box in the top bar finds any organization, contact, deal o
 | Bill category | One of Software, Contractors, Travel, Office, Marketing and Other, set on each bill |
 | Spending | The bills' totals, tax included, by the month of their bill date, paid or not |
 | Cash flow | The chart at the top of the dashboard's Money section: money in and money out for each of the last 12 months, the cash balance at each month's end, and a forecast for the next 3 months ([cash-flow.md](specs/cash-flow.md#cash-flow)) |
+| Profit and loss | The Accounting page with revenue, expenses by category and profit, by month, quarter or year, from the books ([profit-and-loss.md](specs/profit-and-loss.md#profit-and-loss)) |
+| Revenue, expenses, profit | What the books say was earned before tax, what the bills cost, tax included, and the first less the second, by the entries' dates. Not the money that came in or went out |
+| Profit margin | Profit as a percentage of revenue. There's none without revenue |
+| So far | A month, quarter or year that isn't over yet |
 | Money in | The payments received against invoices, by the date they were paid |
 | Money out | The bills marked paid, at their totals, tax included, by the date they were paid |
 | Opening balance | The cash the business had at the start of a chosen day, entered in Company settings. The cash flow counts from it |
@@ -198,6 +204,7 @@ Each area of the product has a file in `docs/specs/` with its requirements and, 
 | [shell.md](specs/shell.md) | The top bar, addresses, missing pages, the connection message, failed reads, the menu, the theme, and the shell's screen | N1 to N7, L1 to L5 |
 | [sign-in.md](specs/sign-in.md) | Signing in and out, names and initials, who added and changed each record, the local copy's made-up teammates, and the sign-in screen | U1 to U16 |
 | [search.md](specs/search.md) | The top bar's search, and its screen | K1 to K8 |
+| [profit-and-loss.md](specs/profit-and-loss.md) | The Profit and loss page: the chart of the last 12 months, the statement for a month, quarter or year with changes from the period before, the entries behind any figure, and its screen | Z1 to Z22 |
 | [records.md](specs/records.md) | Organizations, contacts and deals: the tables, adding and editing, deleting, held records, the record pages and the panels other areas add to them, and their screens | T1 to T10, F1 to F12, D1 to D4, R1 to R7 |
 | [deals.md](specs/deals.md) | Stage changes, the pipeline board and its screen | S1 to S9, P1 to P11 |
 | [activities.md](specs/activities.md) | Activities, follow-ups and timelines | A1 to A7 |

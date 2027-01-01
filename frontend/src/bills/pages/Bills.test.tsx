@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router";
 import { Toaster, toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -228,14 +228,12 @@ describe("the bills table", () => {
     await showBills(BILLS, "/bills?status=all&q=travel");
     await screen.findByRole("link", { name: "Wayfarer Travel" });
     expect(names()).toEqual(["Wayfarer Travel"]);
-    await user().clear(screen.getByRole("searchbox"));
-    await user().type(screen.getByRole("searchbox"), "kp-1");
+    const search = screen.getByRole("searchbox");
+    fireEvent.change(search, { target: { value: "kp-1" } });
     expect(names()).toEqual(["Kingsgate Properties"]);
-    await user().clear(screen.getByRole("searchbox"));
-    await user().type(screen.getByRole("searchbox"), "contractors");
+    fireEvent.change(search, { target: { value: "contractors" } });
     expect(names()).toEqual(["Fieldstone Development"]);
-    await user().clear(screen.getByRole("searchbox"));
-    await user().type(screen.getByRole("searchbox"), "overdue");
+    fireEvent.change(search, { target: { value: "overdue" } });
     expect(screen.queryByRole("table")).toBeNull();
   });
 });
@@ -280,13 +278,11 @@ describe("marking a bill paid from its row", () => {
     await user().click(await screen.findByRole("button", { name: "Mark paid bill NS-1 from Northwind Software" }));
     const box = (await screen.findByLabelText("Paid on")) as HTMLInputElement;
 
-    await user().clear(box);
-    await user().type(box, "2026-10-02");
+    fireEvent.change(box, { target: { value: "2026-10-02" } });
     await user().click(screen.getByRole("button", { name: "Mark paid" }));
     expect(await screen.findByText("The paid date can't be before the bill date")).toBeTruthy();
 
-    await user().clear(box);
-    await user().type(box, "2026-10-20");
+    fireEvent.change(box, { target: { value: "2026-10-20" } });
     await user().click(screen.getByRole("button", { name: "Mark paid" }));
     expect(await screen.findByText("Bill marked paid.")).toBeTruthy();
     expect(writes(calls)).toEqual([{ method: "PATCH", path: "/bills/1", body: { paid_on: "2026-10-20" } }]);
