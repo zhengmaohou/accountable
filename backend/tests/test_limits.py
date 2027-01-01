@@ -4,7 +4,7 @@ import time
 from pathlib import Path
 
 import pytest
-from accountable import db
+from accountable import books, db
 from accountable.bills.tables import bills
 from accountable.company.tables import company_settings
 from accountable.crm.tables import activities, contacts, deals
@@ -12,21 +12,143 @@ from accountable.invoices.tables import invoice_lines, invoices, payments
 from accountable.products.tables import products
 from accountable.quotes.tables import quote_lines, quotes
 from conftest import TODAY, using_database
-from limits_data import fill
-from sqlalchemy import event, func, select
+from limits_data import (
+    fill_activities,
+    fill_bills,
+    fill_first_deals,
+    fill_invoices,
+    fill_organizations_contacts_and_products,
+    fill_other_deals,
+    fill_quotes,
+    post_bill_books,
+    post_invoice_books,
+    post_payment_books,
+)
+from sqlalchemy import Table, event, func, select
 
 DASHBOARD_LIMIT_MS = 200
 LIST_LIMIT_MS = 400
 
 
-@pytest.fixture(scope="module")
-def full_file(migrated_file, tmp_path_factory) -> Path:
-    """Filling a database takes about 400ms, so it's done once and each test copies it."""
-    path = tmp_path_factory.mktemp("full") / "full.db"
-    shutil.copyfile(migrated_file, path)
+def built_on(source: Path, factory: pytest.TempPathFactory, stage) -> Path:
+    """A copy of the source database with one more stage of the fill."""
+    path = factory.mktemp("limits") / "limits.db"
+    shutil.copyfile(source, path)
     with using_database(path), db.writing() as conn:
-        fill(conn, TODAY)
+        stage(conn, TODAY)
     return path
+
+
+# Filling a database to the limits takes over a second on a slow machine, so it's built in stages,
+# each once, and each first used by the test that counts what it added.
+
+
+@pytest.fixture(scope="module")
+def people_file(migrated_file, tmp_path_factory) -> Path:
+    return built_on(migrated_file, tmp_path_factory, fill_organizations_contacts_and_products)
+
+
+@pytest.fixture(scope="module")
+def first_deals_file(people_file, tmp_path_factory) -> Path:
+    return built_on(people_file, tmp_path_factory, fill_first_deals)
+
+
+@pytest.fixture(scope="module")
+def deals_file(first_deals_file, tmp_path_factory) -> Path:
+    return built_on(first_deals_file, tmp_path_factory, fill_other_deals)
+
+
+@pytest.fixture(scope="module")
+def activities_file(deals_file, tmp_path_factory) -> Path:
+    return built_on(deals_file, tmp_path_factory, fill_activities)
+
+
+@pytest.fixture(scope="module")
+def quotes_file(activities_file, tmp_path_factory) -> Path:
+    return built_on(activities_file, tmp_path_factory, fill_quotes)
+
+
+@pytest.fixture(scope="module")
+def invoices_file(quotes_file, tmp_path_factory) -> Path:
+    return built_on(quotes_file, tmp_path_factory, fill_invoices)
+
+
+@pytest.fixture(scope="module")
+def full_file(invoices_file, tmp_path_factory) -> Path:
+    return built_on(invoices_file, tmp_path_factory, fill_bills)
+
+
+@pytest.fixture(scope="module")
+def invoice_books_file(full_file, tmp_path_factory) -> Path:
+    return built_on(full_file, tmp_path_factory, post_invoice_books)
+
+
+@pytest.fixture(scope="module")
+def payment_books_file(invoice_books_file, tmp_path_factory) -> Path:
+    return built_on(invoice_books_file, tmp_path_factory, post_payment_books)
+
+
+@pytest.fixture(scope="module")
+def books_file(payment_books_file, tmp_path_factory) -> Path:
+    return built_on(payment_books_file, tmp_path_factory, post_bill_books)
+
+
+def counts(path: Path, *tables: Table) -> list[int]:
+    with using_database(path), db.reading() as conn:
+        return [conn.execute(select(func.count()).select_from(table)).scalar_one() for table in tables]
+
+
+def test_the_organizations_contacts_and_products_are_at_the_limits(people_file):
+    assert counts(people_file, contacts, products) == [1000, 500]
+
+
+def test_the_first_half_of_the_deals_are_added(first_deals_file):
+    assert counts(first_deals_file, deals) == [250]
+
+
+def test_the_deals_are_at_the_limit(deals_file):
+    assert counts(deals_file, deals) == [500]
+
+
+def test_the_activities_are_at_the_limit(activities_file):
+    assert counts(activities_file, activities) == [5000]
+
+
+def test_the_quotes_are_at_the_limits(quotes_file):
+    assert counts(quotes_file, quotes, quote_lines) == [1000, 5000]
+    with using_database(quotes_file), db.reading() as conn:
+        assert conn.scalar(select(func.max(quote_lines.c.position))) == 100
+
+
+def test_the_invoices_are_at_the_limits(invoices_file):
+    assert counts(invoices_file, invoices, invoice_lines, payments) == [1000, 3000, 1500]
+    with using_database(invoices_file), db.reading() as conn:
+        assert set(conn.scalars(select(invoices.c.status))) == {"draft", "issued", "void"}
+
+
+def test_the_bills_are_at_the_limit(full_file):
+    assert counts(full_file, bills) == [1000]
+
+
+def entries_of(path: Path, kind: str) -> int:
+    with using_database(path), db.reading() as conn:
+        entries = books.journal_entries
+        return conn.execute(select(func.count()).select_from(entries).where(entries.c.kind == kind)).scalar_one()
+
+
+def test_the_invoices_are_in_the_books_with_the_void_ones_reversed(invoice_books_file):
+    # 900 were issued, and the 100 of them since voided have a reversal each.
+    assert entries_of(invoice_books_file, books.INVOICE) == 1000
+
+
+def test_the_payments_are_in_the_books(payment_books_file):
+    assert entries_of(payment_books_file, books.PAYMENT) == 1500
+
+
+def test_the_bills_and_the_opening_balance_are_in_the_books(books_file):
+    assert entries_of(books_file, books.BILL) == 1000
+    assert entries_of(books_file, books.BILL_PAYMENT) > 500
+    assert entries_of(books_file, books.OPENING_BALANCE) == 1
 
 
 @pytest.fixture
@@ -36,9 +158,16 @@ def full(api, database, full_file):
     return api
 
 
-def median_ms(api, path: str) -> float:
+@pytest.fixture
+def booked(api, database, books_file):
+    db.dispose()
+    shutil.copyfile(books_file, database)
+    return api
+
+
+def median_ms(api, path: str, times: int = 5) -> float:
     readings = []
-    for _ in range(5):
+    for _ in range(times):
         started = time.perf_counter()
         reply = api.get(path)
         readings.append((time.perf_counter() - started) * 1000)
@@ -46,25 +175,11 @@ def median_ms(api, path: str) -> float:
     return statistics.median(readings)
 
 
-def test_the_data_really_is_at_the_limits(full):
+def test_the_money_covers_every_day_and_every_status(full):
     with db.reading() as conn:
         opening_on = conn.execute(select(company_settings.c.opening_balance_on)).scalar_one()
         assert opening_on < conn.execute(select(func.min(payments.c.paid_on))).scalar_one()
         assert opening_on < conn.execute(select(func.min(bills.c.paid_on))).scalar_one()
-        assert conn.scalar(select(func.count()).select_from(contacts)) == 1000
-        assert conn.scalar(select(func.count()).select_from(deals)) == 500
-        assert conn.scalar(select(func.count()).select_from(activities)) == 5000
-        assert conn.scalar(select(func.count()).select_from(products)) == 500
-        assert conn.scalar(select(func.count()).select_from(quotes)) == 1000
-        assert conn.scalar(select(func.count()).select_from(quote_lines)) == 5000
-        longest = conn.scalar(select(func.max(quote_lines.c.position)))
-        assert longest == 100
-        assert conn.scalar(select(func.count()).select_from(invoices)) == 1000
-        assert conn.scalar(select(func.count()).select_from(invoice_lines)) == 3000
-        assert conn.scalar(select(func.count()).select_from(payments)) == 1500
-        assert conn.scalar(select(func.count()).select_from(bills)) == 1000
-        statuses = set(conn.scalars(select(invoices.c.status)))
-    assert statuses == {"draft", "issued", "void"}
     shown = {invoice["shows_as"] for invoice in full.get("/api/invoices").json()}
     assert shown == {"draft", "issued", "part_paid", "overdue", "paid", "void"}
 
@@ -98,6 +213,23 @@ def test_lists_are_quick(full, path):
     elapsed = median_ms(full, path)
     print(f"{path}: {elapsed:.1f}ms")
     assert elapsed < LIST_LIMIT_MS
+
+
+# One month's entries, as a report's figure would lead to.
+MONTH_ENTRIES = "/api/accounting/entries?from=2026-10-01&to=2026-10-31"
+
+
+@pytest.mark.parametrize("path", ["/api/accounting/balances", "/api/accounting/months", MONTH_ENTRIES])
+def test_the_accounting_reads_are_quick(booked, path):
+    elapsed = median_ms(booked, path)
+    print(f"{path}: {elapsed:.1f}ms")
+    assert elapsed < DASHBOARD_LIMIT_MS
+
+
+def test_every_entry_can_be_read_at_once(booked):
+    """Nothing asks for all of them, so this has no limit. It prints the time it takes."""
+    elapsed = median_ms(booked, "/api/accounting/entries", times=1)
+    print(f"every entry: {elapsed:.1f}ms")
 
 
 def test_the_longest_quote_is_quick(full):
@@ -151,6 +283,13 @@ QUERIES = {
     "/api/cash-flow": 6,
     # The settings, the invoices, the unpaid bills and the open deals.
     CASH_FLOW_MONTH: 4,
+    # The opening balance's date, then the journal's totals.
+    "/api/accounting/balances": 2,
+    "/api/accounting/months": 2,
+    # The entries, then their lines.
+    "/api/accounting/entries": 2,
+    # With the opening balance's date, for the Cash rule.
+    "/api/accounting/entries?account=cash&to=2026-10-31": 3,
 }
 
 

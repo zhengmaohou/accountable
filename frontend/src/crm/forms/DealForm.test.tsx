@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { toast } from "sonner";
 import { describe, expect, it, vi } from "vitest";
 
@@ -131,11 +131,11 @@ describe("adding a deal", () => {
     const onClose = vi.fn();
     renderApp(<DealForm onClose={onClose} />);
     await ready();
-    await user().type(field("Name"), "New deal");
+    fireEvent.change(field("Name"), { target: { value: "New deal" } });
     await choose("Organization", "Harbor & Pine");
     await choose("Main contact", /Sam Carter/);
-    await user().type(field("Value"), "$48,000");
-    await user().type(field("Close date"), "2026-12-01");
+    fireEvent.change(field("Value"), { target: { value: "$48,000" } });
+    fireEvent.change(field("Close date"), { target: { value: "2026-12-01" } });
     await user().click(screen.getByRole("button", { name: "Save deal" }));
 
     await waitFor(() => expect(onClose).toHaveBeenCalled());

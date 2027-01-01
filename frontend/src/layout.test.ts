@@ -146,6 +146,17 @@ describe("the cash flow", () => {
   });
 });
 
+describe("the Accounting section", () => {
+  // It has no queries.ts until its reports read the books, so the list of areas doesn't find it.
+  it("imports no area", () => {
+    const importing = appCode()
+      .filter((file) => file.startsWith("accounting/"))
+      .flatMap((file) => imported(file).map((target) => ({ file, target })));
+    expect(importing.map(({ target }) => target)).toContain("components/PageHeader.tsx"); // Looking in the right place.
+    expect(importing.filter(({ target }) => areaOf(target) !== undefined)).toEqual([]);
+  });
+});
+
 describe("the company settings", () => {
   it("never import an area, so the settings page shows the invoices' sample only through App.tsx", () => {
     const importing = appCode()

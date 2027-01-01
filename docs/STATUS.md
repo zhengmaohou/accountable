@@ -1041,6 +1041,42 @@ A test that failed once under load on the owner's branch is steadier here too, "
 
 Every part of `npm run check` passed on 2027-01-01, run as its parts rather than as the one command: `npm run check:quick` with 6,223 tests, beside `npm run e2e` with 341, then the 19 speed tests alone. Only this paragraph was written after them.
 
+## Accounting: build
+
+Built on the `books` branch, following `docs/changes/books/plan.md`. Accountable now keeps double-entry books behind the app: issuing and voiding an invoice, recording and deleting a payment, adding, changing, paying and deleting a bill, and the opening balance each post a journal entry in the same transaction. Migration `0012` adds the two tables and posts entries for the records already there. Accounting is the tenth section, with four pages that say their reports are coming soon, and the backend has the reads the reports will use. The top bar now shows its icons from 1680px wide, not 1536px.
+
+- **Deploying:** merge it while nobody is using the shared app. While Render starts the new version, the old one is still serving, and anything saved in it after the migration has run would have no entry.
+- **Clearing the sample data:** the SQL below now empties `journal_lines` and `journal_entries` too.
+- **Not run in the build:** the end-to-end and speed tests. `e2e/accounting.spec.ts` is new, and `start.spec.ts`, `menu.spec.ts`, `settings.spec.ts` and `quality.spec.ts` changed for the tenth section, so `npm run check` is still to do. The Tab counts in `quality.spec.ts` are each one more than before, worked out and not yet seen to pass.
+- **UI check:** done after the build, with nothing broken or off-brand found. Its report is `docs/changes/books/ui-check.md`.
+- **Review:** its report is `docs/changes/books/review.md`. Its Important finding, unit tests over a second, is fixed, as below. Its four nits are still open.
+- **Still to do:** `docs/IMPROVE.md`.
+- **Speed at the limits:** in the backend's tests, balances take about 13ms, 12 months' totals 51ms and one month's entries 14ms. Reading every entry at once, which nothing does yet, takes about 170ms.
+- **Beyond the plan:** month keys are now padded to four digits in `months.py`, because asking for months near year 1 crashed the new route. `PageHeader` takes an optional `tab` for the page's title. To keep unit tests under a second, a few older ones in `DataTable.test.tsx`, `QuoteForm.test.tsx` and `Invoice.test.tsx` do the same checks more cheaply, and the limits database is now filled in stages.
+- **Unit tests under a second:** in the last `npm run check:quick` runs, on a slow 4-core machine, none took a second. The closest took 0.99s, adding a 101st line to a quote, which spends its time drawing 100 lines, so a busier run could still put it over.
+  - The backend's coverage now traces through `sys.monitoring` (`core = "sysmon"` in `pyproject.toml`). The default tracer made the slowest tests take almost twice as long. It measures the same lines, and the backend's tests went from 215s to 137s.
+  - `test_accounting.py` fills the sample data once for each day it checks, and builds the migrated database in its first test, so no one test pays for both that and the app's start.
+  - The invoice page's limit of 100 lines is now checked on the form's rules, not by drawing 101 lines. The test of a subtotal over $1 trillion shows the page puts such a refusal beside the lines and sends nothing. Tests in `DataTable.test.tsx` and `DealForm.test.tsx` use cheaper clicks and typing.
+
+## The journal: designed, not built
+
+`main`'s `journal` change has its intent, plan and spec, and no code. It was designed against the books on `origin/week2day4-books`, not the ones built here, so its plan's step 0, which looks for `backend/accountable/books/`, would stop. Before building it, update `journal.md`, its plan and the spec files that link to it:
+
+| The journal's design | The books as built |
+|---|---|
+| `books/` package in the backend, with `post.py` and `tables.py` | `books.py`, each area's `books.py`, and `accounting/` |
+| `GET /books/entries`, `GET /books/balances`, `GET /books/ledger` | `GET /accounting/entries` and `GET /accounting/balances`, with no ledger yet |
+| `frontend/src/books/` | `frontend/src/accounting/` |
+| Events such as `invoice_issued` and `opening_balance_cleared` | A `kind` and an `event`, such as `invoice` with `issued`, and `opening_balance` with `removed` |
+| `books.md` | `accounting.md`, where J12's order and J15's Journal placeholder change with the build |
+
+`npm run check:quick` passed on 2027-01-01 with `main` merged into `books`: 6,434 tests in 2m 40s. Two frontend tests took a second or more: the draft's new line id in `Invoice.test.tsx` (1.1s) and the 101st line in `QuoteForm.test.tsx` (1.0s). The end-to-end and speed tests weren't run. Only this paragraph was written after it.
+## The reduced motion test watched the wrong line
+
+"with reduced motion set, nothing animates" in `e2e/quality.spec.ts` failed once in a full run, though nothing had animated. It watched the first chart line on the dashboard, which is the cash flow's dashed one until the revenue chart has its data, so it counted two lines as one that changed. It now watches the revenue line by name, as does the test that the line draws in on load, which could have passed for the same wrong reason. With the dashboard's data held back by 800ms, the old reduced motion test fails and the new one passes.
+
+Every part of `npm run check` passed on `books` on 2027-01-01, with `main` merged in, run as its parts: `npm run check:quick` with 6,434 tests, `npm run e2e` with 346 and the 19 speed tests. The first end-to-end run, beside `check:quick`, failed one test when its reset to the sample data stopped with no error text, and two after it didn't run. The likely cause is Windows running short of memory, though nothing was logged to prove it. All 346 passed when run alone. Only this paragraph was written after them.
+
 ## Running Accountable
 
 Accountable runs two ways:
@@ -1154,11 +1190,11 @@ The first start against an empty Supabase project builds the tables and fills th
 
 #### Clear the sample data
 
-When the team is ready to type in its own records, run this in Supabase's SQL Editor. It removes every organization, contact, deal, activity, stage change, product, quote, invoice, payment and bill, and starts the counts that number quotes and invoices again at 1. It also resets the company settings, so the made-up company is gone: no company name, address, email or phone, Sales tax at 0%, payment terms of 30 days, QT- and INV- as the prefixes, the Classic design in Midnight, no logo, no opening balance, and nobody shown as having changed them. It leaves the people and the tables in place. It's one transaction, so if any part fails, nothing changes.
+When the team is ready to type in its own records, run this in Supabase's SQL Editor. It removes every organization, contact, deal, activity, stage change, product, quote, invoice, payment, bill and journal entry, and starts the counts that number quotes and invoices again at 1. It also resets the company settings, so the made-up company is gone: no company name, address, email or phone, Sales tax at 0%, payment terms of 30 days, QT- and INV- as the prefixes, the Classic design in Midnight, no logo, no opening balance, and nobody shown as having changed them. It leaves the people and the tables in place. It's one transaction, so if any part fails, nothing changes.
 
 ```sql
 begin;
-truncate table quote_lines, quotes, payments, invoice_lines, invoices, activities, stage_changes, deals, contacts,
+truncate table journal_lines, journal_entries, quote_lines, quotes, payments, invoice_lines, invoices, activities, stage_changes, deals, contacts,
   organizations, bills, products, number_counters;
 delete from company_logo;
 update company_settings set
@@ -1171,6 +1207,8 @@ commit;
 ```
 
 Quotes, invoices with their lines and payments, and bills are in the same `truncate` as the deals, organizations and products because each quote and invoice points at its deal, an issued invoice at its organization, their lines at the products and each bill at its supplier, and Postgres won't empty a table that another table's rows still point at. Because it resets the company settings, it's for the start, before the team enters its own company details. Afterwards the Company settings page asks for the company name. New records carry on from the next id, so an old address never opens a different record. There's no undo.
+
+The books are cleared with everything else, and the opening balance's entry goes with them, which is why the same step removes the opening balance.
 
 #### Put it on Render
 
