@@ -114,6 +114,8 @@ Quotes, invoices and bills show their status in chips, in these tones, agreed ah
 | Expired, Declined, Overdue | Small chip, Alert, as Late, Overdue and Lost are | Quotes, invoices, bills |
 | Void | Archived, which never reads as a warning | Invoices |
 
+The journal's entries have two chips ([X2](journal.md#what-an-entry-shows)): Reversal in the small Information chip, and Reversed in the quiet chip.
+
 As with stages, each chip names its status, so its color never carries the meaning alone.
 
 ### Type
@@ -166,6 +168,8 @@ Numbers are always in JetBrains Mono, so columns of figures line up. Quotes and 
 - **Payments received:** in ink, with the current month in the soft bar color, as the deals-won bars are, and laid out as Spending by category beside it.
 - **Cash flow:** one money axis, on the right, for the bars and the line alike, since both are money, running below zero for money out. It fits what's shown, so the bars can be read with the switch off, and grows to make room for the likely deals' band while the switch is on. Its figures are $0, then each end of the axis and halfway to each, each only where it has 20px to itself, so a short run below zero for money out never crowds $0, and the chart leaves room under the axis's lowest end for its figure. Money in rises from the zero line as a thin bar in Sea Green, and money out drops below it as a thin bar in Coral, each with 4px rounded ends away from the line, so in and out read by their place as well as their color. The zero line is 1px in the line color, and the other grid lines stay faint. This month's bars are in their full colors, marked by "so far", never by a lighter color, because a lighter color means the forecast here. What's still expected this month carries on past the end of each bar, after a 2px gap in the panel color, in Soft Sea Green or Soft Coral, and the forecast months' bars are in those soft colors throughout. A sliver too small to see is drawn 4px long, as in Spending by category. The cash balance is a 2px line in ink through each month's end-of-month point, at the middle of its month: solid up to last month's point, which is a dot in ink ringed in the panel color, as the revenue line's current month is, then dashed to the end. The likely deals' band is Soft Marigold, from the forecast line up to the balance with the likely deals, behind the bars and the line, with no line of its own. Nothing on the chart has a direct label other than "so far" and "Forecast", because the figures above it say where the balance stands.
 - **Money on axes:** shortened with the currency, such as `$40k` and `$1.2M`, and `-$40k` below zero.
+
+A ledger's chart is a column for each month's balance, drawn like the payments chart, with columns below zero drawn downwards ([Ledger page](journal.md#ledger-page)).
 
 ### Motion
 
@@ -230,6 +234,8 @@ Plain business English, short labels, no exclamation marks.
 | An organization with bills | Harbor & Pine can't be deleted. This organization has 12 bills, so it can't be deleted. |
 
 Money always carries its currency, as in `$48,000`. A product's price also carries its cents, as in `$49.50` and `$1,250.00`, and so does every amount on an invoice and a payment, and a bill's amounts, as in `$1,240.00`, the Money section's figures included, while deal values stay in whole dollars. The cash flow's figures carry their cents too, a likely deal's included, and a balance below zero has a minus sign before the currency, as in `-$4,250.00`. Dates read `Oct 31, 2026`, and times read `Oct 31, 3:20 PM`.
+
+The journal's words are Accounting, Journal, Date, Description, Account, Debit, Credit, Balance, Total, Balance today, Balance, last 12 months, All accounts, From, To, Reversal, Reversed, After today, Load more and Clear filters, with the messages in [journal.md](journal.md#loading-and-empty-lists).
 
 ## Design reference
 

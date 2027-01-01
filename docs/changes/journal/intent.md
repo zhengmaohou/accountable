@@ -32,8 +32,9 @@ Every invoice, payment and bill shows an Accounting panel with the entries it ma
 
 ## Decisions
 
-- This change reads the books made by the books change (`origin/week2day4-books`) and doesn't build its own, so those must be merged into `main`, and `main` into this branch, before Design starts.
+- This change reads the books made by the books change (`origin/week2day4-books`) and doesn't build its own. They weren't merged when Design ran, so the spec links to their `books.md` without copying it, and Build must not start until they're in `main` and `main` is in this branch.
 - Payments have no page, so the invoice page's one Accounting panel shows the invoice's entries and each payment's, labelled by payment, including deleted payments and their reversals.
-- Each entry keeps a description and document number (the invoice's or the supplier's bill number), saved when posted and filled in by a migration for existing entries where the record survives, so search still finds deleted records.
+- Each record's document number and name are kept in a table of their own, `journal_documents`, not on the entries: a bill's number and supplier can change without posting anything, and search has to find the current ones. Bills deleted before then have none.
 - A ledger is at `/accounting/accounts/<account>`, newest first with balances running in date order; the balance in the books means today's, so future-dated lines sit above it and the chart stops at today.
 - The Journal and ledgers load 50 rows at a time, the next 50 as you scroll, with a Load more button for the keyboard.
+- When the books are merged in, `books.md` changes with this one: J12 lists one date's entries latest posted first, and J15 and J16 no longer make the Journal a placeholder. The clearing steps in `docs/STATUS.md` clear `journal_documents` too.
