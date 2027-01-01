@@ -9,21 +9,11 @@ import type { CompanySettings } from "../../company/settings";
 import { todayIso } from "../../lib/dates";
 import { queryDefaults } from "../../lib/queryDefaults";
 import { holdSaves, mockApi, user, type Call } from "../../test-utils";
+import { TOO_MANY_LINES, draftSchema, toDraftValues } from "../DraftForm";
 import type { DraftRequest, InvoiceDetail, InvoiceLine } from "../queries";
 import { Invoice } from "./Invoice";
 
-// The preview is drawn unless a test leaves it out.
-const preview = vi.hoisted(() => ({ drawn: true }));
-vi.mock("../../company/DocumentDrawing", async (importOriginal) => {
-  const real = await importOriginal<typeof import("../../company/DocumentDrawing")>();
-  return {
-    DocumentDrawing: (props: Parameters<typeof real.DocumentDrawing>[0]) =>
-      preview.drawn ? <real.DocumentDrawing {...props} /> : null,
-  };
-});
-
 afterEach(() => {
-  preview.drawn = true;
   vi.useRealTimers();
 });
 
@@ -314,15 +304,15 @@ describe("a draft's page", () => {
     expect(sent(calls, "PATCH")).toEqual([]);
   });
 
-  it("refuses more than 100 lines", async () => {
-    const many = Array.from({ length: 101 }, (_, index) => line(index + 1));
-    preview.drawn = false;
-    const { calls } = open({ ...DRAFT, lines: many });
-    // Found by text and pressed with fireEvent: over 101 lines, role queries and user-event take most of a second.
-    await screen.findByText("Draft invoice", { selector: "h1" });
-    fireEvent.click(screen.getByText("Save draft"));
-    expect(await screen.findByText("An invoice can have up to 100 lines")).toBeTruthy();
-    expect(sent(calls, "PATCH")).toEqual([]);
+  // Checked on the form's rules, as drawing 101 lines takes most of a second. The test above shows
+  // that the page puts a refusal of the lines as a whole beside them and sends nothing.
+  it("refuses more than 100 lines", () => {
+    const check = (count: number) =>
+      draftSchema.safeParse(
+        toDraftValues({ ...DRAFT, lines: Array.from({ length: count }, (_, index) => line(index + 1)) }),
+      );
+    expect(check(100).success).toBe(true);
+    expect(check(101).error?.issues.map(({ path, message }) => [path, message])).toEqual([[["lines"], TOO_MANY_LINES]]);
   });
 
   it("saves the Bill to and every line, once however quickly Save draft is pressed, and says so", async () => {

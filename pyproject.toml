@@ -51,6 +51,8 @@ max-complexity = 15
 
 [tool.coverage.run]
 source = ["accountable"]
+# Traces through sys.monitoring. The default tracer makes the slowest tests take almost twice as long.
+core = "sysmon"
 
 [tool.coverage.report]
 fail_under = 80

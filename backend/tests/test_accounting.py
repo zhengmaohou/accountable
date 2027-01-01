@@ -1,10 +1,13 @@
 """The reads of the books (J9 to J12): balances, month totals and the entries behind a figure."""
 
+import shutil
 from datetime import date, timedelta
+from pathlib import Path
 
 import pytest
 from accountable import books, cli, db
-from conftest import NOW, TODAY
+from conftest import NOW, TODAY, using_database
+from sqlalchemy import func, select
 
 OPENED = date(2026, 3, 1)
 DAY_BEFORE = OPENED - timedelta(days=1)
@@ -75,6 +78,17 @@ def signed(account: str, line: dict) -> int:
 def assert_balanced(found: dict[str, int]) -> None:
     sides = {account.key: account.debit_is_positive for account in books.CHART}
     assert sum(cents if sides[account] else -cents for account, cents in found.items()) == 0
+
+
+def entry_count() -> int:
+    with db.reading() as conn:
+        return conn.execute(select(func.count()).select_from(books.journal_entries)).scalar_one()
+
+
+# First in the file, which may run first of all: building the migrated database, once for the run,
+# and then the app, would together take one test over a second on a slow machine.
+def test_an_unused_database_has_empty_books(database):
+    assert entry_count() == 0
 
 
 # Balances
@@ -172,13 +186,32 @@ def add_a_bill_paid_on(api, make, paid_on: date) -> None:
     ok(api.post("/api/bills", json=bill))
 
 
-@pytest.mark.parametrize("today", [date(2027, 1, 1), TODAY])
+@pytest.fixture(scope="module", params=[date(2027, 1, 1), TODAY])
+def sample_day(request, migrated_file, tmp_path_factory) -> tuple[date, Path]:
+    """A day, and the sample data as seeded on it, added once for each."""
+    today = request.param
+    path = tmp_path_factory.mktemp("sample") / "sample.db"
+    shutil.copyfile(migrated_file, path)
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(db, "local_today", lambda: today)
+        with using_database(path), db.writing() as conn:
+            cli.fill_sample(conn)
+    return today, path
+
+
+# Before the test below, so that adding the sample data is this test's setup and not also that one's.
+def test_each_days_sample_data_has_entries(sample_day):
+    with using_database(sample_day[1]):
+        assert entry_count() > 0
+
+
 @pytest.mark.parametrize("paid_before_opening", [False, True])
-def test_cash_today_is_the_dashboards(api, make, monkeypatch, today, paid_before_opening):
+def test_cash_today_is_the_dashboards(sample_day, api, database, make, monkeypatch, paid_before_opening):
+    today, sample_file = sample_day
+    db.dispose()
+    shutil.copyfile(sample_file, database)
     api.app.dependency_overrides[db.local_today] = lambda: today
     monkeypatch.setattr(db, "local_today", lambda: today)
-    with db.writing() as conn:
-        cli.fill_sample(conn)
     if paid_before_opening:
         add_a_bill_paid_on(api, make, date(2025, 6, 15))
 

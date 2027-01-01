@@ -1041,10 +1041,14 @@ Built on the `books` branch, following `docs/changes/books/plan.md`. Accountable
 - **Clearing the sample data:** the SQL below now empties `journal_lines` and `journal_entries` too.
 - **Not run in the build:** the end-to-end and speed tests. `e2e/accounting.spec.ts` is new, and `start.spec.ts`, `menu.spec.ts`, `settings.spec.ts` and `quality.spec.ts` changed for the tenth section, so `npm run check` is still to do. The Tab counts in `quality.spec.ts` are each one more than before, worked out and not yet seen to pass.
 - **UI check:** done after the build, with nothing broken or off-brand found. Its report is `docs/changes/books/ui-check.md`.
-- **Still to do:** the review and `docs/IMPROVE.md`.
+- **Review:** its report is `docs/changes/books/review.md`. Its Important finding, unit tests over a second, is fixed, as below. Its four nits are still open.
+- **Still to do:** `docs/IMPROVE.md`.
 - **Speed at the limits:** in the backend's tests, balances take about 13ms, 12 months' totals 51ms and one month's entries 14ms. Reading every entry at once, which nothing does yet, takes about 170ms.
 - **Beyond the plan:** month keys are now padded to four digits in `months.py`, because asking for months near year 1 crashed the new route. `PageHeader` takes an optional `tab` for the page's title. To keep unit tests under a second, a few older ones in `DataTable.test.tsx`, `QuoteForm.test.tsx` and `Invoice.test.tsx` do the same checks more cheaply, and the limits database is now filled in stages.
-- **Slow unit tests:** in the last `npm run check:quick`, on a slow 4-core machine, two tests in `test_cli.py` that run `seed` took 1.3s and 1.1s, and which ones cross a second varies from run to run. One of them already took 1.1s before this change. Alone, `seed` takes about 0.3s. It now writes the books too, so there's less room. Bringing these under a second is still to do.
+- **Unit tests under a second:** in the last `npm run check:quick` runs, on a slow 4-core machine, none took a second. The closest took 0.99s, adding a 101st line to a quote, which spends its time drawing 100 lines, so a busier run could still put it over.
+  - The backend's coverage now traces through `sys.monitoring` (`core = "sysmon"` in `pyproject.toml`). The default tracer made the slowest tests take almost twice as long. It measures the same lines, and the backend's tests went from 215s to 137s.
+  - `test_accounting.py` fills the sample data once for each day it checks, and builds the migrated database in its first test, so no one test pays for both that and the app's start.
+  - The invoice page's limit of 100 lines is now checked on the form's rules, not by drawing 101 lines. The test of a subtotal over $1 trillion shows the page puts such a refusal beside the lines and sends nothing. Tests in `DataTable.test.tsx` and `DealForm.test.tsx` use cheaper clicks and typing.
 
 ## Running Accountable
 
