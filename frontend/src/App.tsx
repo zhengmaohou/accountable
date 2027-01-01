@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import { createBrowserRouter, Navigate } from "react-router";
 import { RouterProvider } from "react-router/dom";
 
+import { AgedBalances } from "./accounting/AgedBalances";
 import { Accounting, REPORTS } from "./accounting/pages/Accounting";
 import { BillsPanel } from "./bills/BillsPanel";
 import { BillsMoney } from "./bills/charts/MoneySection";
@@ -132,6 +133,7 @@ const router = createBrowserRouter([
       { path: "/bills/:id", element: <Bill /> },
       { path: "/accounting", element: <Navigate to={REPORTS[0].path} replace /> },
       ...REPORTS.map((report) => ({ path: report.path, element: <Accounting report={report} /> })),
+      { path: "/accounting/aged-balances", element: <AgedBalances /> },
       { path: "/settings", element: <SettingsPage preview={SampleInvoice} /> },
       { path: "*", element: <MissingRecord word="page" to="/" section="Dashboard" /> },
     ],

@@ -10,10 +10,11 @@ from typing import Annotated, Any, Literal
 from pydantic import MISSING, AfterValidator, BaseModel, BeforeValidator, Field, StrictInt
 
 from accountable import api
+from accountable.aged import LateGroup
 from accountable.company import tax
 from accountable.company.documents import Company
 from accountable.company.lines import Line
-from accountable.invoices.figures import LateGroup, ShowsAs
+from accountable.invoices.figures import ShowsAs
 from accountable.users import Person
 from accountable.who import Authorship
 

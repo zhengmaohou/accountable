@@ -115,6 +115,17 @@ for (const [name, route] of [
   });
 }
 
+// Aged balances, each view from its own invoices or bills (J30, Q1).
+for (const side of ["customers", "suppliers"]) {
+  test(`Aged balances' data for ${side} arrives in under 200ms`, async ({ page, sessionToken }) => {
+    await page.goto("/");
+    await expect(page.getByTestId("revenue-this-month")).toBeVisible();
+    const elapsed = await medianRead(page, sessionToken, `/api/accounting/aged-balances?side=${side}`);
+    console.log(`Aged balances data, ${side}: ${elapsed.toFixed(1)}ms`);
+    expect(elapsed).toBeLessThan(200);
+  });
+}
+
 // The books' balances, totals by month, balance sheet and pages of entries, from the entries of every invoice, payment and bill (Q1, Z19).
 for (const [name, route] of [
   ["The books' balances", "/api/accounting/balances"],
@@ -145,6 +156,25 @@ for (const [name, route] of [
     expect(elapsed).toBeLessThan(200);
   });
 }
+
+test("Aged balances opens in under a second", async ({ page }) => {
+  const readings: number[] = [];
+  for (let reading = 0; reading < 5; reading += 1) {
+    await page.goto("/pipeline");
+    await expect(page.locator("[data-deal]").first()).toBeVisible();
+    await page
+      .getByRole("banner")
+      .getByRole("button", { name: /^Menu for / })
+      .click();
+    const start = Date.now();
+    await page.getByRole("menuitem", { name: "Aged balances" }).click();
+    // The totals row comes with every organization's row, and the last one's bar is drawn once it's measured.
+    await expect(page.locator("tbody path.recharts-rectangle").last()).toBeVisible();
+    readings.push(Date.now() - start);
+  }
+  console.log(`Aged balances: ${median(readings)}ms`);
+  expect(median(readings)).toBeLessThan(1000);
+});
 
 test("an invoice's PDF downloads in under a second", async ({ page, request, sessionToken }) => {
   const invoices: { id: number; number: string | null }[] = await (await request.get("/api/invoices")).json();

@@ -9,7 +9,7 @@ export type Report = { path: string; name: string } & (
   { Page: ComponentType; coming?: never } | { coming: string; Page?: never }
 );
 
-/** The four reports, in the order their links show, the first being where the section opens (J14). */
+/** Every report but Aged balances, which has its own route, in link order, the first being where the section opens (J14). */
 export const REPORTS: [Report, ...Report[]] = [
   {
     path: "/accounting/profit-and-loss",
@@ -28,33 +28,36 @@ export const REPORTS: [Report, ...Report[]] = [
     coming:
       "This report is coming soon. It will list every journal entry, with its debits and credits and the invoice, payment or bill it came from.",
   },
-  {
-    path: "/accounting/aged-balances",
-    name: "Aged balances",
-    coming:
-      "This report is coming soon. It will show what customers owe and what the business owes suppliers, grouped by how overdue it is.",
-  },
 ];
 
-/** One of the Accounting pages: the links to all four, and this one's report, or what it will show (J15). */
+const AGED_BALANCES = { path: "/accounting/aged-balances", name: "Aged balances" };
+
+/** The top of each of the section's four pages: its title, and the links to all of them (J14). */
+export function ReportHeader({ name }: { name: string }) {
+  return (
+    <PageHeader title="Accounting" tab={name}>
+      <nav aria-label="Reports" className="flex gap-1">
+        {[...REPORTS, AGED_BALANCES].map((report) => (
+          <NavLink
+            key={report.path}
+            to={report.path}
+            className={({ isActive }) =>
+              `flex h-9 items-center rounded-control px-3 ${isActive ? "bg-panel font-semibold" : "hover:bg-panel"}`
+            }
+          >
+            {report.name}
+          </NavLink>
+        ))}
+      </nav>
+    </PageHeader>
+  );
+}
+
+/** One of the reports in REPORTS: the header, and its page, or what it will show (J15). */
 export function Accounting({ report }: { report: Report }) {
   return (
     <>
-      <PageHeader title="Accounting" tab={report.name}>
-        <nav aria-label="Reports" className="flex gap-1">
-          {REPORTS.map(({ path, name }) => (
-            <NavLink
-              key={path}
-              to={path}
-              className={({ isActive }) =>
-                `flex h-9 items-center rounded-control px-3 ${isActive ? "bg-panel font-semibold" : "hover:bg-panel"}`
-              }
-            >
-              {name}
-            </NavLink>
-          ))}
-        </nav>
-      </PageHeader>
+      <ReportHeader name={report.name} />
       <div className="px-5 pb-4">
         {report.Page ? (
           <report.Page />

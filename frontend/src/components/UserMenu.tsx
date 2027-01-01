@@ -19,16 +19,19 @@ const THEME_CHOICES: Record<Theme, { label: string; Icon: LucideIcon }> = {
 
 const ITEM = "flex h-9 cursor-pointer items-center gap-2 rounded-md px-2.5 outline-none data-highlighted:bg-page";
 
+const GROUP_LABEL = "px-2.5 py-1 text-[13px] leading-[18px] font-semibold text-muted";
+
 function isTheme(value: string): value is Theme {
   return (THEMES as string[]).includes(value);
 }
 
-/** The initials button at the end of the top bar, and its menu: who's signed in, the theme, Company settings and Sign out (N7). */
+/** The initials button at the end of the top bar, and its menu: who's signed in, Accounting, the theme, Company settings and Sign out (N7). */
 export function UserMenu() {
   const me = useQuery({ queryKey: ["me"], queryFn: () => api<Me>("/me") });
   const [theme, setShownTheme] = useState(savedTheme);
   const navigate = useNavigate();
   const themeLabel = useId();
+  const accountingLabel = useId();
 
   function chooseTheme(value: string) {
     if (!isTheme(value)) return;
@@ -66,10 +69,15 @@ export function UserMenu() {
               )}
             </DropdownMenu.Label>
           )}
-          <DropdownMenu.Label
-            id={themeLabel}
-            className={`px-2.5 py-1 text-[13px] leading-[18px] font-semibold text-muted ${person ? "mt-2.5" : ""}`}
-          >
+          <DropdownMenu.Group aria-labelledby={accountingLabel}>
+            <DropdownMenu.Label id={accountingLabel} className={`${GROUP_LABEL} ${person ? "mt-2.5" : ""}`}>
+              Accounting
+            </DropdownMenu.Label>
+            <DropdownMenu.Item onSelect={() => void navigate("/accounting/aged-balances")} className={ITEM}>
+              Aged balances
+            </DropdownMenu.Item>
+          </DropdownMenu.Group>
+          <DropdownMenu.Label id={themeLabel} className={`mt-2.5 ${GROUP_LABEL}`}>
             Theme
           </DropdownMenu.Label>
           <DropdownMenu.RadioGroup aria-labelledby={themeLabel} value={theme} onValueChange={chooseTheme}>

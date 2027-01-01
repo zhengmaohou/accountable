@@ -22,6 +22,10 @@
   --color-chip-info: #107fa4;
   --color-chip-alert: #d23e62;
   --color-late-tint: #fdecf1;
+  /* 1 to 30, 31 to 60 and 61 to 90 days past due: Raspberry at 40%, 60% and 80%. */
+  --color-late-1: #f9b5c5;
+  --color-late-2: #f591a9;
+  --color-late-3: #f26c8c;
   --color-grid: #e4ecee;
   --color-bar-soft: #839da5;
   /* What the cash flow expects, halfway between each color and the panel. */
@@ -89,6 +93,9 @@
   --color-marigold-text: #ffd47d;
   --color-raspberry-text: #f591a9;
   --color-late-tint: #4b2436;
+  --color-late-1: #663a53;
+  --color-late-2: #943f5c;
+  --color-late-3: #c14366;
   --color-grid: #1e4350;
   --color-bar-soft: #6c858e;
   --color-sea-green-soft: #098470;

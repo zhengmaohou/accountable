@@ -360,7 +360,6 @@ describe("the app, signed in", () => {
     ["/accounting/profit-and-loss", "Profit and loss"],
     ["/accounting/balance-sheet", "Balance sheet"],
     ["/accounting/journal", "Journal"],
-    ["/accounting/aged-balances", "Aged balances"],
   ])("gives %s its own address, under Accounting, which stays marked as current", async (path, report) => {
     render(<App />);
     visit(path);
@@ -368,6 +367,15 @@ describe("the app, signed in", () => {
     expect(screen.getByRole("heading", { level: 2, name: report })).toBeTruthy();
     expect(topBar().getByRole("link", { current: "page" }).textContent).toBe("Accounting");
     expect(window.location.pathname).toBe(path);
+  });
+
+  it("gives Aged balances its own address, under Accounting, which stays marked as current", async () => {
+    render(<App />);
+    visit("/accounting/aged-balances");
+    expect(await screen.findByLabelText("Balances on")).toBeTruthy();
+    expect((await heading()).textContent).toBe("Accounting");
+    expect(topBar().getByRole("link", { current: "page" }).textContent).toBe("Accounting");
+    expect(window.location.pathname).toBe("/accounting/aged-balances");
   });
 
   it("opens Profit and loss from /accounting and from the top bar", async () => {

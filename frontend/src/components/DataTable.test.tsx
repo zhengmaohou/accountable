@@ -66,11 +66,12 @@ function show(rows: Row[] | undefined, address = "/", extra = {}) {
   return handlers;
 }
 
-/** Each row's first cell. Read from the DOM, because finding 50 rows by role takes a fifth of a second. */
+/** Each row's first cell, read from the page itself: finding 50 rows by their roles takes far longer. */
 function names() {
-  return Array.from(document.querySelectorAll("tbody tr"), (row) => row.querySelector("td")?.textContent);
+  return [...document.querySelectorAll("tbody tr")].map((row) => row.querySelector("td")!.textContent);
 }
 
+/** A button by its words, which is quicker to find than by its role among a long table's buttons. */
 function button(text: string) {
   return screen.getByText(text, { selector: "button, button *" }).closest("button")!;
 }
@@ -197,7 +198,7 @@ describe("paging", () => {
   it("stops at the last page", () => {
     show(many(120), "/?page=3");
     expect(names()).toHaveLength(20);
-    expect((button("Next") as HTMLButtonElement).disabled).toBe(true);
+    expect(button("Next").disabled).toBe(true);
   });
 });
 

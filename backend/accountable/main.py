@@ -24,6 +24,8 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from accountable import api, auth, cli, db, search, settings, users
 from accountable.accounting import router as accounting
 from accountable.accounting import schemas as accounting_schemas
+from accountable.aged import Aged
+from accountable.bills import aged as bills_aged
 from accountable.bills import cash as bills_cash
 from accountable.bills import router as bills
 from accountable.bills import schemas as bills_schemas
@@ -39,6 +41,7 @@ from accountable.crm import schemas as crm_schemas
 from accountable.crm import search as crm_search
 from accountable.crm.routers import activities, contacts, dashboard, deals, meta, organizations
 from accountable.holds import Hold
+from accountable.invoices import aged as invoices_aged
 from accountable.invoices import cash as invoices_cash
 from accountable.invoices import schemas as invoices_schemas
 from accountable.invoices import tables as invoices_tables
@@ -69,6 +72,8 @@ class Area:
     """Which of its records hold a deal or an organization, so that can't be deleted (D4)."""
     cash: Cash | None = None
     """The money it moves or expects, for the cash flow (Y1 to Y22)."""
+    aged: Aged | None = None
+    """The items open on a day, for Aged balances (J16 to J30)."""
     numbered: Sequence[Numbered] = ()
     """Where its documents keep the numbers they take, so a new prefix can't match one (B6)."""
     quote_reader: QuoteReader | None = None
@@ -108,13 +113,21 @@ AREAS = [
         messages=invoices_schemas.FIELD_MESSAGES,
         holds=invoices_tables.HOLDS,
         cash=invoices_cash.CASH,
+        aged=invoices_aged.AGED,
         numbered=invoices_tables.NUMBERED,
     ),
     # Bills aren't searched from the top bar (K1), and each one holds its supplier (D4).
-    Area(routers=[bills.router], messages=bills_schemas.FIELD_MESSAGES, holds=bills_tables.HOLDS, cash=bills_cash.CASH),
+    Area(
+        routers=[bills.router],
+        messages=bills_schemas.FIELD_MESSAGES,
+        holds=bills_tables.HOLDS,
+        cash=bills_cash.CASH,
+        aged=bills_aged.AGED,
+    ),
     # The cash flow keeps no records, and reads every area's money from the app.
     Area(routers=[cashflow.router], messages=cashflow_schemas.FIELD_MESSAGES),
-    # Accounting reads the books, which every area that moves money posts to.
+    # Accounting keeps no records either. It reads the books, which every area that moves money
+    # posts to, and the open invoices and bills from the app.
     Area(routers=[accounting.router], messages=accounting_schemas.FIELD_MESSAGES),
 ]
 
@@ -136,6 +149,7 @@ def make_app(
     app.state.sign_in = auth.LocalSignIn() if shared is None else auth.SupabaseSignIn(shared, keys)
     app.state.holds = [hold for area in AREAS for hold in area.holds]
     app.state.cash = [area.cash for area in AREAS if area.cash is not None]
+    app.state.aged = [area.aged for area in AREAS if area.aged is not None]
     app.state.numbered = [numbered for area in AREAS for numbered in area.numbered]
     [app.state.quote_reader] = [area.quote_reader for area in AREAS if area.quote_reader is not None]
 

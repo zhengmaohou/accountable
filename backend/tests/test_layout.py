@@ -138,6 +138,16 @@ def test_the_cash_flow_imports_no_area_but_company():
     assert found == {"company"}
 
 
+def test_accounting_imports_no_other_area():
+    """It reads the open invoices and bills from the app, in the terms of the top-level aged.py, and
+    the opening balance's date from company/."""
+    sources_of_accounting = [path for path in sources() if area_of(path) == "accounting"]
+    for path in sources_of_accounting:
+        assert {area for area, _ in imported_areas(path.read_text(encoding="utf-8"))} <= {"accounting", "company"}, path
+    # The check is looking in the right place.
+    assert any(path.name == "router.py" for path in sources_of_accounting)
+
+
 def test_quotes_routes_start_with_quotes_alone():
     [quotes] = [area for area in APP_AREAS if any("quotes" in router.prefix for router in area.routers)]
     assert quotes.route_starts == {"quotes"}
@@ -161,8 +171,8 @@ def test_only_main_cli_and_the_migrations_name_an_area(area):
 
 
 @pytest.mark.parametrize("area", AREAS)
-@pytest.mark.parametrize("module", ["db.py", "search.py", "holds.py", "months.py", "cash.py", "quoted.py"])
-def test_db_search_holds_months_cash_and_quoted_never_name_an_area(module, area):
+@pytest.mark.parametrize("module", ["db.py", "search.py", "holds.py", "months.py", "cash.py", "quoted.py", "aged.py"])
+def test_db_search_holds_months_cash_quoted_and_aged_never_name_an_area(module, area):
     assert not names(PACKAGE / module, area)
 
 

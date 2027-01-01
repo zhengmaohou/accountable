@@ -161,7 +161,8 @@ const button = (name: string | RegExp) => screen.getByRole("button", { name });
 
 async function draftPage(invoice = DRAFT, routes: Record<string, unknown> = {}, settings = SETTINGS) {
   const opened = open(invoice, routes, settings);
-  await screen.findByRole("heading", { level: 1, name: "Draft invoice" });
+  // Found by its words, which is much quicker than by its role on a page this full.
+  await screen.findByText("Draft invoice", { selector: "h1" });
   return opened;
 }
 

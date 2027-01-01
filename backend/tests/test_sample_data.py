@@ -5,7 +5,7 @@ from itertools import pairwise
 from typing import Any
 
 import pytest
-from accountable import cli, db
+from accountable import aged, cli, db
 from accountable.accounting.router import balance_sheet
 from accountable.bills import sample_data as bill_samples
 from accountable.bills.tables import CATEGORIES, bill_number_key, bills
@@ -73,6 +73,7 @@ def seeded(request, rows_by_day, database):
                 "payments": rows_of(conn, payments),
                 "logo": rows_of(conn, company_logo),
                 "settings": conn.execute(select(company_settings)).one(),
+                "aged": {area.aged.side: area.aged.open_on(conn, today) for area in AREAS if area.aged},
             }
         # What the dashboard and its Money section show that day.
         rows_by_day[today]["dashboard"] = dashboard.dashboard(today, datetime.combine(today, time(12)))
@@ -672,7 +673,7 @@ def test_every_status_with_most_paid(seeded):
 def test_one_overdue_in_each_group_of_how_late(seeded):
     paid = paid_on(seeded)
     groups = Counter(
-        figures.late_group(row.due_date, seeded["today"])
+        aged.late_group(row.due_date, seeded["today"])
         for row in seeded["invoices"]
         if row.status == "issued" and row.total_cents > paid.get(row.id, 0)
     )
@@ -840,6 +841,12 @@ def test_the_dashboard_agrees_with_the_invoices_and_the_accepted_quotes(seeded):
     money_shown = seeded["money"]
     issued = sum(row.total_cents for row in seeded["invoices"] if row.status == "issued")
     assert money_shown.owed.cents + sum(month.cents for month in money_shown.payments) == issued
+
+
+@pytest.mark.parametrize("side", ["customers", "suppliers"])
+def test_aged_balances_have_money_in_every_part_on_both_sides(seeded, side):
+    found = {aged.late_group(item.due_date, seeded["today"]) for item in seeded["aged"][side]}
+    assert found == set(aged.PARTS)
 
 
 # The balance sheet (Z21): the 1st, the 15th, month ends, the end of February, and around New Year.

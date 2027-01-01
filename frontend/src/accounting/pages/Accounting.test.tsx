@@ -16,11 +16,6 @@ const PAGES = [
     "Journal",
     "This report is coming soon. It will list every journal entry, with its debits and credits and the invoice, payment or bill it came from.",
   ],
-  [
-    "/accounting/aged-balances",
-    "Aged balances",
-    "This report is coming soon. It will show what customers owe and what the business owes suppliers, grouped by how overdue it is.",
-  ],
 ];
 
 function open(path: string) {
@@ -33,8 +28,14 @@ function open(path: string) {
   return { calls, router };
 }
 
-// The links, including the built report's, which the tests below don't open, as it reads the books.
-const ALL = REPORTS.map((report) => [report.name, report.path]);
+// Every link, in order. Balance sheet and Aged balances are built, and have their own tests, as they read the books
+// and the records.
+const LINKS = [
+  ["Profit and loss", "/accounting/profit-and-loss"],
+  ["Balance sheet", "/accounting/balance-sheet"],
+  ["Journal", "/accounting/journal"],
+  ["Aged balances", "/accounting/aged-balances"],
+];
 
 const links = () => within(screen.getByRole("navigation", { name: "Reports" })).getAllByRole("link");
 
@@ -49,10 +50,9 @@ describe("the Accounting pages", () => {
     expect(calls).toEqual([]);
   });
 
-  it.each(PAGES)("at %s, link to all four in order, with %s marked as current", (path, name) => {
+  it.each(PAGES)("at %s, link to all four pages in order, with %s marked as current", (path, name) => {
     open(path);
-    expect(links().map((link) => [link.textContent, link.getAttribute("href")])).toEqual(ALL);
-    expect(ALL.map(([report]) => report)).toEqual(["Profit and loss", "Balance sheet", "Journal", "Aged balances"]);
+    expect(links().map((link) => [link.textContent, link.getAttribute("href")])).toEqual(LINKS);
     expect(links().filter((link) => link.getAttribute("aria-current") === "page")).toEqual([
       screen.getByRole("link", { name }),
     ]);

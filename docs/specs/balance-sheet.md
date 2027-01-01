@@ -4,7 +4,7 @@ Part of the [spec](../spec.md), which has the summary, the terms, the quality ru
 
 ## Balance sheet
 
-The Balance sheet page under Accounting shows what the business owns and what it owes on a day in the last 12 months, and that the two are equal. Every figure comes from the books ([The books](accounting.md#the-books)). The page keeps no records of its own. The other three Accounting pages still say their reports are coming soon ([J14, J15](accounting.md#the-accounting-section)).
+The Balance sheet page under Accounting shows what the business owns and what it owes on a day in the last 12 months, and that the two are equal. Every figure comes from the books ([The books](accounting.md#the-books)). The page keeps no records of its own. Of the other Accounting pages, [Aged balances](accounting.md#aged-balances) is built, and the other two still say their reports are coming soon ([J14, J15](accounting.md#the-accounting-section)).
 
 ### The figures
 

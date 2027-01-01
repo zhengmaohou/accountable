@@ -3,6 +3,7 @@
 from datetime import date, timedelta
 
 import pytest
+from accountable import aged
 from accountable.invoices import figures
 
 TODAY = date(2026, 10, 31)
@@ -72,11 +73,11 @@ def test_days_late_only_for_an_overdue_invoice():
     ],
 )
 def test_each_groups_edges(late, group):
-    assert figures.late_group(TODAY - timedelta(days=late), TODAY) == group
+    assert aged.late_group(TODAY - timedelta(days=late), TODAY) == group
 
 
 def test_the_groups_in_order():
-    assert figures.GROUPS == ["not_due", "1_30", "31_60", "61_90", "over_90"]
+    assert aged.PARTS == ["not_due", "1_30", "31_60", "61_90", "over_90"]
 
 
 def test_nothing_is_owed_on_a_draft_or_a_void_invoice():
@@ -90,6 +91,6 @@ def test_the_day_moves_an_invoice_along():
     """Nothing kept changes as the days pass: only today does (V31)."""
     due = date(2026, 10, 1)
     shown = [figures.shows_as("issued", TOTAL, 0, due, due + timedelta(days=late)) for late in (0, 1)]
-    groups = [figures.late_group(due, due + timedelta(days=late)) for late in (0, 1, 31, 61, 91)]
+    groups = [aged.late_group(due, due + timedelta(days=late)) for late in (0, 1, 31, 61, 91)]
     assert shown == ["issued", "overdue"]
-    assert groups == figures.GROUPS
+    assert groups == aged.PARTS
