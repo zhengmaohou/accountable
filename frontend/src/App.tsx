@@ -31,6 +31,7 @@ import { InvoicesMoney } from "./invoices/MoneySection";
 import { Invoice } from "./invoices/pages/Invoice";
 import { Invoices } from "./invoices/pages/Invoices";
 import { DealInvoices, OrganizationInvoices } from "./invoices/panels";
+import { quoteInvoicing } from "./invoices/QuoteInvoice";
 import { applyTheme, savedTheme } from "./lib/theme";
 import { Product } from "./products/pages/Product";
 import { Products } from "./products/pages/Products";
@@ -118,7 +119,7 @@ const router = createBrowserRouter([
       { path: "/products/:id", element: <Product /> },
       { path: "/quotes", element: <Quotes /> },
       { path: "/quotes/new", element: <NewDraft /> },
-      { path: "/quotes/:id", element: <Quote /> },
+      { path: "/quotes/:id", element: <Quote invoicing={quoteInvoicing} /> },
       { path: "/invoices", element: <Invoices /> },
       { path: "/invoices/:id", element: <Invoice /> },
       { path: "/bills", element: <Bills /> },

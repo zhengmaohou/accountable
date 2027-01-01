@@ -96,6 +96,10 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+// What the invoices area adds to an accepted quote's page has tests of its own, in QuoteInvoice.test.tsx.
+const Nothing = () => null;
+const NO_INVOICING = { Button: Nothing, UnderDeal: Nothing, Details: Nothing };
+
 function Address() {
   return <output data-testid="address">{useLocation().pathname}</output>;
 }
@@ -107,7 +111,7 @@ function show(address: string) {
       <MemoryRouter initialEntries={[address]}>
         <Routes>
           <Route path="/quotes/new" element={<NewDraft />} />
-          <Route path="/quotes/:id" element={<Quote />} />
+          <Route path="/quotes/:id" element={<Quote invoicing={NO_INVOICING} />} />
         </Routes>
         <Address />
         <Toaster />

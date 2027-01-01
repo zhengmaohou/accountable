@@ -32,6 +32,7 @@ from accountable.invoices import sample_data as invoices_sample_data
 from accountable.invoices import tables as invoices_tables
 from accountable.products import sample_data as products_sample_data
 from accountable.products import tables as products_tables
+from accountable.quotes import document as quotes_document
 from accountable.quotes import sample_data as quotes_sample_data
 from accountable.quotes import tables as quotes_tables
 
@@ -63,7 +64,7 @@ def fill_sample(conn: Connection) -> None:
     bills_sample_data.fill(conn, today)
     company_sample_data.fill(conn, today, db.utc_now())
     quotes_sample_data.fill(conn, today)
-    invoices_sample_data.fill(conn, today)
+    invoices_sample_data.fill(conn, today, quotes_document.accepted_quotes(conn))
 
 
 def _counts(conn: Connection) -> dict[str, int]:

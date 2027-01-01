@@ -161,8 +161,8 @@ def test_only_main_cli_and_the_migrations_name_an_area(area):
 
 
 @pytest.mark.parametrize("area", AREAS)
-@pytest.mark.parametrize("module", ["db.py", "search.py", "holds.py", "months.py", "cash.py"])
-def test_db_search_holds_months_and_cash_never_name_an_area(module, area):
+@pytest.mark.parametrize("module", ["db.py", "search.py", "holds.py", "months.py", "cash.py", "quoted.py"])
+def test_db_search_holds_months_cash_and_quoted_never_name_an_area(module, area):
     assert not names(PACKAGE / module, area)
 
 

@@ -78,6 +78,8 @@ export default defineConfig({
     environment: "jsdom",
     include: ["src/**/*.test.{ts,tsx}", "../scripts/*.test.mjs"],
     setupFiles: ["src/test-setup.ts"],
+    // The backend's tests run beside these, so taking every core would make each test several times slower.
+    maxWorkers: "50%",
     restoreMocks: true,
     // A leftover .only would skip the rest of its file and still pass.
     allowOnly: false,

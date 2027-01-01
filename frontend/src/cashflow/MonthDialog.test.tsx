@@ -70,12 +70,12 @@ const LISTED = expectedReply("2026-12", {
 async function open(routes: Record<string, unknown> = { [`GET ${DECEMBER}`]: LISTED }) {
   const calls = mockApi({ "GET /cash-flow": cashFlowReply(), ...routes });
   renderApp(<CashFlowRow />);
-  await screen.findByRole("img", { name: /^Money in and out each month/ });
+  await screen.findByLabelText(/^Money in and out each month/);
   return calls;
 }
 
 function label(name: string) {
-  return screen.getByRole("button", { name });
+  return screen.getByLabelText(name, { selector: '[role="button"], button' });
 }
 
 function dialog() {

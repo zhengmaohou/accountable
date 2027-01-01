@@ -1,9 +1,9 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import type { FormEvent } from "react";
 import { MemoryRouter } from "react-router";
 import { Toaster } from "sonner";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import cases from "../../../shared/totals-cases.json";
 import { api } from "../lib/api";
@@ -211,12 +211,18 @@ describe("checks before saving", () => {
     expect(calls.filter((call) => call.method === "PATCH")).toEqual([]);
   });
 
-  it("refuse a 101st line", async () => {
-    const calls = show(Array.from({ length: 100 }, (_, index) => line(index + 1, 1, 100)));
-    await addProduct("Extra user seat");
-    await user().click(screen.getByRole("button", { name: "Save quote" }));
-    expect(await screen.findByText("Keep the quote to 100 lines or fewer")).toBeTruthy();
-    expect(calls.filter((call) => call.method === "PATCH")).toEqual([]);
+  // Asked of the form without drawing it, because 101 lines take it most of a second to draw.
+  it.each([
+    [100, undefined],
+    [101, "Keep the quote to 100 lines or fewer"],
+  ])("save up to 100 lines, and refuse a 101st: %i", async (count, refusal) => {
+    const lines = Array.from({ length: count }, (_, index) => line(index + 1, 1, 100));
+    const { result } = renderHook(() => useQuoteForm({ valid_until: "2026-12-05", lines }, "2026-11-05"));
+    const { errors } = result.current.form.formState;
+    const save = vi.fn();
+    await act(() => result.current.form.handleSubmit(save)());
+    expect(save).toHaveBeenCalledTimes(refusal ? 0 : 1);
+    expect(result.current.form.getFieldState("lines").error?.message ?? errors.lines?.message).toBe(refusal);
   });
 
   it("refuse a description over 1,000 characters, beside its box", async () => {

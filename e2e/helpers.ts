@@ -205,6 +205,11 @@ export function sendQuote(request: APIRequestContext, id: number) {
   return post<{ id: number; number: string }>(request, `/quotes/${id}/send`, {});
 }
 
+/** Accepts a sent quote, which moves its deal to Won. */
+export function acceptQuote(request: APIRequestContext, id: number) {
+  return post<{ quote: { id: number; number: string } }>(request, `/quotes/${id}/accept`, {});
+}
+
 /** A downloaded PDF's text, page by page with a form feed between, read back with pypdf. */
 export function pdfText(file: string) {
   return execFileSync("uv", ["run", "--no-sync", "python", "backend/tests/pdf_text.py", file], {

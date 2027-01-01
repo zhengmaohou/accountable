@@ -1,6 +1,6 @@
 import { addDays, format, parseISO } from "date-fns";
 import { Copy, Download } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ComponentType, type FormEvent, type ReactNode } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 
 import { look } from "../../company/layout";
@@ -9,6 +9,7 @@ import { LoadFailed } from "../../components/LoadFailed";
 import { MissingRecord } from "../../components/MissingRecord";
 import { AddedAndChanged, Detail, SidePanel } from "../../components/RecordLayout";
 import { isOpen } from "../../crm/deals";
+import type { Stage } from "../../crm/queries";
 import { ApiError } from "../../lib/api";
 import { formatDate } from "../../lib/dates";
 import { useNotify } from "../../lib/notify";
@@ -39,11 +40,26 @@ const FORM_ID = "quote-form";
 const VALID_FOR_DAYS = 30;
 const SECONDARY = "btn btn-secondary bg-panel";
 
+type AcceptedQuoteProps = { quoteId: number; dealStage: Stage };
+
+/**
+ * What the invoices area adds to an accepted quote's page (Q38). App.tsx hands it to the page, so
+ * the page never names that area.
+ */
+export type QuoteInvoicing = {
+  /** Among the header's buttons. */
+  Button: ComponentType<AcceptedQuoteProps>;
+  /** Under the deal's name. */
+  UnderDeal: ComponentType<AcceptedQuoteProps>;
+  /** In the details panel. */
+  Details: ComponentType<AcceptedQuoteProps>;
+};
+
 /** A quote's page, at /quotes/7 (Q28). */
-export function Quote() {
+export function Quote({ invoicing }: { invoicing: QuoteInvoicing }) {
   const id = recordId(useParams().id);
   if (id === null) return <MissingRecord word="quote" to="/quotes" section="Quotes" />;
-  return <QuoteRecord key={id} id={id} />;
+  return <QuoteRecord key={id} id={id} invoicing={invoicing} />;
 }
 
 /** A new draft's page, at /quotes/new?deal=12. Nothing is saved, and no number taken, until Save quote (Q9). */
@@ -65,7 +81,7 @@ function useQuoteLook() {
   return { look: shown, error: settings.error, refetch: () => void settings.refetch() };
 }
 
-function QuoteRecord({ id }: { id: number }) {
+function QuoteRecord({ id, invoicing }: { id: number; invoicing: QuoteInvoicing }) {
   const quote = useQuote(id);
   const appearance = useQuoteLook();
   // Whether the draft's form holds changes not yet saved, which a teammate sending the quote mustn't throw away (Q21).
@@ -84,7 +100,7 @@ function QuoteRecord({ id }: { id: number }) {
     quote.data.status === "draft" || unsaved ? (
       <DraftQuote quote={quote.data} look={appearance.look} onUnsaved={setUnsaved} />
     ) : (
-      <FixedQuote quote={quote.data} look={appearance.look} />
+      <FixedQuote quote={quote.data} look={appearance.look} invoicing={invoicing} />
     );
   return (
     <>
@@ -122,10 +138,18 @@ function ClosedDeal({ deal }: { deal: DealLink }) {
   );
 }
 
-type HeaderProps = { title: string; number?: boolean; chip?: ReactNode; deal: DealLink; children?: ReactNode };
+type HeaderProps = {
+  title: string;
+  number?: boolean;
+  chip?: ReactNode;
+  deal: DealLink;
+  /** What goes on the line below the deal's name. */
+  underDeal?: ReactNode;
+  children?: ReactNode;
+};
 
 /** The quote's number in JetBrains Mono, or "New quote", its chip, its deal under it, and its buttons. */
-function QuoteHeader({ title, number, chip, deal, children }: HeaderProps) {
+function QuoteHeader({ title, number, chip, deal, underDeal, children }: HeaderProps) {
   return (
     <div className="flex flex-none items-start gap-[18px] px-6 pt-3 pb-2.5">
       <title>{`${title} | Accountable`}</title>
@@ -137,6 +161,7 @@ function QuoteHeader({ title, number, chip, deal, children }: HeaderProps) {
         <Link to={`/deals/${deal.id}`} className="link text-[13px] leading-[18px] text-muted">
           {deal.name}
         </Link>
+        {underDeal}
       </div>
       <div className="ml-auto flex flex-none flex-wrap justify-end gap-2 pt-0.5">{children}</div>
     </div>
@@ -171,7 +196,7 @@ function DateDetail({ label, day }: { label: string; day: string }) {
 }
 
 /** Date, Valid until on any quote but a draft, whose form has it, then Sent, Accepted or Declined (Q28). */
-function DetailsPanel({ quote }: { quote: QuoteDetail }) {
+function DetailsPanel({ quote, children }: { quote: QuoteDetail; children?: ReactNode }) {
   return (
     <SidePanel title="Details">
       <dl>
@@ -183,6 +208,7 @@ function DetailsPanel({ quote }: { quote: QuoteDetail }) {
         )}
       </dl>
       <AddedAndChanged record={quote} />
+      {children}
     </SidePanel>
   );
 }
@@ -503,7 +529,7 @@ function DraftQuote({ quote, look, onUnsaved }: DraftProps) {
 }
 
 /** A sent, accepted or declined quote: the quote with no form, because only a draft can be changed (Q21). */
-function FixedQuote({ quote, look }: { quote: QuoteDetail; look: QuoteLook }) {
+function FixedQuote({ quote, look, invoicing }: { quote: QuoteDetail; look: QuoteLook; invoicing: QuoteInvoicing }) {
   const today = useToday();
   const status = shownStatus(quote, today);
   const accept = useAcceptQuote();
@@ -512,6 +538,7 @@ function FixedQuote({ quote, look }: { quote: QuoteDetail; look: QuoteLook }) {
   const notify = useNotify();
   const [dialog, setDialog] = useState<Dialog>(null);
   const waiting = quote.status === "sent";
+  const toInvoice = quote.status === "accepted" ? { quoteId: quote.id, dealStage: quote.deal.stage } : null;
   // Unknown until read, so Accept's dialog never leaves out a quote it would decline (Q22, N6).
   const declining =
     dealQuotes.data?.filter((other) => other.status === "sent" && other.id !== quote.id).map((other) => other.number) ??
@@ -528,7 +555,14 @@ function FixedQuote({ quote, look }: { quote: QuoteDetail; look: QuoteLook }) {
 
   return (
     <>
-      <QuoteHeader title={quote.number} number chip={<QuoteStatusChip status={status} onPage />} deal={quote.deal}>
+      <QuoteHeader
+        title={quote.number}
+        number
+        chip={<QuoteStatusChip status={status} onPage />}
+        deal={quote.deal}
+        underDeal={toInvoice && <invoicing.UnderDeal {...toInvoice} />}
+      >
+        {toInvoice && <invoicing.Button {...toInvoice} />}
         {waiting && (
           <>
             <button type="button" className="btn btn-primary" onClick={() => setDialog("accept")}>
@@ -542,7 +576,7 @@ function FixedQuote({ quote, look }: { quote: QuoteDetail; look: QuoteLook }) {
         <CommonButtons quote={quote} saveFirst={async () => true} />
       </QuoteHeader>
       <QuoteColumns
-        side={<DetailsPanel quote={quote} />}
+        side={<DetailsPanel quote={quote}>{toInvoice && <invoicing.Details {...toInvoice} />}</DetailsPanel>}
         preview={
           <QuotePreview
             look={look}

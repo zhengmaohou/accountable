@@ -4,7 +4,7 @@ import { Download, Trash2 } from "lucide-react";
 import { AlertDialog } from "radix-ui";
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { FormProvider, useForm, useWatch, type UseFormReturn } from "react-hook-form";
-import { useBlocker, useNavigate, useParams } from "react-router";
+import { Link, useBlocker, useNavigate, useParams } from "react-router";
 
 import { useCompanySettings, useSavedLogo, type CompanySettings } from "../../company/settings";
 import { totals } from "../../company/tax";
@@ -320,12 +320,14 @@ function DraftPage({ invoice, settings, logoUrl, refetch, notice }: Shown) {
           </button>
         </div>
       </PageHeader>
+      <FromQuote invoice={invoice} />
       {notice}
       <form noValidate onSubmit={(event) => event.preventDefault()}>
         <Columns
           side={
             <>
               <FormError form={form} />
+              <TaxRateChanged invoice={invoice} />
               <DraftForm invoice={invoice} />
               <div className="px-1">
                 <AddedAndChanged record={invoice} />
@@ -356,6 +358,29 @@ function DraftPage({ invoice, settings, logoUrl, refetch, notice }: Shown) {
         />
       )}
     </FormProvider>
+  );
+}
+
+/** "From quote QT-0004", under the title of an invoice made from one (V37). */
+function FromQuote({ invoice }: { invoice: InvoiceDetail }) {
+  if (!invoice.quote) return null;
+  return (
+    <div className="-mt-2 flex-none px-6 pb-2.5">
+      <Link to={`/quotes/${invoice.quote.id}`} className="link text-[13px] leading-[18px] text-muted">
+        From quote {invoice.quote.number}
+      </Link>
+    </div>
+  );
+}
+
+/** A draft's tax follows the settings, so it says when that's no longer the rate its quote used (V36). */
+function TaxRateChanged({ invoice }: { invoice: InvoiceDetail }) {
+  const { quote, tax_rate } = invoice;
+  if (!quote || quote.tax_rate === tax_rate) return null;
+  return (
+    <p className="panel px-[18px] py-3">
+      The tax rate has changed since {quote.number}. The quote used {quote.tax_rate}% and this invoice uses {tax_rate}%.
+    </p>
   );
 }
 
@@ -413,6 +438,7 @@ function IssuedPage({ invoice, settings, logoUrl, notice }: Shown) {
           </button>
         </div>
       </PageHeader>
+      <FromQuote invoice={invoice} />
       {notice}
       <Columns
         side={

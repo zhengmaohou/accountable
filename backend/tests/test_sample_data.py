@@ -22,6 +22,7 @@ from accountable.invoices.tables import invoice_lines, invoices, payments
 from accountable.main import AREAS
 from accountable.products import sample_data as product_samples
 from accountable.products.tables import name_key, products
+from accountable.quotes import document as quotes_document
 from accountable.quotes import sample_data as quote_samples
 from accountable.quotes.tables import quote_lines, quotes
 from accountable.users import TEAMMATES, users
@@ -50,7 +51,7 @@ def seeded(request, rows_by_day, database):
             bill_samples.fill(conn, today)
             company_samples.fill(conn, today, datetime.combine(today, time(12)))
             quote_samples.fill(conn, today)
-            invoice_samples.fill(conn, today)
+            invoice_samples.fill(conn, today, quotes_document.accepted_quotes(conn))
             next_number = documents.take_number(conn, "quote")
         with db.reading() as conn:
             rows_by_day[today] = {
@@ -360,7 +361,7 @@ def test_the_same_content_each_time(database):
         bill_samples.fill(conn, day)
         company_samples.fill(conn, day, datetime.combine(day, time(12)))
         quote_samples.fill(conn, day)
-        invoice_samples.fill(conn, day)
+        invoice_samples.fill(conn, day, quotes_document.accepted_quotes(conn))
 
     day = date(2026, 10, 31)
     with db.writing() as conn:
@@ -789,6 +790,19 @@ def test_each_win_with_an_accepted_quote_is_invoiced_with_the_quotes_lines(seede
     assert {row.deal_id for row in on_accepted} == set(accepted)
     for row in on_accepted:
         assert invoiced[row.id] == quoted[accepted[row.deal_id].id], accepted[row.deal_id].number
+
+
+def test_each_accepted_quote_is_linked_to_its_deals_invoice_and_nothing_else_is(seeded):
+    quoted = lines_of(seeded["quote_lines"], "quote_id")
+    invoiced = lines_of(seeded["invoice_lines"], "invoice_id")
+    accepted = {quote.id: quote for quote in seeded["quotes"] if quote.status == "accepted"}
+    linked = [row for row in seeded["invoices"] if row.quote_id is not None]
+    assert accepted and sorted(row.quote_id for row in linked) == sorted(accepted)
+    for row in linked:
+        quote = accepted[row.quote_id]
+        assert (row.deal_id, row.quote_number, row.quote_tax_rate) == (quote.deal_id, quote.number, quote.tax_rate)
+        assert row.status != "void"
+        assert invoiced[row.id] == quoted[quote.id], quote.number
 
 
 def test_an_invoice_is_added_on_its_day_after_its_deal_was_won_and_its_quote_accepted(seeded):

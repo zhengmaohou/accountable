@@ -16,6 +16,7 @@ from accountable.company import lines
 from accountable.company.documents import company_in, current_settings, details_now
 from accountable.company.schemas import rate_text
 from accountable.crm.tables import contacts, deals, organizations
+from accountable.quoted import Quoted, QuotedLine
 from accountable.quotes import schemas
 from accountable.quotes.tables import quote_lines, quotes
 
@@ -85,6 +86,35 @@ def _shown(details: Mapping[str, Any]) -> dict[str, Any]:
 def lines_of(conn: Connection, quote_id: int) -> list[Row]:
     """The quote's lines, in the order they were added (Q12)."""
     return lines.lines_of(conn, quote_lines.c.quote_id, quote_id)
+
+
+def _quoted(conn: Connection, quote: Row) -> Quoted:
+    return Quoted(
+        id=quote.id,
+        number=quote.number,
+        deal_id=quote.deal_id,
+        status=quote.status,
+        tax_rate=quote.tax_rate,
+        prepared_for_organization=quote.prepared_for_organization,
+        prepared_for_contact=quote.prepared_for_contact,
+        prepared_for_email=quote.prepared_for_email,
+        lines=[
+            QuotedLine(line.product_id, line.name, line.description, line.quantity, line.unit_price_cents)
+            for line in lines_of(conn, quote.id)
+        ],
+    )
+
+
+def quoted(conn: Connection, quote_id: int) -> Quoted | None:
+    """The quote as other areas read it, or None if there's none."""
+    quote = conn.execute(select(quotes).where(quotes.c.id == quote_id)).one_or_none()
+    return None if quote is None else _quoted(conn, quote)
+
+
+def accepted_quotes(conn: Connection) -> list[Quoted]:
+    """Every accepted quote as other areas read it, in the order they were made."""
+    rows = conn.execute(select(quotes).where(quotes.c.status == "accepted").order_by(quotes.c.id)).all()
+    return [_quoted(conn, quote) for quote in rows]
 
 
 def document(conn: Connection, quote: Row) -> schemas.QuoteDocument:

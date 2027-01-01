@@ -10,6 +10,7 @@ import { todayIso } from "../../lib/dates";
 import { queryDefaults } from "../../lib/queryDefaults";
 import { holdSaves, mockApi, user, type Call } from "../../test-utils";
 import type { DraftRequest, InvoiceDetail, InvoiceLine } from "../queries";
+import { draftProblems, toDraftValues } from "../DraftForm";
 import { Invoice } from "./Invoice";
 
 afterEach(() => vi.useRealTimers());
@@ -64,6 +65,7 @@ const DRAFT: InvoiceDetail = {
   owed_cents: 0,
   days_late: null,
   deal_stage: "won",
+  quote: null,
   company: { name: "Plainsong Systems", address: "48 Orchard Row", email: null, phone: null },
   tax_label: "Sales tax",
   tax_rate: "8.875",
@@ -178,8 +180,10 @@ function figures() {
 
 describe("a draft's page", () => {
   it("has the Bill to, the lines with their amounts, and who added it, beside a preview marked DRAFT", async () => {
-    await draftPage();
-    expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Bill to" }).value).toBe(
+    open(DRAFT);
+    // Found by their words and labels, which is much quicker than by role over the page and its preview.
+    await screen.findByText("Draft invoice", { selector: "h1" });
+    expect(screen.getByLabelText<HTMLTextAreaElement>("Bill to", { selector: "textarea" }).value).toBe(
       "Harbor & Pine\nAttn: Sam Carter",
     );
     expect(lineCards().map((card) => card.getByText(/^Product|^Annual/).textContent)).toEqual([
@@ -193,7 +197,7 @@ describe("a draft's page", () => {
       "$100.00",
     ]);
     expect(screen.getByText(/^Added by Alex Rivera on/)).toBeTruthy();
-    expect(screen.getByRole("img", { name: "Invoice preview, page 1 of 1" }).textContent).toContain("DRAFT");
+    expect(screen.getByLabelText("Invoice preview, page 1 of 1").textContent).toContain("DRAFT");
   });
 
   const CASES = totalsCases.filter((item) => item.lines.length > 0 && item.lines.length <= 3).slice(0, 4);
@@ -205,8 +209,9 @@ describe("a draft's page", () => {
       await draftPage({ ...DRAFT, lines, tax_rate: item.rate });
       for (const [index, [quantity, cents]] of item.lines.entries()) {
         const card = lineCards()[index];
-        await retype(card.getByLabelText("Quantity"), String(quantity));
-        await retype(card.getByLabelText("Unit price"), (cents / 100).toFixed(2));
+        // Set in one go: typed a key at a time, every key would draw the preview again.
+        fireEvent.change(card.getByLabelText("Quantity"), { target: { value: String(quantity) } });
+        fireEvent.change(card.getByLabelText("Unit price"), { target: { value: (cents / 100).toFixed(2) } });
       }
       const dollars = (cents: number) =>
         `$${Math.floor(cents / 100).toLocaleString("en-US")}.${String(cents % 100).padStart(2, "0")}`;
@@ -300,23 +305,25 @@ describe("a draft's page", () => {
     expect(sent(calls, "PATCH")).toEqual([]);
   });
 
-  it("refuses more than 100 lines", async () => {
-    const many = Array.from({ length: 101 }, (_, index) => line(index + 1));
-    const { calls } = await draftPage({ ...DRAFT, lines: many });
-    await user().click(button("Save draft"));
-    expect(await screen.findByText("An invoice can have up to 100 lines")).toBeTruthy();
-    expect(sent(calls, "PATCH")).toEqual([]);
+  it("refuses more than 100 lines", () => {
+    // Asked of the form's own rules, because drawing 101 lines takes the page most of a second.
+    const problems = (count: number) =>
+      draftProblems(toDraftValues({ ...DRAFT, lines: Array.from({ length: count }, (_, index) => line(index + 1)) }));
+    expect(problems(100)).toEqual([]);
+    expect(problems(101)).toEqual([{ path: ["lines"], message: "An invoice can have up to 100 lines" }]);
   });
 
   it("saves the Bill to and every line, once however quickly Save draft is pressed, and says so", async () => {
     const saved = { ...DRAFT, bill_to: "Harbor & Pine Ltd", updated_by: DANA };
     const said = vi.spyOn(toast, "success");
     const { calls } = await draftPage(DRAFT, { "PATCH /invoices/7": leaves(saved) });
-    await retype(screen.getByRole("textbox", { name: "Bill to" }), "Harbor & Pine Ltd");
-    await retype(lineCards()[1].getByLabelText("Quantity"), "3");
+    const billTo = screen.getByLabelText("Bill to", { selector: "textarea" });
+    fireEvent.change(billTo, { target: { value: "Harbor & Pine Ltd" } });
+    fireEvent.change(lineCards()[1].getByLabelText("Quantity"), { target: { value: "3" } });
     const release = holdSaves();
-    fireEvent.click(button("Save draft"));
-    fireEvent.click(button("Save draft"));
+    const save = screen.getByText("Save draft", { selector: "button" });
+    fireEvent.click(save);
+    fireEvent.click(save);
     release();
     await waitFor(() => expect(said).toHaveBeenCalledWith("Draft saved."));
     expect(sent(calls, "PATCH")).toHaveLength(1);
@@ -335,15 +342,18 @@ describe("a draft's page", () => {
     const saved = { ...DRAFT, lines: [...DRAFT.lines, { ...added, unit_price_cents: 125000, amount_cents: 125000 }] };
     const said = vi.spyOn(toast, "success");
     const { calls } = await draftPage(DRAFT, { "PATCH /invoices/7": leaves(saved) });
-    await user().click(button("Add line"));
-    await user().click(await screen.findByRole("option", { name: /Training day/ }));
+    // Found by their words and set in one go, which is much quicker than by role and a key at a time.
+    const save = screen.getByText("Save draft", { selector: "button" });
+    const billTo = () => screen.getByLabelText<HTMLTextAreaElement>("Bill to", { selector: "textarea" });
+    fireEvent.click(screen.getByText("Add line", { selector: "button" }));
+    fireEvent.click(await screen.findByText("Training day, on site"));
     const release = holdSaves();
-    await user().click(button("Save draft"));
-    await retype(screen.getByRole("textbox", { name: "Bill to" }), "Harbor & Pine Ltd");
+    await user().click(save);
+    fireEvent.change(billTo(), { target: { value: "Harbor & Pine Ltd" } });
     release();
     await waitFor(() => expect(said).toHaveBeenCalledWith("Draft saved."));
-    expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Bill to" }).value).toBe("Harbor & Pine Ltd");
-    await user().click(button("Save draft"));
+    expect(billTo().value).toBe("Harbor & Pine Ltd");
+    await user().click(save);
     await waitFor(() => expect(sent(calls, "PATCH")).toHaveLength(2));
     const [first, second] = sent(calls, "PATCH").map((call) => (call.body as DraftRequest).lines[3]);
     expect([first.id, second.id]).toEqual([undefined, 99]);
@@ -676,5 +686,53 @@ describe("an invoice's address", () => {
     open(DRAFT, { "GET /invoices/7": () => ({ status: 404, body: { detail: "Invoice not found" } }) });
     expect(await screen.findByRole("heading", { level: 1, name: "This invoice no longer exists" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Back to Invoices" })).toBeTruthy();
+  });
+});
+
+describe("an invoice made from a quote", () => {
+  const QUOTE = { id: 4, number: "QT-0004", tax_rate: "8.875" };
+  const NOTE = /^The tax rate has changed since/;
+  const VOID: InvoiceDetail = { ...ISSUED, status: "void", shows_as: "void" };
+
+  /** The page once it's drawn. Found by its words, which is quicker than by role over the page and its preview. */
+  async function page(invoice: InvoiceDetail) {
+    open(invoice);
+    await screen.findByText(invoice.number ?? "Draft invoice", { selector: "h1" });
+  }
+
+  const fromQuote = () => screen.queryByText("From quote QT-0004");
+
+  it.each([
+    ["a draft", DRAFT],
+    ["an issued invoice", ISSUED],
+    ["a void one", VOID],
+  ])("links back to its quote from %s", async (_which, invoice) => {
+    await page({ ...invoice, quote: QUOTE });
+    expect(fromQuote()?.getAttribute("href")).toBe("/quotes/4");
+  });
+
+  it("has no link or note when it wasn't made from one", async () => {
+    await page(DRAFT);
+    expect(fromQuote()).toBeNull();
+    expect(screen.queryByText(NOTE)).toBeNull();
+  });
+
+  it("says on a draft that the tax rate has changed, with both rates, outside the preview", async () => {
+    await page({ ...DRAFT, quote: QUOTE, tax_rate: "9" });
+    const note = screen.getByText(NOTE);
+    expect(note.textContent).toBe(
+      "The tax rate has changed since QT-0004. The quote used 8.875% and this invoice uses 9%.",
+    );
+    expect(screen.getByLabelText("Invoice preview, page 1 of 1").contains(note)).toBe(false);
+  });
+
+  it("says nothing while the rates match", async () => {
+    await page({ ...DRAFT, quote: QUOTE });
+    expect(screen.queryByText(NOTE)).toBeNull();
+  });
+
+  it("says nothing once issued", async () => {
+    await page({ ...ISSUED, quote: QUOTE, tax_rate: "9" });
+    expect(screen.queryByText(NOTE)).toBeNull();
   });
 });

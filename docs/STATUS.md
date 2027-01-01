@@ -1,5 +1,18 @@
 The MVP is built and its automated tests pass. `docs/spec.md` describes the whole product as it stands today, and `docs/TECH_STACK.md` has the stack. The MVP's intent and the build plan that was followed are in `docs/changes/mvp/`. Stage 6 is complete.
 
+## Quote to invoice
+
+Built on the `quote-to-invoice` branch, following `docs/changes/quote-to-invoice/plan.md`. An accepted quote's page has Create invoice, which makes a draft on the quote's deal with its lines, prices and Bill to, and then Open invoice. The quote and the invoice link to each other, a draft says when the tax rate has changed since the quote, and the sample invoices that match an accepted quote are linked to it (V32 to V38, Q38). Migration `0012` adds three columns to `invoices` and links nothing in an existing database. No new dependencies.
+
+Before any of that, the unit tests were made quick enough. The untouched branch had 22 at a second or more on a 4-core runner, and its `npm run check:quick` took 4m 32s. What changed:
+
+- **Settings:** the backend's coverage is measured with `sys.monitoring` (`core = "sysmon"` in `pyproject.toml`), and Vitest runs on half the cores (`maxWorkers` in `frontend/vite.config.ts`). The 80% threshold is as it was.
+- **Set-up:** the limits database's deals and stage changes are inserted in bulk. It writes the same rows as walking each deal through the stage rules did, compared row by row.
+- **Queries and typing:** slow frontend tests find things by their words or from the table itself, not by role, and set boxes in one go.
+- **Tests that now check less of the screen:** the 100-line limits are asked of each form's rules without drawing 101 lines, and "the timeline can be read to the end" asks `useTimeline`, not the drawn list. Their messages and buttons are still covered by other tests.
+
+Still to do: the end-to-end and speed tests haven't been run, `e2e/quote-to-invoice.spec.ts` included, and no one has looked at the new button, link and note in a browser.
+
 ## Docs reorganized
 
 The docs are ready for future changes. `docs/intent.md` and `docs/plan.md` moved, unchanged, to `docs/changes/mvp/`, and each later change gets its own `docs/changes/<branch name>/`. `docs/spec.md` was rewritten to describe the whole product: it now holds the problem statement and the list of what's not in Accountable yet, and the decisions from its old Concerns list, the plan's layout rules and the lasting design points from the plan's Risks are folded into the requirements and design. `AGENTS.md` points to the spec first, and `docs/REVIEW.md` flags code the spec doesn't describe. No app code changed. `e2e/security.spec.ts` now looks for the spec's new title, "Spec: Accountable", when checking that Vite won't serve `docs/spec.md`, because the old title was gone and that check could no longer fail.

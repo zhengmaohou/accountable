@@ -875,3 +875,113 @@ def test_on_postgres_the_opening_balance_is_64_bit_and_kept_whole(postgres_sql):
         "ALTER TABLE company_settings ADD CONSTRAINT ck_company_settings_opening_balance_together "
         "CHECK ((opening_balance_cents IS NULL) = (opening_balance_on IS NULL));"
     ) in postgres_sql
+
+
+QUOTE_LINK = ("quote_id", "quote_number", "quote_tax_rate")
+
+
+def billing_rows() -> dict[str, list[tuple]]:
+    """Every invoice, line and payment, in the columns a database at 0011 already has."""
+    with db.reading() as conn:
+        return {
+            billed.name: [
+                tuple(row)
+                for row in conn.execute(
+                    select(*(c for c in billed.c if c.name not in QUOTE_LINK)).order_by(billed.c.id)
+                )
+            ]
+            for billed in (invoices, invoice_lines, payments)
+        }
+
+
+def add_invoice(conn, deal: int, **values) -> int:
+    return insert_row(conn, invoices, deal_id=deal, **values)
+
+
+@pytest.fixture
+def database_from_before_quote_links(tmp_path, monkeypatch):
+    """At 0011, with an accepted quote and an issued, part paid invoice billed from it by hand."""
+    path = tmp_path / "before-quote-links.db"
+    monkeypatch.setenv("ACCOUNTABLE_DB", str(path))
+    db.dispose()
+    db._upgrade(path, "0011")
+    with db.writing() as conn:
+        deal = insert_row(
+            conn,
+            deals,
+            name="Annual support",
+            stage="won",
+            value=100,
+            probability=100,
+            close_date=date(2026, 10, 1),
+            position=0,
+        )
+        product = insert_row(conn, products, name="Pro license", name_key="pro license", unit_price_cents=4950)
+        insert_row(
+            conn,
+            quotes,
+            number="QT-0001",
+            deal_id=deal,
+            status="accepted",
+            quote_date=date(2026, 10, 1),
+            valid_until=date(2026, 10, 31),
+            subtotal_cents=4950,
+        )
+        invoice = add_invoice(conn, deal, status="issued", number="INV-0001", total_cents=4950)
+        insert_row(
+            conn,
+            invoice_lines,
+            invoice_id=invoice,
+            position=1,
+            product_id=product,
+            name="Pro license",
+            quantity=1,
+            unit_price_cents=4950,
+        )
+        insert_row(conn, payments, invoice_id=invoice, paid_on=date(2026, 10, 5), amount_cents=100, method="card")
+    db.dispose()
+    yield path
+    db.dispose()
+
+
+def test_upgrading_from_before_quote_links_keeps_every_invoice_line_and_payment_and_links_none(
+    database_from_before_quote_links,
+):
+    before = billing_rows()
+    db.dispose()
+
+    assert db.prepare_database(nothing) is False
+
+    assert all(before.values())
+    assert billing_rows() == before
+    with db.reading() as conn:
+        assert conn.execute(select(*(invoices.c[name] for name in QUOTE_LINK))).all() == [(None, None, None)]
+        assert conn.exec_driver_sql("PRAGMA foreign_key_check").all() == []
+
+
+def test_the_upgrade_to_quote_links_never_reuses_an_invoices_id(database_from_before_quote_links):
+    db.prepare_database(nothing)
+    with db.writing() as conn:
+        deal = conn.execute(select(deals.c.id)).scalar_one()
+        newest = add_invoice(conn, deal)
+        conn.execute(delete(invoices).where(invoices.c.id == newest))
+        assert add_invoice(conn, deal) > newest
+
+
+def test_the_database_keeps_a_quote_to_one_invoice(database_from_before_quote_links):
+    db.prepare_database(nothing)
+    with db.writing() as conn:
+        deal = conn.execute(select(deals.c.id)).scalar_one()
+        quote = conn.execute(select(quotes.c.id)).scalar_one()
+        add_invoice(conn, deal, quote_id=quote)
+
+    with pytest.raises(IntegrityError), db.writing() as conn:
+        add_invoice(conn, deal, quote_id=quote)
+
+
+def test_on_postgres_invoices_gain_their_quote_with_its_key_and_unique_index(postgres_sql):
+    assert "ALTER TABLE invoices ADD COLUMN quote_id INTEGER;" in postgres_sql
+    assert "ALTER TABLE invoices ADD COLUMN quote_number TEXT;" in postgres_sql
+    assert "ALTER TABLE invoices ADD COLUMN quote_tax_rate INTEGER;" in postgres_sql
+    assert "CONSTRAINT fk_invoices_quote_id_quotes FOREIGN KEY(quote_id) REFERENCES quotes (id)" in postgres_sql
+    assert "CREATE UNIQUE INDEX ix_invoices_quote_id ON invoices (quote_id)" in postgres_sql

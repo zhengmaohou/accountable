@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
 
 import type { Stage } from "../crm/queries";
 import { api } from "../lib/api";
@@ -49,10 +49,14 @@ export type Payment = {
   created_by: Person | null;
 };
 
+/** The quote an invoice was made from, with the tax rate it used, as text such as "8.875" (V36, V37). */
+export type QuoteLink = { id: number; number: string; tax_rate: string };
+
 /** For a draft, the company and the tax are the settings as they are now. For an issued invoice, its copies (V11). */
 export type InvoiceDetail = InvoiceRow &
   Authorship & {
     status: "draft" | "issued" | "void";
+    quote: QuoteLink | null;
     days_late: number | null;
     deal_stage: Stage;
     company: { name: string | null; address: string | null; email: string | null; phone: string | null };
@@ -92,8 +96,8 @@ export type DraftRequest = {
 
 export type PaymentRequest = { paid_on: string; amount_cents: number; method: Method; reference: string | null };
 
-/** A deal's or an organization's invoices, for its panel, or every invoice. */
-export type InvoiceFilter = { deal_id: number } | { organization_id: number } | undefined;
+/** A deal's or an organization's invoices, for its panel, a quote's one invoice, or every invoice. */
+export type InvoiceFilter = { deal_id: number } | { organization_id: number } | { quote_id: number } | undefined;
 
 function filterQuery(filter: InvoiceFilter) {
   if (filter === undefined) return "";
@@ -149,6 +153,17 @@ function useInvoiceWrite<Input>(id: number, write: (input: Input) => Promise<Inv
 
 export function useStartInvoice() {
   return useWrite((dealId: number) => api<InvoiceDetail>("/invoices", { method: "POST", body: { deal_id: dealId } }));
+}
+
+/** Makes a draft from an accepted quote (V32). */
+export function useInvoiceFromQuote() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (quoteId: number) =>
+      api<InvoiceDetail>("/invoices/from-quote", { method: "POST", body: { quote_id: quoteId } }),
+    // A refusal means the page is out of date, so everything is read again then too (V33).
+    onSettled: () => client.invalidateQueries(),
+  });
 }
 
 export function useSaveDraft(id: number) {

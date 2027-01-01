@@ -111,11 +111,9 @@ async function showBills(rows: BillRow[] = BILLS, address = "/bills", routes = {
   return calls;
 }
 
+// Read from the page itself, which queries by role take many times longer to do.
 function names() {
-  return screen
-    .getAllByRole("row")
-    .slice(1)
-    .map((row) => within(row).getAllByRole("cell")[0].textContent);
+  return [...document.querySelectorAll("tbody tr")].map((row) => row.querySelector("td")!.textContent);
 }
 
 async function rowOf(supplier: string) {
@@ -205,7 +203,7 @@ describe("the bills table", () => {
   it("sorts totals by amount, categories in their order and statuses overdue first", async () => {
     await showBills(BILLS, "/bills?status=all");
     await screen.findByRole("link", { name: "Northwind Software" });
-    await user().click(screen.getByRole("button", { name: "Total" }));
+    await user().click(screen.getByText("Total", { selector: "th button, th button *" }));
     expect(names()).toEqual([
       "Wayfarer Travel",
       "Northwind Software",
@@ -213,7 +211,7 @@ describe("the bills table", () => {
       "Marlowe Insurance",
       "Fieldstone Development",
     ]);
-    await user().click(screen.getByRole("button", { name: "Category" }));
+    await user().click(screen.getByText("Category", { selector: "th button, th button *" }));
     expect(names()).toEqual([
       "Northwind Software",
       "Fieldstone Development",
@@ -221,7 +219,7 @@ describe("the bills table", () => {
       "Kingsgate Properties",
       "Marlowe Insurance",
     ]);
-    await user().click(screen.getByRole("button", { name: "Status" }));
+    await user().click(screen.getByText("Status", { selector: "th button, th button *" }));
     expect(names().slice(0, 1)).toEqual(["Kingsgate Properties"]);
     expect(names().slice(3).sort()).toEqual(["Fieldstone Development", "Marlowe Insurance"]);
   });
