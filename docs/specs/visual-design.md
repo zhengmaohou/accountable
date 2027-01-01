@@ -195,7 +195,7 @@ Plain business English, short labels, no exclamation marks.
 | No search matches | No organizations, contacts, deals or products match "harbour". |
 | Search failed | Couldn't search. Try again. |
 | More search results | See all 12 contacts |
-| Messages | Deal saved. Deal deleted. Product archived. Product restored. Settings saved. Quote saved. Quote sent. Quote declined. Copied to QT-0012. Draft saved. Draft deleted. Invoice issued. Invoice voided. Payment recorded. Payment deleted. Bill saved. Bill deleted. Bill marked paid. Bill marked unpaid. |
+| Messages | Deal saved. Deal deleted. Product archived. Product restored. Settings saved. Quote saved. Quote sent. Quote declined. Copied to QT-0012. Draft saved. Draft deleted. Invoice issued. Invoice voided. Payment recorded. Payment deleted. Draft invoice created. Bill saved. Bill deleted. Bill marked paid. Bill marked unpaid. |
 | Quote accepted | Quote accepted. Harbor & Pine renewal is now Won at $48,001. Close date set to today. Sam Carter is now a customer. |
 | Quote dialogs | Mark QT-0004 as sent? It can't be changed after this. To change it later, copy it to a new draft. Accept QT-0004? Decline QT-0004? This can't be undone. |
 | Quote refused | QT-0004 has been sent, so it can't be changed. Copy it to make a new draft. This deal is closed, so its quotes can't be sent. Give the deal an organization before sending its quote. Add a line before sending the quote. Add the company's name in Company settings first. |
@@ -203,6 +203,7 @@ Plain business English, short labels, no exclamation marks.
 | Invoice statuses | Draft. Issued. Part paid. Overdue. Paid. Void. |
 | Invoice marks, on the page | DRAFT. PAID. OVERDUE. VOID. |
 | Issuing and voiding | Issue this invoice? Once it's issued, it can't be changed. Void INV-0042? It keeps its number and is marked VOID. This can't be undone. |
+| Invoicing a quote | Create invoice. Open invoice. From quote QT-0004. An invoice can be created once the deal is won. QT-0004 already has an invoice. The tax rate has changed since QT-0004. The quote used 8.875% and this invoice uses 9%. |
 | Leaving a draft | Leave without saving? Your changes to this draft will be lost. |
 | Errors | Enter a name. Choose an organization. Enter your email. Enter a price in dollars and cents, such as 49.50. Enter a rate from 0 to 100%. Clashes with the quote prefix. Neither can start with the other, ignoring capitals. That's more than the $1,250.00 still owed. Too light to read on white. Choose a darker color. Choose a PNG or JPEG image. Invoices can't show "漢". Take it out to save. Choose a supplier. Enter the bill number. Keep the bill number to 50 characters or fewer. Choose a bill date. Choose a due date. Choose a category. Choose a paid date. Enter an amount in dollars and cents, such as 49.50. The due date can't be before the bill date. The paid date can't be in the future. The paid date can't be before the bill date. Enter an amount in dollars and cents, such as 25,000.00. Keep the opening balance within $1 trillion either way. Enter the opening balance. Choose the date of the opening balance. The date can't be in the future. |
 | Product name taken | A product with this name already exists. An archived product has this name. Restore it or choose another. |

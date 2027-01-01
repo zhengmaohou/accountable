@@ -37,3 +37,8 @@ An accepted quote has a Create invoice button. It makes a draft invoice on the q
 - A voided invoice still counts as the quote's one invoice (bill again with New invoice on the deal, unlinked), while deleting the draft lets the quote make another.
 - The draft says the tax rate has changed, showing both rates, whenever the rate in Settings differs from the quote's; a change to the tax label alone says nothing, and an issued invoice drops the note.
 - A sample invoice matches an accepted quote when it isn't void and has the same deal and identical lines; no invoices already in a database are linked by guesswork.
+- A line for a product archived since the quote is copied anyway, as Copy to new draft does, so the lines still match exactly.
+- The invoice keeps the quote's id, number and tax rate, and quotes reach invoices through a top-level `quoted.py` given to `main.py`, because the two areas can't import each other.
+- Create invoice asks no confirmation, as New invoice asks none, and a draft can be deleted; a page that's out of date gets the refusal and reads again.
+- The draft is issued to the deal's organization at that moment, as V11 has it, even if Bill to names the one the quote was prepared for.
+- Where the deal isn't won and there's no invoice, the quote says "An invoice can be created once the deal is won." in place of the button.

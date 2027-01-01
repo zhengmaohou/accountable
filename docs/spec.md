@@ -10,7 +10,7 @@ A small business keeps track of its customers and sales in spreadsheets, inboxes
 
 ## What Accountable is
 
-Accountable is a business management system: a sales CRM that will grow into a full Business OS, including ERP. Today it's a complete sales CRM for a small team, shared on the web: a private Salesforce that does the everyday CRM essentials really well. Beyond the CRM, it holds the business's price list and the quotes made from it, each on its deal, which a customer's yes turns into a won deal. It bills customers for won deals: invoices made from the price list, the payments against them, and what's still owed. And it keeps the bills the business receives from suppliers, with what it owes and what it spends. From the money coming in and going out, it shows the business's cash month by month, and what it's likely to be over the next three months. It should feel sharp, modern and professional, and be a pleasure to use.
+Accountable is a business management system: a sales CRM that will grow into a full Business OS, including ERP. Today it's a complete sales CRM for a small team, shared on the web: a private Salesforce that does the everyday CRM essentials really well. Beyond the CRM, it holds the business's price list and the quotes made from it, each on its deal, which a customer's yes turns into a won deal. It bills customers for won deals: invoices made from the price list or straight from an accepted quote, the payments against them, and what's still owed. And it keeps the bills the business receives from suppliers, with what it owes and what it spends. From the money coming in and going out, it shows the business's cash month by month, and what it's likely to be over the next three months. It should feel sharp, modern and professional, and be a pleasure to use.
 
 **Who uses it:** a small sales team, sharing one Accountable every day with their own real data. Each person signs in with their own email and password, everyone works on the same records, and each record shows who added it. They start from the sample data to look around, then clear it and type in their own records. No other systems are involved yet.
 
@@ -26,7 +26,7 @@ Accountable is a business management system: a sales CRM that will grow into a f
 | Deals | The potential sales, each with its stage, value, close date and timeline |
 | Pipeline | The deals as cards on a board, one column per stage, moved by dragging |
 | Products | The price list: what the business sells, and at what price |
-| Quotes | The prices offered to customers, each quote on its deal, with its status and a PDF to send |
+| Quotes | The prices offered to customers, each quote on its deal, with its status, a PDF to send and, once accepted, its invoice |
 | Invoices | What customers have been billed for won deals, what they've paid and what they still owe |
 | Bills | The bills the business receives from suppliers: what's unpaid, what's overdue and what's been paid |
 
@@ -40,7 +40,7 @@ Around them, a search box in the top bar finds any organization, contact, deal o
 - **Activity:** a note, call or email that happened, or needs to happen, with a contact or a deal, with an optional follow-up date.
 - **Product:** something the business sells, with a unique name, a description and a unit price in dollars and cents. It's archived rather than deleted once it's no longer sold.
 - **Quote:** the prices offered on a deal, as lines from the price list with a quantity and a price each, added up with the tax. It's a draft until it's sent, then accepted or declined, and it's never deleted.
-- **Invoice:** a bill for a won deal, made of lines from the price list, with tax from the company settings. It starts as a draft, gets its number when it's issued and never changes after, and can be voided but not deleted once issued.
+- **Invoice:** a bill for a won deal, made of lines from the price list, which can be filled in from an accepted quote, with tax from the company settings. It starts as a draft, gets its number when it's issued and never changes after, and can be voided but not deleted once issued.
 - **Payment:** money received against an issued invoice, in full or in part, with a date, an amount, a method and an optional reference.
 - **Bill:** a bill the business has received from a supplier, which is an organization. It has the supplier's own bill number, a bill date and a due date, an amount before tax, the tax, a category and notes, and is unpaid or paid. An unpaid bill is overdue once its due date has passed.
 
@@ -57,7 +57,7 @@ Around them, a search box in the top bar finds any organization, contact, deal o
 - A layout for phones
 - Credit notes or refunds. A mistake on an issued invoice is put right by voiding it, which needs its payments deleted first.
 - Emailing quotes or invoices, a page where a customer accepts a quote online, payment reminders, online payment or recurring invoices. A quote or an invoice reaches the customer as a downloaded PDF.
-- Turning a quote into an invoice
+- Invoicing part of a quote or a deposit, or one invoice for several quotes
 - A customer's address, or notes, on a quote
 - Bank details or other payment instructions on invoices
 - Quotes, invoices or bills in the top bar's search. Each section's table has a search of its own.
@@ -120,6 +120,7 @@ Around them, a search box in the top bar finds any organization, contact, deal o
 | Quote status | Draft, Sent, Accepted or Declined, saved on the quote (Q6) |
 | Expired quote | A sent quote whose valid-until date is before today. It shows as Expired, and is still a sent quote underneath (Q7). |
 | Valid-until date | The last day a quote holds: 30 days after the quote's date, the day it was first saved, unless it's changed while a draft |
+| Quote's invoice | The one invoice made from an accepted quote with Create invoice. The two link to each other ([V32 to V38](specs/invoices.md#from-a-quote)) |
 | Prepared for | Who a quote is for: the deal's organization and main contact, followed while it's a draft and fixed once it's sent or declined (Q18) |
 | Draft | An invoice not yet issued, or a quote not yet sent. A draft invoice has no number, follows the company settings, and can be changed or deleted. A draft quote has its number, and can be changed but never deleted |
 | Issued invoice | An invoice that has its number, issue date and due date. It never changes, apart from the payments against it and being voided |
@@ -187,8 +188,8 @@ Each area of the product has a file in `docs/specs/` with its requirements and, 
 | [deals.md](specs/deals.md) | Stage changes, the pipeline board and its screen | S1 to S9, P1 to P11 |
 | [activities.md](specs/activities.md) | Activities, follow-ups and timelines | A1 to A7 |
 | [products.md](specs/products.md) | The price list: unit prices in dollars and cents, unique names, archiving and restoring, the product page, and their screens | G1 to G12 |
-| [quotes.md](specs/quotes.md) | Quotes: statuses, lines, amounts and tax, Prepared for, sending, accepting and declining, copying, the PDF, the Quotes section, the panels on deals and organizations, and their screens, with a quote's own words in the invoice designs | Q5 to Q37 |
-| [invoices.md](specs/invoices.md) | Invoices and payments: drafts, issuing, voiding, payments, the invoice page, the panels on deals and organizations, the Invoices table, the PDF, the three designs quotes share, invoices' side of the dashboard's Money section, and their screens | V1 to V31 |
+| [quotes.md](specs/quotes.md) | Quotes: statuses, lines, amounts and tax, Prepared for, sending, accepting and declining, copying, the PDF, the Quotes section, the panels on deals and organizations, and their screens, with a quote's own words in the invoice designs | Q5 to Q38 |
+| [invoices.md](specs/invoices.md) | Invoices and payments: drafts, invoices made from quotes, issuing, voiding, payments, the invoice page, the panels on deals and organizations, the Invoices table, the PDF, the three designs quotes share, invoices' side of the dashboard's Money section, and their screens | V1 to V38 |
 | [bills.md](specs/bills.md) | Bills from suppliers: amounts in cents, unique bill numbers, due dates, categories, paid, unpaid and overdue, the table, the form, the bill page, an organization's bills, bills' side of the dashboard's Money section, and their screens | E1 to E24 |
 | [cash-flow.md](specs/cash-flow.md) | The cash flow: money in and out by month, the cash balance from the opening balance, the forecast from open invoices and unpaid bills, likely deals, the cash flow's row at the top of the dashboard's Money section and its month dialog | Y1 to Y22 |
 | [dashboard.md](specs/dashboard.md) | The dashboard's figures, charts and lists, the sections other areas add below them, and its screen | H1 to H10 |
