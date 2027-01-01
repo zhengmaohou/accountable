@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { toast } from "sonner";
 import { describe, expect, it, vi } from "vitest";
 
@@ -47,10 +47,11 @@ async function openEdit(routes: Record<string, unknown> = {}, record = SURVEY) {
   return { calls, onClose };
 }
 
-async function fill(name: string, price: string, description = "") {
-  await user().type(box("Name"), name);
-  if (description) await user().type(box("Description"), description);
-  if (price) await user().type(box("Unit price"), price);
+/** Sets each box in one go. Typing them key by key redraws the form for each key, which is slow. */
+function fill(name: string, price: string, description = "") {
+  fireEvent.change(box("Name"), { target: { value: name } });
+  if (description) fireEvent.change(box("Description"), { target: { value: description } });
+  if (price) fireEvent.change(box("Unit price"), { target: { value: price } });
 }
 
 function save() {
@@ -65,7 +66,7 @@ describe("adding a product", () => {
   it("sends the name, the description and the price in whole cents, then closes", async () => {
     const saved = vi.spyOn(toast, "success");
     const { calls, onClose } = await openAdd();
-    await fill("Rooftop survey", "1,250.5", "Drone and ladder.");
+    fill("Rooftop survey", "1,250.5", "Drone and ladder.");
     await save();
 
     await waitFor(() => expect(onClose).toHaveBeenCalled());
@@ -87,7 +88,7 @@ describe("adding a product", () => {
     ["1000", 100000],
   ])("sends %j as %i cents", async (typed, cents) => {
     const { calls, onClose } = await openAdd();
-    await fill("Seat", typed);
+    fill("Seat", typed);
     await save();
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(writes(calls)[0].body).toEqual({ name: "Seat", description: null, unit_price_cents: cents });
@@ -133,7 +134,7 @@ describe("what the form refuses", () => {
     "stops %j before sending, with the message beside the box",
     async (typed) => {
       const { calls } = await openAdd();
-      await fill("Seat", typed);
+      fill("Seat", typed);
       await save();
 
       expect(await screen.findByText(PRICE_MESSAGE)).toBeTruthy();
@@ -179,7 +180,7 @@ describe("what the form refuses", () => {
     const { onClose } = await openAdd({
       "POST /products": () => ({ status: 422, body: { detail: "Check the form.", fields: { name: TAKEN } } }),
     });
-    await fill("ROOFTOP SURVEY", "10");
+    fill("ROOFTOP SURVEY", "10");
     await save();
 
     expect(await screen.findByText(TAKEN)).toBeTruthy();
@@ -210,7 +211,7 @@ describe("what the form refuses", () => {
         body: { detail: "Check the form.", fields: { unit_price_cents: PRICE_MESSAGE } },
       }),
     });
-    await fill("Seat", "10");
+    fill("Seat", "10");
     await save();
 
     expect(await screen.findByText(PRICE_MESSAGE)).toBeTruthy();
@@ -221,7 +222,7 @@ describe("what the form refuses", () => {
 describe("saving", () => {
   it("sends once, however quickly Save is pressed", async () => {
     const { calls, onClose } = await openAdd();
-    await fill("Seat", "10");
+    fill("Seat", "10");
     const release = holdSaves();
     await user().dblClick(screen.getByRole("button", { name: "Save product" }));
     release();
@@ -235,7 +236,7 @@ describe("saving", () => {
     const { onClose } = await openAdd({
       "POST /products": () => ({ status: 500, body: { detail: "Something went wrong." } }),
     });
-    await fill("Seat", "1,250.5", "For one");
+    fill("Seat", "1,250.5", "For one");
     await save();
 
     await waitFor(() => expect(failure).toHaveBeenCalledWith("Something went wrong."));
