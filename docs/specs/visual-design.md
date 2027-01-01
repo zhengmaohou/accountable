@@ -134,7 +134,7 @@ The fonts are bundled through Fontsource, so nothing loads from outside the app'
 | Label, chip | Instrument Sans | 13/18 | 600 |
 | Dashboard summary line | Instrument Serif | 22/30 | 400 |
 | Revenue won figure | JetBrains Mono | 52/60 | 500 |
-| Quote number as a page title | JetBrains Mono | 28/36 | 500 |
+| A quote's, an invoice's or a bill's number in a page title | JetBrains Mono | 28/36 | 500 |
 | Other headline figures, column totals, a product's price and a bill's total on their pages, an invoice's balance on its page, the Money section's figures, the figures above the Quotes table | JetBrains Mono | 24/30 | 500 |
 | Board totals | JetBrains Mono | 20/26 | 500 |
 | Card value | JetBrains Mono | 19/26 | 500 |
@@ -142,7 +142,7 @@ The fonts are bundled through Fontsource, so nothing loads from outside the app'
 | Probability and date on cards | JetBrains Mono | 12/18 | 400 |
 | Chart axis | JetBrains Mono | 12/16 | 400 |
 
-Numbers are always in JetBrains Mono, so columns of figures line up. The quote document sets its own sizes, in points, in [its screen](quotes.md#quote-document), and an invoice's paper has type of its own ([Invoice paper](#invoice-paper)). On the app's own screens, Instrument Serif appears in one place only: the dashboard's summary line.
+Numbers are always in JetBrains Mono, so columns of figures line up. A chip is in Instrument Sans even among them, such as Late beside a close date. The quote document sets its own sizes, in points, in [its screen](quotes.md#quote-document), and an invoice's paper has type of its own ([Invoice paper](#invoice-paper)). On the app's own screens, Instrument Serif appears in one place only: the dashboard's summary line.
 
 ### Shapes
 

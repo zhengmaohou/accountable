@@ -42,6 +42,7 @@ function BillRecord({ id, AddSupplier }: Props & { id: number }) {
     <>
       <RecordHeader
         title={`Bill ${record.number}`}
+        number={record.number}
         chips={<StatusChip status={statusOf(record, today)} />}
         // Marking a bill stays on its page.
         extra={headerMark(record, mark, pending)}

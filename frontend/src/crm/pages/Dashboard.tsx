@@ -114,9 +114,7 @@ function Funnel({ data }: { data: Figures }) {
     <section aria-label="Sales funnel" className="panel flex min-h-0 flex-col px-[18px] py-4">
       <div className="flex items-baseline justify-between gap-3">
         <h2>Sales funnel</h2>
-        <span className="truncate text-[13px] text-muted">
-          Value reaching each stage, and the share carried forward
-        </span>
+        <span className="truncate text-[13px] text-muted">Value reaching each stage, and share carried forward</span>
       </div>
       {data.funnel[0].value > 0 ? (
         <SalesFunnel stages={data.funnel} />
@@ -280,7 +278,8 @@ function SalesAndFollowUps() {
           <div className="grid min-h-0 min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1.12fr)_auto_minmax(0,1fr)] gap-3">
             <Hero data={data} month={month} lastMonth={lastMonth} />
             <Strip data={data} />
-            <div className="grid min-h-0 grid-cols-[minmax(0,0.76fr)_minmax(0,1.24fr)] gap-3">
+            {/* 348px holds Deals won's heading on one line in the longest month, at 1280px wide. */}
+            <div className="grid min-h-0 grid-cols-[minmax(348px,0.76fr)_minmax(0,1.24fr)] gap-3">
               <DealsWon data={data} month={month} lastMonth={lastMonth} />
               <Funnel data={data} />
             </div>

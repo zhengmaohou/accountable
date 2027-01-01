@@ -349,6 +349,39 @@ test.describe("with the sample data", () => {
     expect(sizes.moneyFoot - sizes.sidesTop).toBeLessThanOrEqual(inView);
   });
 
+  test("the bottom row's headings stay on one line at 1280 by 720, whatever the month", async ({ page }) => {
+    // What a 1280px window leaves the page beside a scrollbar, which takes 15px on Windows.
+    await page.setViewportSize({ width: 1265, height: 720 });
+    let today = "";
+    // Counts of two digits, which take more room than the sample data's.
+    await page.route("**/api/dashboard", async (route) => {
+      const reply = await route.fetch();
+      const figures = { ...(await reply.json()), today, deals_won_this_month: 28, deals_won_last_month: 28 };
+      await route.fulfill({ response: reply, json: figures });
+    });
+    for (let month = 1; month <= 12; month++) {
+      today = `2026-${String(month).padStart(2, "0")}-15`;
+      const name = new Date(2026, month - 1, 15).toLocaleString("en-US", { month: "long" });
+      await page.goto("/");
+      const heading = page.getByRole("heading", { name: `Deals won in ${name}` });
+      await expect(heading).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+      const fits = await heading.evaluate((element) => {
+        const words = document.createRange();
+        words.selectNodeContents(element);
+        const row = element.parentElement!;
+        return {
+          lines: new Set([...words.getClientRects()].map((box) => Math.round(box.top))).size,
+          over: row.scrollWidth - row.clientWidth,
+        };
+      });
+      expect.soft(fits, name).toEqual({ lines: 1, over: 0 });
+    }
+    // The funnel beside it keeps its own words whole.
+    const caption = section(page, "Sales funnel").getByText("Value reaching each stage");
+    expect(await caption.evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0);
+  });
+
   test("Money has what customers owe on the left and what we owe on the right, in four panels that line up", async ({
     page,
   }) => {

@@ -1299,6 +1299,27 @@ The hook's new tests failed first: six in `checked-files.test.mjs` and one in `a
 
 `npm run check` passes on the merged files: 7,800 tests in 10m 39s, of which 5,360 backend, 2,071 frontend, 350 end-to-end and 19 speed. Seven unit tests took a second or more, none in a file this merge had to settle. This paragraph was written after that check, and nothing else has changed since it.
 
+## Finish: the dashboard's Deals won heading at 1280
+
+On the branch `finish`, from `main` with the refactor and the cash flow in it. ui-check found "Deals won in December" on two lines at 1280 by 720, where it's on one at 1440. The heading's code is older than both of those changes.
+
+- **The fix:** the Deals won panel is now at least 348px wide. At 1440 its share of the row is more than that, so nothing changes there. The funnel beside it is narrower at 1280, so its caption lost a word to stay whole: "Value reaching each stage, and share carried forward". Last month's name isn't shortened, because "Nov 5" reads as a date.
+- **Test:** `e2e/dashboard.spec.ts`, "the bottom row's headings stay on one line at 1280 by 720, whatever the month". On the old code it failed for six months: January, February, September, October, November and December, with counts of 28. With the old caption put back from a copy, it failed on the caption.
+
+`npm run check` passes: 7,801 tests in 10m 20s, of which 5,360 backend, 2,071 frontend, 351 end-to-end and 19 speed. Five unit tests took a second or more, none in a file this change touches. This paragraph and the next were written after that check, and nothing else has changed since it.
+
+**ui-check** went through every page on that code, signed in, on a temporary database at `0010`, at 1440 by 900 in light and dark and at 1280 by 720 in light. It found nothing broken, both of the row's texts whole at both sizes, and the Money section's figures the same as the database's. An earlier run that evening was on `finish` before it had the refactor and the cash flow, so it says nothing about those two. Its two off-brand findings are fixed in the next section. Found and not changed, all older than this change: at 1280 by 720 the Pipeline page scrolls by 40px. A ticked box has no check mark. A date can break across two lines in a Details panel. The Draft chip beside a title has the page's own color.
+
+## Finish: the font of chips and of document numbers
+
+The two off-brand findings of the ui-check above, on the same branch.
+
+- **Chips:** the Late chip in the Deals table took JetBrains Mono from its cell. `Chip` sets Instrument Sans itself now, so no chip can take a cell's font.
+- **Numbers in page titles:** an invoice's and a bill's are in JetBrains Mono at weight 500, as a quote's already was, as the project owner chose on 2026-12-31. `PageHeader` and `RecordHeader` take the number the title ends with. "Bill" before a bill's number stays in Instrument Sans. The type table in `visual-design.md`, `invoices.md` and `bills.md` say so.
+- **Tests:** a line or two in three end-to-end tests that were already there: "the Late chip shows beside a late deal's close date, and Last activity is right", "an issued invoice has no form, and can't be changed or deleted" and "a bill's page says who added it and who last changed it". Each was seen to fail on the old code.
+
+`npm run check` passes: 7,801 tests in 9m 55s, of which 5,360 backend, 2,071 frontend, 351 end-to-end and 19 speed. Three unit tests took a second or more, none in a file this change touches. This paragraph was written after that check, and nothing else has changed since it. Also seen in Chrome in light at 1280 by 720: an invoice's, a bill's and a quote's title, the Late chip, and a bill number of 50 characters, which ends in "…" and leaves the buttons whole.
+
 ## Running Accountable
 
 Accountable runs two ways:

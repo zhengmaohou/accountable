@@ -487,6 +487,9 @@ test("a bill's page says who added it and who last changed it", async ({ page, r
   const lumen = await addOrganization(request, "Lumen Stack");
   const bill = await addBill(request, lumen.id, "LS-20418");
   await page.goto(`/bills/${bill.id}`);
+  const title = heading(page, `Bill ${bill.number}`);
+  await expect(title).toHaveCSS("font-family", /^"?Instrument Sans/);
+  await expect(title.getByText(bill.number, { exact: true })).toHaveCSS("font-family", /^"?JetBrains Mono/);
   await expect(details(page)).toContainText(`Added by Alex Rivera on ${shown()}`);
   await expect(details(page)).not.toContainText("Last changed");
 

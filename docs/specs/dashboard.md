@@ -52,7 +52,7 @@ Dashboard   6 follow-ups overdue and 5 deals running late.
 +-------------------------+-------------------------+ +-----------------------+
 ```
 
-The right column is 396px wide and the left takes the rest, with 12px gaps. Under the revenue chart, the strip holds Open pipeline, Expected revenue and the pipeline band. The bottom row gives Deals won about 40% of the width and the funnel about 60%.
+The right column is 396px wide and the left takes the rest, with 12px gaps. Under the revenue chart, the strip holds Open pipeline, Expected revenue and the pipeline band. The bottom row gives Deals won about 40% of the width and the funnel about 60%, but Deals won is never under 348px, so that at 1280 its heading stays on one line in every month, with counts of up to two digits. The funnel's caption, "Value reaching each stage, and share carried forward", stays whole beside it, with a scrollbar on the page too.
 
 In this narrow column, a follow-up shows its action and a link to its contact or deal, with the organization left out. An activity shows the link and the time on its second line.
 

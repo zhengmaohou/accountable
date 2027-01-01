@@ -146,6 +146,7 @@ test("an issued invoice has no form, and can't be changed or deleted", async ({ 
   // The sample data issued 30, so this one takes the next number.
   expect(number).toBe("INV-0031");
   await expect(heading(page, number)).toBeVisible();
+  await expect(heading(page, number).getByText(number)).toHaveCSS("font-family", /^"?JetBrains Mono/);
   await expect(pageHeader(page)).toContainText("Issued");
   await expect(page.getByLabel(`Invoice ${number}, page 1 of 1`)).toContainText(number);
   await expect(page.getByLabel("Bill to")).toHaveCount(0);

@@ -15,6 +15,8 @@ type SecondButton = { onDelete: () => void; action?: never } | { action: HeaderA
 
 type HeaderProps = SecondButton & {
   title: string;
+  /** The document number the title ends with, such as a bill's. */
+  number?: string;
   chips?: ReactNode;
   /** A button before Edit, such as a bill's Mark paid. The header doesn't know what it does. */
   extra?: HeaderAction;
@@ -30,14 +32,14 @@ function HeaderButton({ label, icon, onClick, pending }: HeaderAction) {
   );
 }
 
-export function RecordHeader({ title, chips, extra, onEdit, onDelete, action }: HeaderProps) {
+export function RecordHeader({ title, number, chips, extra, onEdit, onDelete, action }: HeaderProps) {
   const second: HeaderAction = action ?? {
     label: "Delete",
     icon: <Trash2 size={15} aria-hidden="true" />,
     onClick: onDelete!,
   };
   return (
-    <PageHeader title={title}>
+    <PageHeader title={title} number={number}>
       {chips}
       <div className="ml-auto flex flex-none gap-2">
         {extra && <HeaderButton {...extra} />}

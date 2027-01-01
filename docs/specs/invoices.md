@@ -164,7 +164,7 @@ INV-0042  (Part paid)                               [Download PDF] [Void invoice
 +----------------------------------------------+ +---------------------------+
 ```
 
-The page title is the invoice's number, or "Draft invoice", with its status chip after it and its buttons at the right. The right column is 396px wide, as on the dashboard, and the paper takes the rest, scaled to fit its width with its shape kept. A long invoice's pages follow one under another.
+The page title is the invoice's number in JetBrains Mono, or "Draft invoice", with its status chip after it and its buttons at the right. The right column is 396px wide, as on the dashboard, and the paper takes the rest, scaled to fit its width with its shape kept. A long invoice's pages follow one under another.
 
 - **Balance panel:** the balance in JetBrains Mono at the headline figure size, then the bar, 8px tall and fully round: Sea Green for what's paid, on the page color. Under it come the paid figures and the due date. An overdue invoice also says how late it is, such as "12 days overdue", in Raspberry text. A paid invoice says "Paid in full" with a full bar, and a void one has no bar.
 - **Payments panel:** Record payment at its top, then the payments as a short list, each with a delete button labeled for screen readers, such as "Delete payment of $800.00". With none it says "No payments yet."

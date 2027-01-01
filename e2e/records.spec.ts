@@ -245,7 +245,10 @@ test.describe("tables", () => {
     await request.post(`/api/deals/${deal.id}/move`, { data: { stage: "new" } });
 
     await page.goto("/deals?q=running+late");
-    await expect(row(page, /Running late/).getByText("Late", { exact: true })).toBeVisible();
+    const late = row(page, /Running late/).getByText("Late", { exact: true });
+    await expect(late).toBeVisible();
+    // The date beside it is in JetBrains Mono, as figures in tables are. A chip never is.
+    await expect(late).toHaveCSS("font-family", /^"?Instrument Sans/);
 
     await page.goto("/contacts?q=running+late");
     await expect(row(page, /Running late Contact/)).toContainText("Feb 3, 2026");

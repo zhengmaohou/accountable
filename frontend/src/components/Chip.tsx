@@ -13,10 +13,11 @@ const TONES = {
 
 export type ChipTone = keyof typeof TONES;
 
+/** Sets its own font, because a chip can sit in a cell of figures, which is in JetBrains Mono. */
 export function Chip({ tone, children }: { tone: ChipTone; children: ReactNode }) {
   return (
     <span
-      className={`inline-flex h-[22px] items-center rounded-full px-2.5 text-[13px] leading-[18px] font-semibold whitespace-nowrap ${TONES[tone]}`}
+      className={`inline-flex h-[22px] items-center rounded-full px-2.5 font-sans text-[13px] leading-[18px] font-semibold whitespace-nowrap ${TONES[tone]}`}
     >
       {children}
     </span>

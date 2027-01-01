@@ -90,7 +90,7 @@ Mark paid or Mark unpaid, Edit and Delete are icon buttons at the end of each ro
 
 ### Bill page
 
-The two columns of the other record pages ([Screens](records.md#screens)). The page title is "Bill" and the bill's number, such as "Bill LS-20418", with the status chip after it and Mark paid or Mark unpaid, Edit and Delete at the right.
+The two columns of the other record pages ([Screens](records.md#screens)). The page title is "Bill" and the bill's number, such as "Bill LS-20418", with the number alone in JetBrains Mono, the status chip after it and Mark paid or Mark unpaid, Edit and Delete at the right.
 
 The left column holds the details panel: the total in JetBrains Mono at the headline figure size, then the supplier as a link, the category with its dot, the bill date, the due date, the amount before tax, the tax, and the date paid if there is one, with the lines from R6 at its foot in muted ink. The right column holds the notes on a panel of their own, in body text with their line breaks kept, or "No notes." in muted ink.
 

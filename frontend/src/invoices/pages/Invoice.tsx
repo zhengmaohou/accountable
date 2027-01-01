@@ -103,7 +103,7 @@ function IssuedInvoice({ invoice }: { invoice: InvoiceDetail }) {
 
   return (
     <>
-      <PageHeader title={invoice.number ?? ""}>
+      <PageHeader title={invoice.number ?? ""} number={invoice.number ?? ""}>
         <StatusChip status={invoice.status} />
         <div className="ml-auto flex flex-none gap-2">
           <button type="button" className="btn btn-primary" onClick={download}>
