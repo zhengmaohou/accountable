@@ -247,6 +247,8 @@ Notes:
 
 ## Backend rules
 
+- **Aged balances:** the invoices area and the bills area each work out what was open on a day (J4 to J6), and `accounting/` puts it in parts, adds it up and orders it (J9 to J11). Nothing is stored for it.
+
 `rules.py` holds one function that applies a stage change, used by both the deal update and the move. It runs in one transaction, so a failure leaves nothing half done:
 
 1. Add the `stage_changes` row.
@@ -368,6 +370,7 @@ All routes are under `/api` and use JSON. Every route needs a valid token in the
 | `PATCH /bills/{id}` | Edit the fields sent. `paid_on` set to a date marks the bill paid, and set to null marks it unpaid (E9 to E11) |
 | `DELETE /bills/{id}` | Delete (E17) |
 | `GET /bills/dashboard` | Bills' side of the Money section, in one reply: the backend's `today`, so the page can tell when the day has passed it, what we owe and what's overdue, each as a total and a count, the unpaid bills due from today to 30 days on, in due date order, and each of the last 12 months' spending by category, oldest first (E20 to E23). Its sums are strings of digits (Prices, above); each due bill's total is a number |
+| `GET /accounting/aged-balances?side=&on=` | One view of Aged balances (J1 to J15). `side` is `receivable` or `payable`, and `on` a day, today without it. A day after today, or a value that isn't a day or a side, gets a 422. The reply has the backend's `today`, the day it's for, each organization with anything owed, in J11's order, with its id, name, five parts, total and open items, and the totals, part by part. An item has its id, number, issue or bill date, due date, days past due, part and what was owed. Its sums are strings of digits (Prices, above) |
 | `GET /cash-flow` | The cash flow, in one reply (Y1 to Y22): the backend's `today`, the opening balance and its date or null, cash today and at the end of the third forecast month, with and without the likely deals, and the 15 months, oldest first. Each month gives its month, such as `2026-12`, whether it's past, this month or forecast, its money in and out so far, with how many payments and bills, what's still expected in and out, with how many invoices and bills, its likely deals and how many, and its balance at its end with and without the likely deals, or null before the opening balance's month or with none. Its sums are strings of digits (Prices, above) |
 | `GET /cash-flow/expected?month=` | What's expected in this month or one of the three forecast months, given as `2026-12`: each open invoice with its id, number, organization, due date, its customer's average days paid late, expected date and what's owed, each unpaid bill with its id, bill number, supplier, due date, expected date and total, and each likely deal with its id, name, organization, close date, expected date and expected revenue, each list in expected date order, with each list's total. Its amounts are strings of digits. Any other month gets a 404, and a value that isn't a month a 422 (Y17). The month is a query parameter rather than part of the path, because every part of a path that varies is a record's id (API, above) |
 

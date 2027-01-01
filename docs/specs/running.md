@@ -40,7 +40,7 @@ Part of the [spec](../spec.md), which has the summary, the terms, the quality ru
 | Payments | 35 | At least one in each of the last 12 months, including this month even on the 1st, when an older invoice is paid late, by bank transfer, card and check, about half with a reference |
 | Bills | 85 | Bills dated in each of the last 12 months, from the suppliers, in every category, with the Money section's spending chart full in every month |
 | | | Regular monthly bills, such as a software subscription, a contractor's invoice and the office rent, and at least 4 occasional large ones over $5,000 each |
-| | | Most paid, each on a date between its bill date and today. At least 6 unpaid and due in the next 30 days, spread across them, and at least 3 overdue |
+| | | Most paid, each on a date between its bill date and today. At least 6 unpaid and due in the next 30 days, spread across them, and at least one unpaid and overdue in each late part, from 1 to 30 days to over 90 ([J9](accounting.md#the-five-parts)) |
 | | | Some with tax and some without, at least 2 dated this month, even on the 1st, and no supplier with two of one number |
 | Company settings | One set | The made-up company in B12, with the Banner design, its accent color and its logo, and an opening balance as of the first day of the cash flow's first month, so the cash flow shows a full year of history and three months of forecast from the first visit, with the balance above zero in every month |
 

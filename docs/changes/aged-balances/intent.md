@@ -36,3 +36,6 @@ The Aged balances page under Accounting has two views: what customers owe us, an
 - A chosen date, today by default and never later, counts invoices issued and bills dated by then, less payments and bills paid by then; void invoices never count, and deleted or edited records show as they are now.
 - Days past due run from the due date to the chosen date (0 or fewer is not yet due), and the list goes by earliest open due date, then larger amount, then name.
 - Not yet due is Cerulean and the four late parts are steadily stronger shades of Raspberry, used on both this page and the dashboard's How late chart so their colors stay the same.
+- The page is at `/accounting/aged-balances` with the view and date in the address, and a clicked organization opens its invoices or bills in place, under its row.
+- A bill dated after today isn't owed yet, so What we owe on this page can be less than the dashboard's by those bills.
+- The sample bills gain unpaid overdue ones so every part has a supplier, which changes the dashboard's bill figures for the sample data.
