@@ -207,8 +207,8 @@ function DetailsPanel({ quote, children }: { quote: QuoteDetail; children?: Reac
           <DateDetail label={quote.status === "accepted" ? "Accepted" : "Declined"} day={quote.decided_on} />
         )}
       </dl>
-      <AddedAndChanged record={quote} />
       {children}
+      <AddedAndChanged record={quote} />
     </SidePanel>
   );
 }

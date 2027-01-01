@@ -11,7 +11,9 @@ Before any of that, the unit tests were made quick enough. The untouched branch 
 - **Queries and typing:** slow frontend tests find things by their words or from the table itself, not by role, and set boxes in one go.
 - **Tests that now check less of the screen:** the 100-line limits are asked of each form's rules without drawing 101 lines, and "the timeline can be read to the end" asks `useTimeline`, not the drawn list. Their messages and buttons are still covered by other tests.
 
-Still to do: the end-to-end and speed tests haven't been run, `e2e/quote-to-invoice.spec.ts` included, and no one has looked at the new button, link and note in a browser.
+Looked at in a browser with ui-check, and what it found that this change caused is fixed; its last report is `docs/changes/quote-to-invoice/ui-check.md`.
+
+Still to do: the end-to-end and speed tests haven't been run, `e2e/quote-to-invoice.spec.ts` included.
 
 ## Docs reorganized
 

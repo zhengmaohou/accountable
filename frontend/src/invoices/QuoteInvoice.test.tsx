@@ -87,6 +87,9 @@ function show({ status = "accepted", stage = "won", routes = {} }: Backend = {})
   return calls;
 }
 
+/** The link under the deal's name, whose number is set apart in its own font. */
+const underDeal = (words: string) => document.querySelector('a.link[href="/invoices/7"]')?.textContent === words;
+
 // Found by their words, which is much quicker than by role over the page and its preview.
 const create = () => screen.queryByText("Create invoice", { selector: "button" });
 const openButton = () => screen.queryByText("Open invoice", { selector: "a" });
@@ -146,7 +149,7 @@ describe("a quote with an invoice", () => {
     ["an issued invoice", "INV-0042", "Invoice INV-0042"],
   ])("opens it, and links to %s under the deal", async (_which, number, words) => {
     show({ routes: { [LIST]: [invoice(number)] } });
-    expect((await screen.findByText(words, { selector: "a" })).getAttribute("href")).toBe("/invoices/7");
+    await waitFor(() => expect(underDeal(words)).toBe(true));
     expect(openButton()?.getAttribute("href")).toBe("/invoices/7");
     expect(create()).toBeNull();
   });

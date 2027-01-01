@@ -321,13 +321,13 @@ function DraftPage({ invoice, settings, logoUrl, refetch, notice }: Shown) {
         </div>
       </PageHeader>
       <FromQuote invoice={invoice} />
+      <TaxRateChanged invoice={invoice} />
       {notice}
       <form noValidate onSubmit={(event) => event.preventDefault()}>
         <Columns
           side={
             <>
               <FormError form={form} />
-              <TaxRateChanged invoice={invoice} />
               <DraftForm invoice={invoice} />
               <div className="px-1">
                 <AddedAndChanged record={invoice} />
@@ -365,11 +365,12 @@ function DraftPage({ invoice, settings, logoUrl, refetch, notice }: Shown) {
 function FromQuote({ invoice }: { invoice: InvoiceDetail }) {
   if (!invoice.quote) return null;
   return (
-    <div className="-mt-2 flex-none px-6 pb-2.5">
-      <Link to={`/quotes/${invoice.quote.id}`} className="link text-[13px] leading-[18px] text-muted">
-        From quote {invoice.quote.number}
+    <p className="-mt-2 flex-none px-6 pb-2.5 text-[13px] leading-[18px] text-muted">
+      From quote{" "}
+      <Link to={`/quotes/${invoice.quote.id}`} className="link num">
+        {invoice.quote.number}
       </Link>
-    </div>
+    </p>
   );
 }
 
@@ -378,8 +379,9 @@ function TaxRateChanged({ invoice }: { invoice: InvoiceDetail }) {
   const { quote, tax_rate } = invoice;
   if (!quote || quote.tax_rate === tax_rate) return null;
   return (
-    <p className="panel px-[18px] py-3">
-      The tax rate has changed since {quote.number}. The quote used {quote.tax_rate}% and this invoice uses {tax_rate}%.
+    <p className="panel mx-5 mb-2.5 flex-none px-[18px] py-3">
+      The tax rate has changed since <span className="num">{quote.number}</span>. The quote used{" "}
+      <span className="num">{quote.tax_rate}%</span> and this invoice uses <span className="num">{tax_rate}%</span>.
     </p>
   );
 }

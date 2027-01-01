@@ -700,7 +700,8 @@ describe("an invoice made from a quote", () => {
     await screen.findByText(invoice.number ?? "Draft invoice", { selector: "h1" });
   }
 
-  const fromQuote = () => screen.queryByText("From quote QT-0004");
+  // The number alone is the link.
+  const fromQuote = () => screen.queryByText("QT-0004", { selector: "a" });
 
   it.each([
     ["a draft", DRAFT],
@@ -709,6 +710,7 @@ describe("an invoice made from a quote", () => {
   ])("links back to its quote from %s", async (_which, invoice) => {
     await page({ ...invoice, quote: QUOTE });
     expect(fromQuote()?.getAttribute("href")).toBe("/quotes/4");
+    expect(fromQuote()?.parentElement?.textContent).toBe("From quote QT-0004");
   });
 
   it("has no link or note when it wasn't made from one", async () => {

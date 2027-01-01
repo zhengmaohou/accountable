@@ -68,7 +68,13 @@ function InvoiceLink({ quoteId }: Props) {
   return (
     <div>
       <Link to={`/invoices/${invoice.id}`} className="link text-[13px] leading-[18px] text-muted">
-        {invoice.number ? `Invoice ${invoice.number}` : "Draft invoice"}
+        {invoice.number ? (
+          <>
+            Invoice <span className="num">{invoice.number}</span>
+          </>
+        ) : (
+          "Draft invoice"
+        )}
       </Link>
     </div>
   );

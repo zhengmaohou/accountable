@@ -62,7 +62,8 @@ test("accepting a quote and creating its invoice, which then link to each other"
   await expect(page.getByRole("textbox", { name: "Bill to" })).toHaveValue("Billed Ltd\nAttn: Billed Contact");
   const draft = new URL(page.url()).pathname;
 
-  await link(page, `From quote ${quote.number}`).click();
+  await expect(page.getByText(`From quote ${quote.number}`)).toBeVisible();
+  await link(page, quote.number).click();
   await expect(heading(page, quote.number)).toBeVisible();
   await expect(link(page, "Open invoice")).toBeVisible();
   await expect(link(page, "Draft invoice")).toHaveAttribute("href", draft);
