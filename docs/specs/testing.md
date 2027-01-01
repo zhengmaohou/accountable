@@ -160,7 +160,7 @@ Every test runs as the local copy, on SQLite. The checks never read `.env`, and 
 | Panels and sections other areas add | R7, H10 | `frontend/src/crm/pages/Deal.test.tsx`, `frontend/src/crm/pages/Organization.test.tsx`, `frontend/src/crm/pages/Dashboard.test.tsx`, `frontend/src/App.test.tsx` |
 | Bills | E1 to E19 | `e2e/bills.spec.ts`, `backend/tests/test_bills.py`, the tests in `frontend/src/bills/` |
 | Cash flow | Y1 to Y22 | `backend/tests/test_cash_flow.py`, the tests in `frontend/src/cashflow/`, `frontend/src/App.test.tsx`, `e2e/cash-flow.spec.ts`, `e2e/failures.spec.ts`, `e2e/problem.spec.ts`, `e2e/stress.spec.ts` |
-| Profit and loss | Z1 to Z22 | `backend/tests/test_profit_and_loss.py`, the tests in `frontend/src/profitloss/`, `e2e/profit-and-loss.spec.ts` |
+| Profit and loss | Z1 to Z22 | `backend/tests/test_profit_and_loss.py`, `frontend/src/books/ProfitAndLoss.test.tsx`, `ProfitChart.test.tsx` and `EntriesDialog.test.tsx`, `e2e/profit-and-loss.spec.ts` |
 | The opening balance in Company settings | B23, B24 | `backend/tests/test_company_settings.py`, `frontend/src/company/SettingsPage.test.tsx`, `frontend/src/company/settings.test.ts`, `e2e/cash-flow.spec.ts` |
 | Bills' side of the Money section | E20 to E24 | `backend/tests/test_bills_dashboard.py`, `frontend/src/bills/charts/MoneySection.test.tsx`, `frontend/src/App.test.tsx`, `e2e/bills.spec.ts`, `e2e/stress.spec.ts` |
 | Filter and record pages | T6, R1 to R5 | `e2e/records.spec.ts` |

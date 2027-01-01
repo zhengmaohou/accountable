@@ -47,6 +47,7 @@ This plan corrects one thing in the spec. It put profit and loss in a new `profi
 
 | File | Change |
 |---|---|
+| `frontend/src/bills/charts/MoneySection.test.tsx` | It imports `StackSegment`, so its import path changes with the move |
 | `backend/tests/test_profit_and_loss.py`, `frontend/src/books/ProfitAndLoss.test.tsx`, `ProfitChart.test.tsx`, `EntriesDialog.test.tsx`, `test-profit-and-loss.ts` (the replies), `e2e/profit-and-loss.spec.ts` (new) | See Proof |
 | `frontend/src/books/AccountingPage.test.tsx`, `frontend/src/App.test.tsx`, `e2e/accounting.spec.ts` | They expect Profit and loss to be a placeholder. Take it out of their placeholder cases, keep the menu and address checks |
 | `backend/tests/test_layout.py` | Add `record_names.py` to the top-level files that name no area |
