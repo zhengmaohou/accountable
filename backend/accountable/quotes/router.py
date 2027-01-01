@@ -14,12 +14,13 @@ from sqlalchemy import Connection, Row, bindparam, delete, insert, select, updat
 
 from accountable import api, db, who
 from accountable.auth import CurrentUser
-from accountable.company import documents, tax
+from accountable.company import documents, pdf, tax
+from accountable.company.lines import checked_subtotal, in_order
 from accountable.company.tables import company_settings
 from accountable.crm import rules
 from accountable.crm.tables import deals, organizations
 from accountable.products.tables import products
-from accountable.quotes import pdf, schemas
+from accountable.quotes import paper, schemas
 from accountable.quotes.document import (
     VALID_FOR_DAYS,
     Document,
@@ -134,7 +135,7 @@ def _fixed_by_sending(conn: Connection, quote: Row, today: date) -> dict[str, An
         raise HTTPException(409, CLOSED_TO_SENDING)
     if deal.organization_id is None:
         raise HTTPException(409, NO_ORGANIZATION)
-    if not _lines_of(conn, quote.id):
+    if not in_order(conn, quote_lines.c.quote_id, quote.id):
         raise HTTPException(409, NO_LINES)
     if quote.valid_until < today:
         raise api.FieldError({"valid_until": schemas.BEFORE_TODAY})
@@ -217,14 +218,6 @@ def _lines_to_save(
     return rows
 
 
-def _subtotal(lines: Sequence[tax.Line]) -> int:
-    """The lines' amounts added up, refused past $1 trillion before anything is written (QT10)."""
-    subtotal = tax.totals(lines, 0).subtotal_cents
-    if subtotal > tax.MAX_SUBTOTAL_CENTS:
-        raise api.FieldError({"lines": tax.SUBTOTAL_MESSAGE})
-    return subtotal
-
-
 def _write_lines(conn: Connection, quote_id: int, rows: Sequence[Mapping[str, Any]], now: datetime) -> None:
     """Adds these lines to the quote, each at its place."""
     if not rows:
@@ -246,12 +239,6 @@ def _write_lines(conn: Connection, quote_id: int, rows: Sequence[Mapping[str, An
     )
 
 
-def _lines_of(conn: Connection, quote_id: int) -> list[Row]:
-    return list(
-        conn.execute(select(quote_lines).where(quote_lines.c.quote_id == quote_id).order_by(quote_lines.c.position))
-    )
-
-
 def _differs(row: Mapping[str, Any], saved: Row) -> bool:
     return any(row[name] != getattr(saved, name) for name in ("position", *TYPED))
 
@@ -262,9 +249,9 @@ def _save_lines(conn: Connection, quote_id: int, sent: Sequence[schemas.LineIn],
     A line left out is removed. None means the lines are already as sent, so nothing was
     written, and the save isn't a change (U10).
     """
-    current = {line.id: line for line in _lines_of(conn, quote_id)}
+    current = {line.id: line for line in in_order(conn, quote_lines.c.quote_id, quote_id)}
     rows = _lines_to_save(conn, sent, current, _removed_meanwhile(conn, sent, current))
-    subtotal = _subtotal(sent)
+    subtotal = checked_subtotal(sent)
     kept = [row for row in rows if row["id"] is not None]
     altered = [row for row in kept if _differs(row, current[row["id"]])]
     if len(rows) == len(kept) == len(current) and not altered:
@@ -352,7 +339,9 @@ def add_quote(body: schemas.QuoteCreate, user: CurrentUser, today: api.Today, no
     with db.writing() as conn:
         _open_deal(conn, body.deal_id)
         rows = _lines_to_save(conn, sent, {})
-        quote_id = _add_draft(conn, body.deal_id, valid_until, rows, _subtotal(sent), user=user, today=today, now=now)
+        quote_id = _add_draft(
+            conn, body.deal_id, valid_until, rows, checked_subtotal(sent), user=user, today=today, now=now
+        )
         return _document(conn, quote_id)
 
 
@@ -446,7 +435,7 @@ def copy_quote(quote_id: api.PathId, user: CurrentUser, today: api.Today, now: a
     with db.writing() as conn:
         original = _quote(conn, quote_id)
         _open_deal(conn, original.deal_id)
-        lines = [line._mapping for line in _lines_of(conn, quote_id)]
+        lines = [line._mapping for line in in_order(conn, quote_lines.c.quote_id, quote_id)]
         valid_until = today + timedelta(days=VALID_FOR_DAYS)
         copy_id = _add_draft(
             conn, original.deal_id, valid_until, lines, original.subtotal_cents, user=user, today=today, now=now
@@ -456,14 +445,13 @@ def copy_quote(quote_id: api.PathId, user: CurrentUser, today: api.Today, now: a
 
 @router.get("/{quote_id}/pdf", response_class=Response)
 def quote_pdf(quote_id: api.PathId) -> Response:
-    """The quote as a PDF, made at this moment from the quote as saved, and named after its number (QT26)."""
+    """The quote as a PDF, made at this moment from the quote as saved, in the look the settings have now,
+    and named after its number (QT26, QT27)."""
     with db.reading() as conn:
         document = _document(conn, quote_id)
-    # Only a draft can lack one: sending needs it, and fixes it on the quote (QT16).
-    if not document.company.name:
-        raise HTTPException(409, NO_COMPANY_NAME)
-    return Response(
-        pdf.render(document),
-        media_type="application/pdf",
-        headers={"Content-Disposition": f'attachment; filename="{document.number}.pdf"'},
-    )
+        # Only a draft can lack one: sending needs it, and fixes it on the quote (QT16).
+        if not document.company.name:
+            raise HTTPException(409, NO_COMPANY_NAME)
+        look = documents.look(documents.current_settings(conn))
+        logo = documents.logo(conn) if look.has_logo else None
+    return pdf.download(paper.lay_out(document, look), logo, "Quote", document.number or "")

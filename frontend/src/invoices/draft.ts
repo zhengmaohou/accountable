@@ -1,9 +1,11 @@
 import { z } from "zod";
 
+import { MAX_LINES, PRICE_MESSAGE, subtotalOf } from "../company/lines";
 import {
   MAX_SUBTOTAL_CENTS,
   QUANTITY_MESSAGE,
   SUBTOTAL_MESSAGE,
+  lineAmount,
   parseQuantity,
   totals,
   type Totals,
@@ -22,10 +24,8 @@ export const NO_LINES = "Add at least one line";
 export const TOO_MANY_LINES = "Keep an invoice to 100 lines or fewer";
 export const DESCRIPTION_BLANK = "Enter a description";
 export const DESCRIPTION_LONG = "Keep the description to one line of 200 characters or fewer";
-export const PRICE_MESSAGE = "Enter a price in dollars and cents, such as 49.50";
 export const NOTHING_TO_PAY = "An invoice needs a total above $0.00";
 
-export const MAX_LINES = 100;
 const MAX_BILL_TO = 500;
 const MAX_BILL_TO_LINES = 8;
 const MAX_DESCRIPTION = 200;
@@ -90,9 +90,9 @@ function readLine(line: LineText) {
 export function linesProblem({ lines }: Pick<DraftForm, "lines">): string | undefined {
   if (lines.length === 0) return NO_LINES;
   if (lines.length > MAX_LINES) return TOO_MANY_LINES;
-  const read = lines.map(readLine);
-  if (read.includes(null)) return undefined;
-  const subtotal = read.reduce((sum, line) => sum + line!.quantity * line!.unit_price_cents, 0);
+  const read = lines.map(readLine).filter((line) => line !== null);
+  if (read.length < lines.length) return undefined;
+  const subtotal = subtotalOf(read);
   if (subtotal === 0) return NOTHING_TO_PAY;
   return subtotal > MAX_SUBTOTAL_CENTS ? SUBTOTAL_MESSAGE : undefined;
 }
@@ -138,7 +138,7 @@ export function draftSums(lines: LineText[], rate: string): Totals & { amounts: 
       read.filter((line) => line !== null),
       rate,
     ),
-    amounts: read.map((line) => (line ? line.quantity * line.unit_price_cents : null)),
+    amounts: read.map((line) => (line ? lineAmount(line) : null)),
   };
 }
 

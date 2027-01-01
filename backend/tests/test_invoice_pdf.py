@@ -10,9 +10,10 @@ from typing import Any
 
 import pytest
 from accountable import db
+from accountable.company import fonts, layout, pdf
+from accountable.company.layout import Fill, LogoBox, Mark, Page, Rule, Text
 from accountable.company.logo import Logo
-from accountable.invoices import fonts, layout, pdf
-from accountable.invoices.layout import Fill, LogoBox, Mark, Page, Rule, Text
+from accountable.invoices import paper
 from invoice_helpers import (
     BILL_TO,
     COMPANY,
@@ -68,7 +69,7 @@ def test_the_shared_pages_hold_an_item_of_each_kind_with_every_place_the_layout_
 
 @pytest.mark.parametrize("design", DESIGNS)
 def test_a_real_layout_has_only_those_kinds_of_item(design):
-    pages = layout.lay_out(replace(INVOICE, shown="overdue"), look(design))
+    pages = paper.lay_out(replace(INVOICE, shown="overdue"), look(design))
     assert {type(item) for page in pages for item in page.items} <= set(KINDS.values())
     kinds = {item.kind for page in pages for item in page.items}
     assert kinds == set(KINDS) - ({"rule"} if design == "minimal" else set())
@@ -204,18 +205,18 @@ def test_the_shared_pages_are_drawn_exactly_as_they_say():
 @pytest.mark.parametrize("design", DESIGNS)
 @pytest.mark.parametrize("shown", ["issued", "overdue", "paid", "void"])
 def test_every_item_of_a_layout_is_drawn_once_at_its_place_and_nothing_else_is(design, shown):
-    pages = layout.lay_out(replace(INVOICE, shown=shown, paid_cents=80000), look(design))
+    pages = paper.lay_out(replace(INVOICE, shown=shown, paid_cents=80000), look(design))
     same(drawn(pages), pages)
 
 
 @pytest.mark.parametrize("design", DESIGNS)
 def test_a_hundred_lines_are_drawn_on_as_many_pages_as_the_layout_has(design):
-    pages = layout.lay_out(AWKWARD["a hundred lines"], look(design))
+    pages = paper.lay_out(AWKWARD["a hundred lines"], look(design))
     same(drawn(pages), pages)
 
 
 def test_a_layout_with_a_logos_box_and_no_logo_draws_everything_else():
-    pages = layout.lay_out(INVOICE, look("classic", has_logo=True))
+    pages = paper.lay_out(INVOICE, look("classic", has_logo=True))
     [without] = drawn(pages, logo=None)
     assert [item.kind for item in without] == [item.kind for item in pages[0].items if item.kind != "logo"]
 
@@ -233,7 +234,7 @@ def fonts_in(data: bytes) -> set[str]:
 
 
 def test_the_pdf_is_a_pdf_with_the_layouts_pages_and_carries_all_three_families_in_classic():
-    pages = layout.lay_out(AWKWARD["a hundred lines"], look("classic"))
+    pages = paper.lay_out(AWKWARD["a hundred lines"], look("classic"))
     data = pdf.pdf(pages, PNG, "Invoice INV-0042")
     assert data.startswith(b"%PDF-")
     assert data.rstrip().endswith(b"%%EOF")
@@ -249,7 +250,7 @@ def test_the_pdf_is_a_pdf_with_the_layouts_pages_and_carries_all_three_families_
 
 @pytest.mark.parametrize("design", ["modern", "minimal"])
 def test_the_other_designs_carry_the_fonts_they_use_and_no_font_from_outside(design):
-    data = pdf.pdf(layout.lay_out(INVOICE, look(design)), PNG, "Invoice INV-0042")
+    data = pdf.pdf(paper.lay_out(INVOICE, look(design)), PNG, "Invoice INV-0042")
     assert pages_in(data) == 1
     assert fonts_in(data) == {
         "InstrumentSans-Regular",
@@ -265,7 +266,7 @@ def test_the_other_designs_carry_the_fonts_they_use_and_no_font_from_outside(des
     ids=["a see-through PNG", "a PNG of few colors", "a grey PNG", "a JPEG", "a JPEG for print", "no logo"],
 )
 def test_a_pdf_is_made_with_any_logo_the_settings_take(logo):
-    pages = layout.lay_out(INVOICE, look("modern", has_logo=logo is not None))
+    pages = paper.lay_out(INVOICE, look("modern", has_logo=logo is not None))
     data = pdf.pdf(pages, logo, "Invoice INV-0042")
     assert data.startswith(b"%PDF-")
     assert (b"/Subtype /Image" in data) is (logo is not None)
@@ -274,7 +275,7 @@ def test_a_pdf_is_made_with_any_logo_the_settings_take(logo):
 @pytest.mark.parametrize("design", DESIGNS)
 @pytest.mark.parametrize("case", ["a character the fonts lack", "long words everywhere", "the largest amounts"])
 def test_awkward_text_still_gives_a_pdf(design, case):
-    data = pdf.pdf(layout.lay_out(AWKWARD[case], look(design)), PNG, "Invoice INV-0042")
+    data = pdf.pdf(paper.lay_out(AWKWARD[case], look(design)), PNG, "Invoice INV-0042")
     assert data.startswith(b"%PDF-")
     assert pages_in(data) >= 1
 
@@ -283,7 +284,7 @@ def test_markup_typed_into_an_invoice_reaches_the_pdf_through_calls_that_take_pl
     typed = replace(
         INVOICE, bill_to="<b>Harbor</b> & Pine", lines=(layout.PaperLine("<font size=40>Setup</font>", 1, 100),)
     )
-    pages = layout.lay_out(typed, look("classic"))
+    pages = paper.lay_out(typed, look("classic"))
     words = [item.text for page in drawn(pages) for item in page if item.kind == "text"]
     assert {"<b>Harbor</b> & Pine", "<font size=40>Setup</font>"} <= set(words)
     assert pdf.pdf(pages, None, "<b>Invoice</b>").startswith(b"%PDF-")

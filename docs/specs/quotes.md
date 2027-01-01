@@ -51,7 +51,7 @@ A move the table doesn't allow is refused, in these words:
 
 ### Prepared for
 
-- **QT14.** A quote says who it's for, under "Prepared for": the name of the deal's organization, then its main contact's name. A deal with no main contact shows the organization alone. A draft follows the deal, so changing the deal's organization or main contact, or either's name, changes it. Sending a quote fixes both names on it as they are at that moment, and nothing changes them after, so a later change to the deal, the organization or the contact never changes a sent quote or its PDF. There's no customer address, because organizations have none.
+- **QT14.** A quote says who it's for, under "Prepared for": the name of the deal's organization, then its main contact's name. A deal with no main contact shows the organization alone. A draft follows the deal, so changing the deal's organization or main contact, or either's name, changes it. Sending a quote fixes both names on it as they are at that moment, and nothing changes them after, so a later change to the deal, the organization or the contact never changes what a sent quote or its PDF says. There's no customer address, because organizations have none.
 
 ### Saving and sending
 
@@ -101,9 +101,9 @@ A move the table doesn't allow is refused, in these words:
 
 ### The PDF
 
-- **QT26.** Download PDF, on every saved quote's page, downloads the quote as a PDF named after its number, such as `QT-0004.pdf`. The backend makes it at that moment, from the quote as saved, so on a draft with changes not yet saved it saves them first. It shows the company's name, address, email and phone from the company settings ([B1](settings.md#company-settings)): a draft shows them as the settings have them at that moment, and sending fixes them on the quote, as it fixes the tax (QT13) and Prepared for (QT14), so a later change to the settings never changes a quote a customer has. A draft's PDF is marked Draft, and no other status is marked. A draft's Download PDF is refused with "Add the company's name in Company settings first." while no company name is saved (B14). A sent quote always has one, because sending needs it (QT16).
-- **QT27.** The PDF looks like the preview: the same layout, fonts, colors, words and figures, drawn from the same reply ([Quote document](#quote-document)). It's US Letter, with as many pages as the lines need, the lines' column headings repeated at the top of each page, and each page numbered. The fonts are embedded, so it looks the same on any computer.
-- **QT28.** Everything on the PDF that someone typed, such as a line's description, the company's address or an organization's name, appears as plain text, exactly as typed, never read as markup or formatting. So `<b>Rush</b>` shows as those characters, and line breaks are kept. The PDF's fonts hold the Latin alphabet with its accents and the usual signs, such as é, ł, €, £ and curly quotes. A character they don't have, such as a Greek, Cyrillic, Chinese, Japanese or Arabic letter or an emoji, is left out of the PDF, with the text either side of it closed up, though the preview may show it. The rest of the PDF comes out as usual. This is a known limit, which the project owner agreed on 2026-12-30: fonts that hold those characters are tens of megabytes.
+- **QT26.** Download PDF, on every saved quote's page, downloads the quote as a PDF named after its number, such as `QT-0004.pdf`. The backend makes it at that moment, from the quote as saved, so on a draft with changes not yet saved it saves them first. It shows the company's name, address, email and phone from the company settings ([B1](settings.md#company-settings)): a draft shows them as the settings have them at that moment, and sending fixes them on the quote, as it fixes the tax (QT13) and Prepared for (QT14), so a later change to the settings never changes what a quote says once a customer has it. Only its look follows the settings (QT27). A draft's PDF is marked Draft, and no other status is marked. A draft's Download PDF is refused with "Add the company's name in Company settings first." while no company name is saved (B14). A sent quote always has one, because sending needs it (QT16).
+- **QT27.** The PDF is drawn in the design, accent color and logo saved in Settings at that moment ([B18](settings.md#documents)), by the same code as an invoice's ([IN21](invoices.md#the-paper)). So a new look restyles every quote, sent ones included, as it does every invoice, while what a sent quote says never changes (QT13, QT14, QT26). It has the preview's words and figures, from the same reply, but not its look: the preview is always drawn in Accountable's own brand ([Quote document](#quote-document)). This is a known gap, which the project owner chose on 2026-12-31: the preview doesn't show the look the customer gets. The PDF is US Letter, with as many pages as the lines need, the lines' column headings repeated at the top of each page, and each page numbered. The fonts are embedded, so it looks the same on any computer. What a quote's paper has that an invoice's doesn't is under [The quote's paper](#the-quotes-paper).
+- **QT28.** Everything on the PDF that someone typed, such as a line's description, the company's address or an organization's name, appears as plain text, exactly as typed, never read as markup or formatting. So `<b>Rush</b>` shows as those characters, and spaces and line breaks are kept. The company's details are never cut short. They're all on the first page, so an address of more than about 44 lines runs off its foot. An invoice's paper closes up spaces, stops the details after so many lines, and prints a box for a character its fonts don't have ([IN24](invoices.md#the-paper)): the code the two share keeps each as it was. The PDF's fonts hold the Latin alphabet with its accents and the usual signs, such as é, ł, €, £ and curly quotes. A character they don't have, such as a Greek, Cyrillic, Chinese, Japanese or Arabic letter or an emoji, is left out of the PDF, with the text either side of it closed up, though the preview may show it. The rest of the PDF comes out as usual. This is a known limit, which the project owner agreed on 2026-12-30: fonts that hold those characters are tens of megabytes.
 
 ### The Quotes section
 
@@ -164,7 +164,7 @@ Enter in a one-line box saves, and in a description box it starts a new line. Th
 
 ### Quote document
 
-The preview and the PDF are one design, set out here once, in Accountable's brand: Instrument Sans for words, JetBrains Mono for numbers and the quote's number, Midnight ink on white, and Sea Green behind the total. Its colors are the paper tokens: paper, paper ink, paper muted ink and the paper band, so ink and muted ink here mean paper ink and paper muted ink. Sizes are in points on the PDF, and the preview draws the sheet at those sizes, scaled to its column. It's always in the paper colors, white with Midnight ink, in dark mode too ([Color tokens](visual-design.md#color-tokens)), because it shows the paper the customer gets. The PDF's colors are the same values. On screen the sheet has the panels' 16px radius, and the PDF's page is square.
+The preview is one design, set out here, in Accountable's brand: Instrument Sans for words, JetBrains Mono for numbers and the quote's number, Midnight ink on white, and Sea Green behind the total. Its colors are the paper tokens: paper, paper ink, paper muted ink and the paper band, so ink and muted ink here mean paper ink and paper muted ink. Sizes are in points, as on US Letter paper, and the preview draws the sheet at those sizes, scaled to its column. It's always in the paper colors, white with Midnight ink, in dark mode too ([Color tokens](visual-design.md#color-tokens)), because it stands for the paper the customer gets. The sheet has the panels' 16px radius. The PDF says the same things in the design chosen in Settings (QT27), and [The quote's paper](#the-quotes-paper) says how.
 
 ```
 +-----------------------------------------------------------------------------+
@@ -193,17 +193,34 @@ The preview and the PDF are one design, set out here once, in Accountable's bran
 |                                            Sales tax (8.875%)    $2,128.94  |
 |                                        [ Total                $26,116.94 ]  |
 |                                                                             |
-| QT-0004                                                         Page 1 of 1 |
+| QT-0004                                                                     |
 +-----------------------------------------------------------------------------+
 ```
 
 The tax in the sketch is 8.875% of $23,988.00, which is $2,128.935, a half cent that rounds up to $2,128.94 (B16).
 
-- **Page:** US Letter, 612 by 792 points, with margins of 54 points, white.
+- **Sheet:** as wide as US Letter, 612 points, and at least as tall, 792, with margins of 54 points, white. It's one sheet that grows with the lines.
 - **Company, top left:** the company's details as QT26 says: the name in Instrument Sans semibold at 18 points, then the address over its lines, the email and the phone, each at 9 points in muted ink. Blank ones are left out.
 - **Quote, top right:** "Quote" in Instrument Sans semibold at 24 points. A draft has a Draft chip after it, in the quiet tone, on the paper band with paper muted ink. Below come Number, Date and Valid until, each a label at 9 points semibold in muted ink, with its value beside it at 10 points in JetBrains Mono, lined up on the right.
 - **Prepared for:** the label at 9 points semibold in muted ink, then the organization at 11 points semibold, then the contact's name at 10 points.
 - **Lines:** the column headings Item, Qty, Unit price and Amount at 9 points semibold in muted ink, on the paper band with a 6-point radius. Each line has its name at 10 points semibold, its description under it at 9 points in muted ink with its line breaks kept, and its quantity, unit price and amount at 9.5 points in JetBrains Mono, lined up on the right. Qty, Unit price and Amount are each as wide as their widest figure, and Item has the rest. Lines are separated by space, not lines. Long names and descriptions wrap within the Item column.
 - **Totals, at the right under the lines:** Subtotal and the tax, labeled as QT13 says, at 10 points, then Total on a Sea Green block with a 6-point radius and Midnight text, its label at 11 points semibold and its amount at 12 points in JetBrains Mono. Amounts line up with the Amount column, and every amount carries its `$`.
-- **Foot of each page:** the quote's number on the left and "Page 1 of 2" on the right, at 8 points in muted ink. The preview is one sheet, so its foot has the number alone, and a new draft's has none until its first save, nor a Number at the top.
-- **Pages:** the preview is one sheet that grows with the lines. The PDF starts a new page when the next line won't fit, never splitting a line across two pages, and repeats the column headings at the top of the next. The totals stay together, on the last page. A line too long for any one page, such as one with a description of thousands of characters, is the only thing that runs on from one page to the next.
+- **Foot:** the quote's number on the left, at 8 points in muted ink. A new draft has none until its first save, nor a Number at the top.
+
+### The quote's paper
+
+A quote's PDF uses the three designs an invoice's does, Classic, Modern and Minimal, with their type, colors and places ([The paper](invoices.md#the-paper), [Invoice paper](visual-design.md#invoice-paper)). A quote fills them in this way:
+
+| Where an invoice has | A quote has |
+|---|---|
+| "Invoice" | "Quote", and on a draft a Draft label beside it: on the paper band in Classic, on white in Modern, and with nothing behind it in Minimal, which has no fills |
+| The number, on its own | The number, labeled Number |
+| Issued and Due | Date and Valid until |
+| Bill to | Prepared for: the organization, then the contact. With neither, it's left out |
+| Description | Item: the product's name in semibold, with its description under it at 9 points in muted ink |
+| The subtotal, the tax unless its rate is 0%, the total and what's been paid | The subtotal and the tax, at 0% too |
+| The balance due, in the design's own dress | The total, in the same dress |
+| A PAID, OVERDUE or VOID mark | No mark |
+
+- **A long company name** shows whole, so Modern's band grows to hold it.
+- **Pages:** a new page starts when the next line won't fit, never splitting a line across two, and repeats the column headings at its top. The totals stay together, on the last page. A line too long for any one page, such as one with a description of thousands of characters, is the only thing that runs on from one page to the next.

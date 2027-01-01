@@ -1,12 +1,12 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Command } from "cmdk";
 import { isValid, parseISO } from "date-fns";
-import { Plus, X } from "lucide-react";
-import { Popover } from "radix-ui";
-import { memo, useEffect, useId, useMemo, useState } from "react";
+import { X } from "lucide-react";
+import { memo, useEffect, useMemo } from "react";
 import { useFieldArray, useForm, useFormContext, useFormState, useWatch, type Path } from "react-hook-form";
 import { z } from "zod";
 
+import { MAX_LINES, PRICE_MESSAGE, subtotalOf } from "../company/lines";
+import { ProductPicker } from "../company/ProductPicker";
 import {
   MAX_SUBTOTAL_CENTS,
   QUANTITY_MESSAGE,
@@ -25,14 +25,10 @@ import { useRecheckLines } from "../lib/useRecheck";
 import { useProducts, type ProductRow } from "../products/queries";
 import type { QuoteDocument, QuoteToSave } from "./queries";
 
-const MAX_LINES = 100;
 const TOO_MANY_LINES = `Keep the quote to ${MAX_LINES} lines or fewer`;
-const PRICE_MESSAGE = "Enter a price in dollars and cents, such as 49.50";
 const VALID_UNTIL_MESSAGE = "Choose a valid-until date";
 const BEFORE_THE_QUOTES_DATE = "Choose a date on or after the quote's date";
 const PLAIN_DATE = /^\d{4}-\d{2}-\d{2}$/;
-/** As many products as the list shows at once. Typing narrows it to the rest. */
-const LISTED = 50;
 
 // A line's boxes are named as the API names its fields, so the API's message for one
 // lands beside it, as lines.2.quantity. Each holds what was typed, which becomes a number
@@ -65,7 +61,7 @@ export function typedLine(line: Pick<LineValues, "quantity" | "unit_price_cents"
 
 /** The message about the lines as a whole when they come to too much (QT10). Too many lines has its own. */
 function subtotalProblem({ lines }: { lines: Pick<LineValues, "quantity" | "unit_price_cents">[] }) {
-  const subtotal = lines.reduce((sum, line) => sum + lineAmount(typedLine(line)), 0);
+  const subtotal = subtotalOf(lines.map(typedLine));
   return lines.length <= MAX_LINES && subtotal > MAX_SUBTOTAL_CENTS ? SUBTOTAL_MESSAGE : undefined;
 }
 
@@ -336,76 +332,15 @@ const LineFields = memo(function LineFields({ index, recheck, onRemove }: LineFi
   );
 });
 
-/**
- * A searchable list of the active products, each with its unit price. The one chosen is
- * added as a line. Archived products aren't listed, and the backend refuses one too (QT7).
- */
+/** The shared list of products, in the order of their names. The one chosen is added as a line (QT7). */
 function AddProduct({ onAdd }: { onAdd: (product: ProductRow) => void }) {
-  const products = useProducts();
-  const [open, setOpen] = useState(false);
-  const [search, setSearch] = useState("");
-  const popupId = useId();
-
-  const active = useMemo(
-    () =>
-      (products.data ?? [])
-        .filter((product) => product.active)
-        .sort((a, b) => a.name.localeCompare(b.name, "en", { sensitivity: "base", numeric: true })),
-    [products.data],
+  const { data, error } = useProducts();
+  const byName = useMemo(
+    () => [...(data ?? [])].sort((a, b) => a.name.localeCompare(b.name, "en", { sensitivity: "base", numeric: true })),
+    [data],
   );
-  const matches = useMemo(() => {
-    const wanted = search.trim().toLowerCase();
-    const found = wanted ? active.filter((product) => product.name.toLowerCase().includes(wanted)) : active;
-    return found.slice(0, LISTED);
-  }, [active, search]);
-
-  function choose(product: ProductRow) {
-    setOpen(false);
-    setSearch("");
-    onAdd(product);
-  }
-
+  const empty = error ? "Couldn't load the products." : data ? "No products match." : "Loading…";
   return (
-    <Popover.Root open={open} onOpenChange={setOpen}>
-      <Popover.Trigger asChild>
-        <button
-          type="button"
-          className="btn btn-secondary self-start"
-          aria-expanded={open}
-          aria-controls={open ? popupId : undefined}
-        >
-          <Plus size={15} aria-hidden="true" />
-          Add product
-        </button>
-      </Popover.Trigger>
-      <Popover.Content
-        id={popupId}
-        align="start"
-        sideOffset={4}
-        className="z-50 w-[420px] rounded-card bg-raised p-1.5 shadow-(--shadow-popover)"
-      >
-        <Command shouldFilter={false} label="Add product">
-          <Command.Input value={search} onValueChange={setSearch} placeholder="Search products" className="input h-9" />
-          <Command.List className="mt-1 max-h-[260px] overflow-y-auto">
-            {matches.map((product) => (
-              <Command.Item
-                key={product.id}
-                value={String(product.id)}
-                onSelect={() => choose(product)}
-                className="flex cursor-pointer items-center justify-between gap-3 rounded-md px-2.5 py-1.5 data-[selected=true]:bg-page"
-              >
-                <span className="min-w-0 truncate">{product.name}</span>
-                <span className="num flex-none text-[13px] text-muted">{price(product.unit_price_cents)}</span>
-              </Command.Item>
-            ))}
-            {matches.length === 0 && (
-              <p className="px-2.5 py-1.5 text-[13px] text-muted">
-                {products.error ? "Couldn't load the products." : products.data ? "No products match." : "Loading…"}
-              </p>
-            )}
-          </Command.List>
-        </Command>
-      </Popover.Content>
-    </Popover.Root>
+    <ProductPicker label="Add product" products={byName} onPick={onAdd} empty={empty} align="start" width="w-[420px]" />
   );
 }

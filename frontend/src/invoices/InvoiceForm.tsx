@@ -4,6 +4,8 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Controller, useFieldArray, useForm, useWatch, type FieldErrors } from "react-hook-form";
 import { Link, useLocation, useNavigate } from "react-router";
 
+import { MAX_LINES, taxLabel } from "../company/lines";
+import { ProductPicker } from "../company/ProductPicker";
 import { useCompanySettings, useLogo } from "../company/settings";
 import { Confirm } from "../components/Confirm";
 import { ConfirmDelete } from "../components/ConfirmDelete";
@@ -17,9 +19,7 @@ import { useNotify } from "../lib/notify";
 import { showSaveError } from "../lib/saveErrors";
 import { useRecheckLines } from "../lib/useRecheck";
 import { useProducts, type Product } from "../products/queries";
-import { AddLine } from "./AddLine";
 import {
-  MAX_LINES,
   billToFor,
   draftSchema,
   draftSums,
@@ -327,7 +327,16 @@ function Lines({ form, typed }: FormParts & { typed: DraftForm }) {
     <>
       <div className="flex items-center justify-between gap-3">
         <h2>Lines</h2>
-        {lines.fields.length < MAX_LINES && <AddLine products={products.data ?? []} onPick={add} />}
+        {lines.fields.length < MAX_LINES && (
+          <ProductPicker
+            label="Add line"
+            products={products.data ?? []}
+            onPick={add}
+            align="end"
+            width="w-[360px]"
+            wrapNames
+          />
+        )}
       </div>
       {message && (
         <p role="alert" className="text-[13px] leading-[18px] text-raspberry-text">
@@ -347,9 +356,7 @@ function Lines({ form, typed }: FormParts & { typed: DraftForm }) {
       {settings.data && (
         <section aria-label="Sums" className="num mt-1 flex flex-col gap-1 text-right">
           <Sum label="Subtotal" cents={sums.subtotal_cents} />
-          {settings.data.tax_rate !== "0" && (
-            <Sum label={`${settings.data.tax_label ?? "Tax"} (${settings.data.tax_rate}%)`} cents={sums.tax_cents} />
-          )}
+          {settings.data.tax_rate !== "0" && <Sum label={taxLabel(settings.data)} cents={sums.tax_cents} />}
           <Sum label="Total" cents={sums.total_cents} strong />
         </section>
       )}

@@ -17,6 +17,7 @@ from sqlalchemy import Connection, Row, delete, func, insert, select, update
 
 from accountable import api, who
 from accountable.company import documents, tax
+from accountable.company.lines import checked_subtotal, in_order
 from accountable.crm.tables import deals
 from accountable.invoices import schemas
 from accountable.invoices.tables import invoice_lines, invoice_payments, invoices
@@ -74,11 +75,8 @@ def _a_draft(conn: Connection, invoice_id: int) -> Row:
 
 def check_sums(lines: Sequence[tax.Line]) -> None:
     """An invoice bills for something, and for no more than a deal can be worth (IN8)."""
-    subtotal = sum(tax.line_amount(line.quantity, line.unit_price_cents) for line in lines)
-    if subtotal == 0:
+    if checked_subtotal(lines) == 0:
         raise api.FieldError({"lines": schemas.NOTHING_TO_PAY})
-    if subtotal > tax.MAX_SUBTOTAL_CENTS:
-        raise api.FieldError({"lines": tax.SUBTOTAL_MESSAGE})
 
 
 def _check_products(conn: Connection, lines: Sequence[NewLine], already_on_it: frozenset[int] = frozenset()) -> None:
@@ -97,12 +95,6 @@ def _check_products(conn: Connection, lines: Sequence[NewLine], already_on_it: f
             problems[f"lines.{position}.product_id"] = schemas.ARCHIVED_MESSAGE
     if problems:
         raise api.FieldError(problems)
-
-
-def _lines_of(conn: Connection, invoice_id: int) -> Sequence[Row]:
-    return conn.execute(
-        select(invoice_lines).where(invoice_lines.c.invoice_id == invoice_id).order_by(invoice_lines.c.position)
-    ).all()
 
 
 def _what_a_line_says(line: NewLine) -> tuple[int, str, int, int]:
@@ -155,7 +147,7 @@ def save_draft(
     invoice = _a_draft(conn, invoice_id)
     altered = bill_to is not None and bill_to != invoice.bill_to
     if lines is not None:
-        current = _lines_of(conn, invoice_id)
+        current = in_order(conn, invoice_lines.c.invoice_id, invoice_id)
         _check_products(conn, lines, frozenset(line.product_id for line in current))
         check_sums(lines)
         if [_what_a_line_says(line) for line in lines] != [_what_a_line_says(line) for line in current]:
@@ -189,7 +181,7 @@ def issue(conn: Connection, invoice_id: int, *, today: date, user_id: str | None
     settings = documents.current_settings(conn)
     if settings.company_name is None:
         raise HTTPException(409, NO_COMPANY_NAME)
-    sums = tax.totals(_lines_of(conn, invoice_id), settings.tax_rate)
+    sums = tax.totals(in_order(conn, invoice_lines.c.invoice_id, invoice_id), settings.tax_rate)
     number = documents.take_number(conn, "invoice")
     _alter(
         conn,

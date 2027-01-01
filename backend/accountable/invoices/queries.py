@@ -18,10 +18,12 @@ from fastapi import HTTPException
 from sqlalchemy import Connection, Row, Select, case, extract, func, select
 
 from accountable import who
-from accountable.company import documents, tax
+from accountable.company import documents, layout, tax
+from accountable.company.lines import in_order, with_amount
 from accountable.company.schemas import rate_text
 from accountable.crm.tables import deals, organizations
-from accountable.invoices import layout, rules, schemas
+from accountable.invoices import rules, schemas
+from accountable.invoices.paper import Content
 from accountable.invoices.tables import invoice_lines, invoice_payments, invoices
 from accountable.months import last_months
 from accountable.users import person, users
@@ -88,9 +90,7 @@ def _read(conn: Connection, invoice_id: int) -> _Read:
     invoice = conn.execute(_WITH_NAMES.where(invoices.c.id == invoice_id)).one_or_none()
     if invoice is None:
         raise HTTPException(404, "Invoice not found")
-    lines = conn.execute(
-        select(invoice_lines).where(invoice_lines.c.invoice_id == invoice_id).order_by(invoice_lines.c.position)
-    ).all()
+    lines = in_order(conn, invoice_lines.c.invoice_id, invoice_id)
     return _Read(invoice, lines, _payments(conn, invoice_id))
 
 
@@ -108,10 +108,7 @@ def _detail(read: _Read, settings_now: Row | None, today: date) -> schemas.Invoi
         **row,
         **who.authorship(invoice),
         bill_to=invoice.bill_to,
-        lines=[
-            schemas.Line(**line._mapping, amount_cents=tax.line_amount(line.quantity, line.unit_price_cents))
-            for line in read.lines
-        ],
+        lines=[schemas.Line(**with_amount(line)) for line in read.lines],
         subtotal_cents=sums.subtotal_cents,
         tax_cents=sums.tax_cents,
         tax_label=label,
@@ -262,20 +259,11 @@ def money(conn: Connection, today: date) -> schemas.Money:
     )
 
 
-def look(settings: Row, has_logo: bool | None = None) -> layout.Look:
-    """How the company's invoices look, as the settings stand when the paper is drawn (B18)."""
-    return layout.Look(
-        design=settings.design,
-        accent_color=settings.accent_color,
-        has_logo=settings.logo_type is not None if has_logo is None else has_logo,
-    )
-
-
 def _company_now(settings: Row) -> layout.Company:
     return layout.Company(settings.company_name, settings.address, settings.email, settings.phone)
 
 
-def paper(conn: Connection, invoice_id: int, today: date) -> tuple[layout.Content, layout.Look]:
+def paper(conn: Connection, invoice_id: int, today: date) -> tuple[Content, layout.Look]:
     """What an invoice's paper says, and the look to draw it in. It says what it kept at issue, with its
     payments and status at this moment, or for a draft, how it would read if issued today (IN13, IN19).
     The look is the settings' as they stand, whenever the invoice was issued (B18)."""
@@ -290,7 +278,7 @@ def paper(conn: Connection, invoice_id: int, today: date) -> tuple[layout.Conten
         invoice = _detail(read, None, today)
         company = layout.Company(kept.company_name, kept.company_address, kept.company_email, kept.company_phone)
         tax_rate, issued_on, due_on = kept.tax_rate, kept.issued_on, kept.due_on
-    content = layout.Content(
+    content = Content(
         company=company,
         number=invoice.number,
         issued_on=issued_on,
@@ -305,14 +293,14 @@ def paper(conn: Connection, invoice_id: int, today: date) -> tuple[layout.Conten
         paid_cents=invoice.paid_cents,
         shown=invoice.status,
     )
-    return content, look(settings)
+    return content, documents.look(settings)
 
 
-def typed_content(settings: Row, bill_to: str, lines: Sequence[schemas.TypedLine], today: date) -> layout.Content:
+def typed_content(settings: Row, bill_to: str, lines: Sequence[schemas.TypedLine], today: date) -> Content:
     """A draft as typed, not yet saved: how it would read if issued today, at the settings as they stand."""
     described = [layout.PaperLine(line.description, line.quantity, line.unit_price_cents) for line in lines]
     sums = tax.totals(lines, settings.tax_rate)
-    return layout.Content(
+    return Content(
         company=_company_now(settings),
         number=None,
         issued_on=today,

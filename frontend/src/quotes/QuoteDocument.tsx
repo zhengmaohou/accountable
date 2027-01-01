@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
 
+import { taxLabel } from "../company/lines";
 import { lineAmount, totals } from "../company/tax";
 import { formatDate } from "../lib/dates";
 import { price } from "../lib/money";
@@ -37,11 +38,6 @@ const SHEET: CSSProperties = {
   minHeight: pt(PAGE_HEIGHT),
   ...type(10, 14),
 };
-
-/** Sales tax (8.875%), with Tax for a blank label (QT13). */
-export function taxLabel({ tax_label, tax_rate }: Pick<SheetQuote, "tax_label" | "tax_rate">): string {
-  return `${tax_label?.trim() || "Tax"} (${tax_rate}%)`;
-}
 
 function isGiven(text: string | null): text is string {
   return text !== null && text.trim() !== "";

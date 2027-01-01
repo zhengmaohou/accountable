@@ -19,9 +19,10 @@ from sqlalchemy import Connection, Row, select
 
 from accountable.company import tax
 from accountable.company.documents import DIGITS
+from accountable.company.layout import Company, PaperLine
 from accountable.crm.tables import contacts, deals, organizations
 from accountable.invoices import rules
-from accountable.invoices.layout import Company, Content, PaperLine
+from accountable.invoices.paper import Content
 from accountable.invoices.tables import METHODS
 from accountable.months import last_months, month_key
 from accountable.products.tables import products

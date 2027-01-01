@@ -30,7 +30,7 @@
   --color-marigold-soft: #ffe0a2;
   --color-cerulean-soft: #88c5d9;
   /* The quote document, which shows the paper the customer gets, so these have one value
-     for both modes. backend/accountable/quotes/pdf.py draws the PDF in the same ones. */
+     for both modes. backend/accountable/company/layout.py has the same ones for the PDF. */
   --color-paper: #ffffff;
   --color-paper-ink: #073b4c;
   --color-paper-muted: #4a6b76;

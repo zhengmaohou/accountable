@@ -1,0 +1,44 @@
+fill 0.0 0.0 612.0 792.0 #ffffff
+text 72.0 102.0 InstrumentSansSemiBold 36 #073b4c | Invoice
+text 72.0 126.0 JetBrainsMonoMedium 13 #073b4c | INV-0001
+picture 438.0 72.0 102.0 34.0
+text 72.0 166.0 InstrumentSansSemiBold 12 #073b4c | Plainsong Systems
+text 72.0 181.0 InstrumentSans 9.5 #4a6b76 | 48 Orchard Row, Suite 210
+text 72.0 194.0 InstrumentSans 9.5 #4a6b76 | Brooklyn, NY 11201
+text 72.0 207.0 InstrumentSans 9.5 #4a6b76 | accounts@plainsong.example
+text 72.0 220.0 InstrumentSans 9.5 #4a6b76 | (718) 555-0142
+text 431.7 166.0 InstrumentSansSemiBold 8 #3b4cca | Issued
+text 471.6 166.0 JetBrainsMono 9.5 #073b4c | Oct 31, 2026
+text 440.6 181.0 InstrumentSansSemiBold 8 #3b4cca | Due
+text 471.6 181.0 JetBrainsMono 9.5 #073b4c | Nov 30, 2026
+text 72.0 259.0 InstrumentSansSemiBold 8 #3b4cca | Bill to
+text 72.0 274.0 InstrumentSans 9.5 #073b4c | Harbor & Pine
+text 72.0 287.0 InstrumentSans 9.5 #073b4c | Sam Carter
+text 72.0 337.0 InstrumentSansSemiBold 8 #3b4cca | Description
+text 370.0 337.0 InstrumentSansSemiBold 8 #3b4cca | Qty
+text 425.4 337.0 InstrumentSansSemiBold 8 #3b4cca | Unit price
+text 508.9 337.0 InstrumentSansSemiBold 8 #3b4cca | Amount
+text 72.0 360.0 InstrumentSans 9.5 #073b4c | Standard license, per user per year
+text 372.6 360.0 JetBrainsMono 9.5 #073b4c | 40
+text 422.1 360.0 JetBrainsMono 9.5 #073b4c | $480.00
+text 483.0 360.0 JetBrainsMono 9.5 #073b4c | $19,200.00
+text 72.0 389.0 InstrumentSans 9.5 #073b4c | Annual support plan
+text 378.3 389.0 JetBrainsMono 9.5 #073b4c | 1
+text 410.7 389.0 JetBrainsMono 9.5 #073b4c | $3,600.00
+text 488.7 389.0 JetBrainsMono 9.5 #073b4c | $3,600.00
+text 72.0 418.0 InstrumentSans 9.5 #073b4c | Extra user seat, per month
+text 372.6 418.0 JetBrainsMono 9.5 #073b4c | 24
+text 427.8 418.0 JetBrainsMono 9.5 #073b4c | $49.50
+text 488.7 418.0 JetBrainsMono 9.5 #073b4c | $1,188.00
+text 406.8 446.0 InstrumentSans 9.5 #4a6b76 | Subtotal
+text 483.0 446.0 JetBrainsMono 9.5 #073b4c | $23,988.00
+text 364.2 465.0 InstrumentSans 9.5 #4a6b76 | Sales tax (8.875%)
+text 488.7 465.0 JetBrainsMono 9.5 #073b4c | $2,128.94
+text 420.4 484.0 InstrumentSansSemiBold 9.5 #073b4c | Total
+text 483.0 484.0 JetBrainsMonoMedium 9.5 #073b4c | $26,116.94
+text 424.7 503.0 InstrumentSans 9.5 #4a6b76 | Paid
+text 488.7 503.0 JetBrainsMono 9.5 #073b4c | $1,000.00
+text 389.4 546.0 InstrumentSansSemiBold 9.5 #3b4cca | Balance due
+text 462.0 546.0 JetBrainsMonoMedium 13 #3b4cca | $25,116.94
+text 72.0 750.0 InstrumentSans 8 #4a6b76 | INV-0001
+text 502.6 750.0 InstrumentSans 8 #4a6b76 | Page 1 of 1

@@ -19,7 +19,7 @@ export type CompanySettings = {
   payment_terms_days: number;
   quote_prefix: string;
   invoice_prefix: string;
-  /** How the company's invoices look (B18). */
+  /** How the company's quotes and invoices look (B18). */
   design: Design;
   accent_color: string;
   /** Which logo is saved, never its bytes, or null with no logo (B20). */
