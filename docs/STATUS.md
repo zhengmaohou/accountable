@@ -1140,10 +1140,20 @@ The end-to-end tests ran on the balance sheet for the first time, and then ui-ch
 - **A test that didn't switch to dark mode:** the test of the bars' colors made the device dark, but the app follows the device only under System, and starts on Light. It now chooses Light and Dark from the menu. The page was right.
 - **Fixed from ui-check:** "Today" ran 8px past the slider's track, the knob's focus ring touched the month under it, the money axis had no $0 or line there, and the entries' dialog had the browser's own scrollbar. `e2e/balance-sheet.spec.ts` has a test for each, seen to fail before the fixes.
 - **Left as they are:** every chart in the app can be reached by Tab inside an element marked as an image, and the cash flow's month dialog has the browser's own scrollbar.
-- **For the owner to decide:** on a day with a loss, the tooltip lists the loss with its minus sign but counts it as a positive height in the Total, as Z13 says, so its rows don't seem to add up.
-- **No review of the built code yet:** `docs/changes/balance-sheet/review.md` is from before the build, when there was only the design to read.
 
 `npm run check` passes: 6,904 tests in 8m 58s, with 4,707 backend, 1,818 frontend, 355 end-to-end and 24 speed tests. 11 unit tests took a second or more under the check's load, up to 1.3s, one of them the balance sheet's first. Only this paragraph was written after it.
+
+## The balance sheet: reviewed
+
+The built code was reviewed after it was merged, and the findings are fixed on the branch `balance-sheet-review`. The report is `docs/changes/balance-sheet/review.md`.
+
+- **A failed read on a new day** no longer clears what's on screen. It cleared the balance sheet and its chosen date, an open entries dialog, the cash flow's chart, and an invoice's page, with a draft being typed. They now share one way of reading, `lib/useDaily.ts`, which starts a new day's read from the last one. Each has a test, seen to fail before the fix. (N6, V8, Y19, Z9)
+- **The slider's last label** is "Today" only while that stop is today.
+- **A failed Show more** in the entries dialog says so beside the button, not above the list where it couldn't be seen. (Z16)
+- **The tooltip adds up:** it lists its column's figures and the column's total. A loss, or an overdrawn Cash, drawn on the other side's bar comes after that bar's total. Before, its Total was the bar's height, which counted a loss as a positive amount. The owner asked for this, and Z13 says it now.
+- **Rule ids are unique again:** the balance sheet and profit and loss both numbered theirs from Z1. Profit and loss's are O1 to O22 now, in every doc that names them, and its planned dialog is `ProfitEntries.tsx`, since `EntriesDialog.tsx` is the balance sheet's. An id in use shouldn't change, but these were only in the design of a page that isn't built.
+
+`npm run check` passes: 6,907 tests in 9m 42s, with 4,707 backend, 1,821 frontend, 355 end-to-end and 24 speed tests. That was before `useDaily.ts`. With it, a full run passed all 6,914 tests, with 1,828 frontend ones, and failed only on the formatting of `useDaily.test.tsx`. With that formatted, `npm run check:quick` passes. Only docs changed after it. 13 unit tests took a second or more under the full run's load, up to 1.7s, none of them new.
 
 ## Quicker form tests
 

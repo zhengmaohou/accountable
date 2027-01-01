@@ -4,6 +4,7 @@ import type { Stage } from "../crm/queries";
 import { api } from "../lib/api";
 import type { CentsSum } from "../lib/money";
 import { useDeleteRecord, useWrite, type Authorship, type Person } from "../lib/records";
+import { useDaily } from "../lib/useDaily";
 import { useToday } from "../lib/useToday";
 
 /** What an invoice shows as, worked out by the backend from its own today (V3). */
@@ -108,36 +109,21 @@ function filterQuery(filter: InvoiceFilter) {
 // What an invoice shows as moves on with the days, so each read is keyed by today, and a
 // page left open overnight reads again on its own (V31).
 
-function sameKey(one: QueryKey, other: QueryKey) {
-  return JSON.stringify(one) === JSON.stringify(other);
-}
-
-/**
- * A read that follows today, keyed by it. While the same thing is read again for a new day,
- * what was read the day before stays on screen, so nothing is taken off the page meanwhile,
- * a draft being typed included (V8). Another invoice's or list's never stands in, since it
- * would be the wrong data.
- */
-function useDaily<T>(key: QueryKey, path: string) {
-  const today = useToday();
-  return useQuery<T, Error, T, QueryKey>({
-    queryKey: [...key, today],
-    queryFn: () => api<T>(path),
-    placeholderData: (previous, previousQuery) =>
-      previousQuery !== undefined && sameKey(previousQuery.queryKey.slice(0, -1), key) ? previous : undefined,
-  });
+/** What was read the day before stays until a new reply, so a draft being typed is never taken off the page (V8). */
+function useDailyRead<T>(key: QueryKey, path: string) {
+  return useQuery({ ...useDaily<T>(key), queryFn: () => api<T>(path) });
 }
 
 export function useInvoices(filter?: InvoiceFilter) {
-  return useDaily<InvoiceRow[]>(["invoices", "list", filter ?? null], `/invoices${filterQuery(filter)}`);
+  return useDailyRead<InvoiceRow[]>(["invoices", "list", filter ?? null], `/invoices${filterQuery(filter)}`);
 }
 
 export function useInvoice(id: number) {
-  return useDaily<InvoiceDetail>(["invoices", id], `/invoices/${id}`);
+  return useDailyRead<InvoiceDetail>(["invoices", id], `/invoices/${id}`);
 }
 
 export function useMoney() {
-  return useDaily<Money>(["invoices", "money"], "/invoices/money");
+  return useDailyRead<Money>(["invoices", "money"], "/invoices/money");
 }
 
 /** A write whose reply is the invoice, shown at once, before everything is read again. */
