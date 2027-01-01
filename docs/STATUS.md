@@ -1048,6 +1048,14 @@ A test that failed once under load on the owner's branch is steadier here too, "
 
 `npm run check` passed on 2027-01-01 with all of this but the change to `Board.test.tsx`: 6,583 tests in 15m 46s, of which 4,458 backend, 1,765 frontend, 341 end-to-end and 19 speed, with another worktree's check going beside it. With that change in, `npm run check:quick` passed: 6,223 tests in 6m 01s. This paragraph was written after both, and nothing else has changed since.
 
+## "No logo" in dark mode
+
+"No logo" on the Company settings page was hard to read in dark mode, at 2.24:1: its tile is white in both modes, but the words took dark mode's pale muted ink. The tile and its words now use the Paper and Paper muted ink tokens, at 5.74:1 in both modes.
+
+`npm run check` had failed on it once, in the dark mode contrast test in `e2e/menu.spec.ts`. The sample data has a logo, and the tile says "No logo" until that logo has loaded, so the test only saw the words when it read the page in that moment. It now also removes the logo and checks the words every time, and was seen to fail on the old colors.
+
+Every part of `npm run check` passed on 2027-01-01, run as its parts rather than as the one command: `npm run check:quick` with 6,223 tests, beside `npm run e2e` with 341, then the 19 speed tests alone. Only this paragraph was written after them.
+
 ## Running Accountable
 
 Accountable runs two ways:

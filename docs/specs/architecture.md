@@ -269,6 +269,24 @@ data/                             the local copy's database and what it needs to
                                   run and git-ignored
 ```
 
+The [journal](journal.md#the-journal-and-ledgers) adds these to the books' folders:
+
+```
+backend/accountable/
+  books/
+    post.py                       also writes each record's number and party, as the areas save (X4)
+    journal.py                    entries' descriptions, the search and the ledger's queries (X10 to X14)
+  migrations/versions/            0013 adds book_documents, filled from the invoices and bills already there
+frontend/src/books/
+  queries.ts                      the books' types and reads
+  AccountingPanel.tsx             an invoice's or a bill's entries (X6 to X9)
+  EntryRows.tsx                   an entry's lines, totals and chips, for the panel and the Journal (X1 to X3)
+  BalanceChart.tsx                a ledger's 12 months (X14)
+  LoadMore.tsx                    loading the next rows on scroll or by button (X15)
+  pages/Journal.tsx               the Journal (X10)
+  pages/Ledger.tsx                an account's ledger (X11 to X13)
+```
+
 ### Layout rules
 
 Accountable will grow from a sales CRM into a Business OS, including ERP, so the layout leaves room for the next business area and adds nothing else. `backend/tests/test_layout.py` and `frontend/src/layout.test.ts` enforce the rules a test can check.

@@ -134,6 +134,8 @@ The page is paper, white with its own ink, `#1F2A30`, and muted ink, `#5B6970`, 
 
 Invoices also give the cash flow at the top of the Money section its money in, the payments by the date they were paid, and its money expected in, the open invoices, each on its due date plus its customer's average days paid late ([Y2, Y5 and Y6](cash-flow.md#the-forecast)).
 
+An invoice's page also has an Accounting panel with the entries the invoice and its payments posted ([X6 to X9](journal.md#the-accounting-panel)), drafts included.
+
 ## Screens
 
 ### Invoices table
